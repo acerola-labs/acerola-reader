@@ -14,16 +14,14 @@ concurrency:
 # The docs site goes out with the release merge on main: Komodo deploys it through the webhook of the
 # hetzner_acerola-reader-docs Procedure (Pull -> Build -> Deploy). The version is written in the
 # release PR (release/X.Y.Z, CLAUDE.md). The tag docs/<channel>/vX.Y.Z, made on that merge:
-# 1. release: checks that it is on main and matches docs/web/package.json, and creates the GitHub
-#    release with the version's section of docs/web/RELEASE.md as its notes;
+# 1. release: checks that it is on main and matches docs/web/package.json (no GitHub release: in
+#    this repository only Android and desktop have one, CLAUDE.md);
 # 2. the Storybooks go to Cloudflare Workers.
 # Only GitHub's own actions, pinned by SHA (acerola-labs refuses any other).
 jobs:
   release:
-    name: Release (GitHub release)
+    name: Release (version check)
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -57,18 +55,6 @@ jobs:
           if [ "$pkg" != "$VERSION" ]; then
             echo "::error::Tag $GITHUB_REF_NAME differs from docs/web/package.json version $pkg."
             exit 1
-          fi
-
-      # The release text is the version's section in docs/web/RELEASE.md (acerola-git 5).
-      - name: Publish the GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          node scripts/release/release-notes.mjs "$VERSION" docs/web/RELEASE.md > release-notes.md
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --title "Versão $VERSION" --notes-file release-notes.md
-          else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Versão $VERSION" --notes-file release-notes.md
           fi
 
   deploy-storybook-web:
