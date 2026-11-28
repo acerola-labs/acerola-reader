@@ -1,5 +1,6 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { svelteTesting } from '@testing-library/svelte/vite';
+import svg from '@poppanator/sveltekit-svg';
 import { defineConfig } from 'vitest/config';
 
 // Lean config used only by Stryker (stryker.conf.json) — mutation testing only makes sense
@@ -7,7 +8,16 @@ import { defineConfig } from 'vitest/config';
 // vitest.config.ts uses a real browser via Playwright, which would only make each mutant
 // slower to run without adding meaningful mutation signal.
 export default defineConfig({
-	plugins: [sveltekit(), svelteTesting()],
+	plugins: [
+		sveltekit(),
+		svelteTesting(),
+		// The .svg?component imports, as in vite.config.ts: icons optimized, the splash logo as it is.
+		svg({
+			includePaths: ['./src/lib/assets/'],
+			svgoOptions: { multipass: true, plugins: ['preset-default'] }
+		}),
+		svg({ includePaths: ['./src/lib/brand/'], svgoOptions: false })
+	],
 	test: {
 		globals: true,
 		environment: 'jsdom',

@@ -2,6 +2,7 @@
 	import '$theme/layout.css';
 	import AcerolaMobileNav from '#lib/components/acerola-mobile-nav/acerola-mobile-nav.svelte';
 	import AcerolaScrollProgress from '#lib/components/acerola-scroll-progress/acerola-scroll-progress.svelte';
+	import AcerolaSplash from '#lib/components/acerola-splash/acerola-splash.svelte';
 	import AcerolaSearchDialog from '#lib/components/acerola-search-dialog/acerola-search-dialog.svelte';
 	import AcerolaTopNav from '#lib/components/acerola-top-nav/acerola-top-nav.svelte';
 	import { GITHUB_URL, OG_IMAGE_URL, SITE_URL } from '#lib/constants/site.ts';
@@ -115,6 +116,9 @@
 	<!-- JSON-LD Structured Data for Google & AI Engines. -->
 	{@html jsonLdScript}
 </svelte:head>
+
+<!-- Opening of the app: the acerola is drawn in the middle, then the content comes in. -->
+<AcerolaSplash ui={{ label: m['splash.label']() }} />
 
 {#if page.error}
 	<!-- Acerola standard: only the error on screen, no navigation; its two actions are the way out. -->
