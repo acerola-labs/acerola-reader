@@ -48,7 +48,10 @@ Antes de mexer, carregue a skill certa e siga-a:
   `node scripts/design/android-mascot.mjs <svg> <xml>`. Fontes (DM Sans e Titan One, SIL OFL 1.1)
   em `ui/src/main/res/font/`, licenças em `ui/src/main/assets/licenses/`.
 - **Logo e mascote**: Android e desktop levam os arquivos da marca como asset local (o app é open
-  source e não depende da CDN). Só o `docs/web` puxa da CDN da marca, e só o que é da marca.
+  source e não depende da CDN). Só o `docs/web` puxa da CDN da marca, e só o que é da marca. A
+  exceção é o logo da abertura (`AcerolaSplash`): ele é desenhado parte por parte e precisa do SVG na
+  página, então `docs/web/src/lib/brand/acerola-logo-foreground.svg` é cópia exata do arquivo da
+  marca. Mudou o logo no acerola-brand, copie de novo.
 - **Tela de erro**: web e desktop usam `AcerolaErrorScreen` no `+error.svelte`; no Android é
   `Acerola.Component.ErrorScreen`, e a `ErrorActivity` (processo `:error`) recebe qualquer crash no
   lugar do diálogo do sistema (`ErrorActivity.installCrashHandler` no `AcerolaApplication`).

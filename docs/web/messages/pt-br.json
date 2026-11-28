@@ -226,5 +226,8 @@
 	"llms": {
 		"docs": "Documentação",
 		"locales": "Idiomas"
+	},
+	"splash": {
+		"label": "Carregando"
 	}
 }

@@ -19,7 +19,9 @@ export default defineConfig({
 				multipass: true,
 				plugins: ['preset-default']
 			}
-		})
+		}),
+		// Same as vite.config.ts: the opening screen's logo keeps its groups and ids.
+		svg({ includePaths: ['./src/lib/brand/'], svgoOptions: false })
 	],
 	optimizeDeps: {
 		include: ['gsap', 'gsap/ScrollTrigger']
