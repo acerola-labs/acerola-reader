@@ -16,33 +16,30 @@ Cliente desktop multiplataforma do ecossistema **acerola**. Aponte para uma past
 
 <table>
   <tr>
-    <td rowspan="3" valign="top" align="center">
-      <img src="../../docs/github/ptbr/desktop/prints/reader-screen.png" width="260" style="display:block;"><br>
+    <td colspan="2" align="center">
+      <img src="../../docs/github/ptbr/prints/desktop/reader.png" width="640"><br>
       <sub><b>Leitura</b></sub>
-    </td>
-    <td align="center">
-      <img src="../../docs/github/ptbr/desktop/prints/home-screen.png" width="140"><br>
-      <sub><b>Home</b></sub>
-    </td>
-    <td align="center">
-      <img src="../../docs/github/ptbr/desktop/prints/chapters-screen.png" width="140"><br>
-      <sub><b>Capítulos</b></sub>
-    </td>
-    <td align="center">
-      <img src="../../docs/github/ptbr/desktop/prints/config-screen.png" width="140"><br>
-      <sub><b>Configurações</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="../../docs/github/ptbr/desktop/prints/history-screen.png" width="140"><br>
+      <img src="../../docs/github/ptbr/prints/desktop/library.png" width="320"><br>
+      <sub><b>Biblioteca</b></sub>
+    </td>
+    <td align="center">
+      <img src="../../docs/github/ptbr/prints/desktop/comic.png" width="320"><br>
+      <sub><b>Quadrinho e capítulos</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="../../docs/github/ptbr/prints/desktop/history.png" width="320"><br>
       <sub><b>Histórico</b></sub>
     </td>
     <td align="center">
-      <img src="../../docs/github/ptbr/desktop/prints/network-screen.png" width="140"><br>
-      <sub><b>Rede</b></sub>
+      <img src="../../docs/github/ptbr/prints/desktop/settings.png" width="320"><br>
+      <sub><b>Configurações</b></sub>
     </td>
-    <td></td>
   </tr>
 </table>
 

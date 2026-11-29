@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Presentation art of the Reader (README covers, store banners and the brag video images), built
-  from the real prints in docs/github/ptbr/{android,desktop}/prints/.
+  from the real prints in docs/github/ptbr/prints/{android,desktop}/.
 
   showcase.html?layout=duo-overlap   (render-showcase.mjs renders every layout)
 -->
@@ -105,12 +105,12 @@
 		<script>
 			const P = '../ptbr';
 			const SHOTS = {
-				androidHome: `${P}/android/prints/home-screen.png`,
-				androidReader: `${P}/android/prints/reader-screen.png`,
-				androidHistory: `${P}/android/prints/history-screen.png`,
-				desktopHome: `${P}/desktop/prints/home-screen.png`,
-				desktopReader: `${P}/desktop/prints/reader-screen.png`,
-				desktopHistory: `${P}/desktop/prints/history-screen.png`
+				androidHome: `${P}/prints/android/library.png`,
+				androidReader: `${P}/prints/android/reader.png`,
+				androidHistory: `${P}/prints/android/history.png`,
+				desktopHome: `${P}/prints/desktop/library.png`,
+				desktopReader: `${P}/prints/desktop/reader.png`,
+				desktopHistory: `${P}/prints/desktop/history.png`
 			};
 			const PHONE_RATIO = 634 / 1378;
 
@@ -139,7 +139,7 @@
 					w: 1920, h: 1080, brand: [80, 72, 54],
 					devices: [{ kind: 'window', src: 'desktopHome', x: 360, y: 200, w: 1200 }]
 				},
-				'android-01-home': {
+				'android-01-library': {
 					w: 1080, h: 1920, brand: [64, 64, 50],
 					copy: [64, 190, 68, 'Sua biblioteca, organizada', 'Quadrinhos organizados automaticamente, prontos para ler.'],
 					devices: [{ kind: 'phone', src: 'androidHome', x: 190, y: 520, h: 1500 }]
@@ -154,7 +154,7 @@
 					copy: [64, 190, 68, 'De onde você parou', 'Volte direto ao ponto exato de cada quadrinho.'],
 					devices: [{ kind: 'phone', src: 'androidHistory', x: 190, y: 520, h: 1500 }]
 				},
-				'desktop-01-home': {
+				'desktop-01-library': {
 					w: 1920, h: 1080, brand: [90, 90, 54],
 					copy: [90, 230, 64, 'Sua biblioteca no desktop', 'Leia e organize sua coleção local de quadrinhos.'],
 					devices: [{ kind: 'window', src: 'desktopHome', x: 1010, y: 220, w: 1180 }]

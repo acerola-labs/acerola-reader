@@ -101,7 +101,7 @@ A raiz guarda o que é do repositório; o código mora em pastas com o nome do l
 ├── <app>/                 cada app numa pasta (ou acerola/<app>/ quando são vários)
 │   └── messages/          pt-br.json · en.json
 ├── lib/<name>/            biblioteca compartilhada entre apps (dependência por caminho)
-├── docs/                  ARQUITETURA.md e guias; docs/github/ guarda imagem do README
+├── docs/                  architecture.md e guias; docs/github/ guarda imagem do README (3.1)
 ├── scripts/
 │   ├── git/               branch-guard.sh · commit-msg.mjs · setup-git.mjs
 │   ├── design/            check-design.mjs
@@ -119,6 +119,31 @@ A raiz guarda o que é do repositório; o código mora em pastas com o nome do l
 - Nada de código solto na raiz. Configuração global (lefthook, editorconfig) sim.
 - Gerado não entra no git (`build/`, `target/`, `node_modules/`, zip, `paraglide/`, `*.generated.*`).
 - Nomes de pasta e arquivo em kebab-case (Kotlin e Rust seguem a convenção da linguagem).
+
+### 3.1 docs/ e prints 🔒
+
+```
+docs/
+├── <assunto>.md                  inglês e minúsculo: architecture.md, extension.md, brand.md
+└── github/                       tudo que o README e o GitHub mostram
+    ├── source/                   geradores (html + mjs) das capas, banners e artes
+    └── <idioma>/                 ptbr, en
+        ├── prints/<grupo>/<tela>.png
+        ├── banners/<grupo>/<nn>-<tela>.png
+        ├── showcase/<arte>.png   duo-overlap, duo-side-by-side, android-solo, desktop-solo
+        ├── hero.jpg              capa do README
+        ├── brag.mp4 · brag.jpg   vídeo de lançamento e a capa dele
+        └── brag/                 composição do vídeo
+```
+
+- **grupo**: `android`, `desktop`, `extension`, `web` (a plataforma) ou `dark`, `light` (o tema,
+  em print de site).
+- **tela**: uma palavra em inglês pelo que a tela é: `library`, `comic`, `reader`, `history`,
+  `settings`, `network`, `onboarding`, `popup-list`, `popup-media`, `page-list`. Nunca
+  `home-screen`, `config`, nome em português ou o nome de outra tela.
+- **Só print do app atual.** Tela que mudou: tira o print de novo e apaga o antigo; print legado
+  não fica em pasta, README, vídeo nem CDN. Sem print novo da tela, ela sai da galeria.
+- Na CDN da marca, o mesmo nome: `brand/apps/<app>/prints/<grupo>/<tela>.png`.
 
 ## 4. Dentro de cada app
 
