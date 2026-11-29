@@ -18,6 +18,16 @@ Quem lê é quem vai instalar o APK. Escreva para essa pessoa, não para quem pr
 3. Cada item numa linha, começando pelo nome da coisa em negrito: `- **Tela de sync:** …`.
 4. Fora do texto: CI, refatoração, teste, lint, docs internas e nomes de classe ou arquivo.
 
+## 1.1.1 · 29 nov 2026
+
+Ícone e mascote novos da marca Acerola.
+
+### Mudanças e melhorias
+
+- **Ícone do app:** a acerola nova, com fundo, primeiro plano e a versão monocromática dos ícones
+  temáticos do Android.
+- **Mascote:** atualizada nas telas de boas-vindas, de vazio e de erro, com a acerola no brinco.
+
 ## 1.1.0 · 23 nov 2026
 
 Visual novo no padrão da marca Acerola, igual ao desktop.
