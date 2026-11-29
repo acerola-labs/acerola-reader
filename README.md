@@ -1,7 +1,7 @@
 # Acerola
 
 <p align="center">
-  <img src="https://cdn.acerola.app/brand/apps/reader/banners/github-2560x1280.png" alt="Acerola Reader: seus quadrinhos e mangás, do seu jeito" width="85%">
+  <img src="docs/github/ptbr/showcase/duo-overlap.png" alt="Acerola Reader no Android e no desktop" width="85%">
 </p>
 
 <p align="center">
