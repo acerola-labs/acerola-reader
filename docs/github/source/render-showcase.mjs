@@ -1,5 +1,5 @@
 // Gera as artes de apresentação do Reader (capas dos READMEs, banners por plataforma e as imagens
-// do vídeo de brag) a partir do showcase.html e dos prints de docs/github/ptbr/{android,desktop}/prints/.
+// do vídeo de brag) a partir do showcase.html e dos prints de docs/github/ptbr/prints/{android,desktop}/.
 //
 //   node docs/github/source/render-showcase.mjs
 //
@@ -19,24 +19,24 @@ const brag = (locale) => join(github, locale, 'brag/composition/assets/images');
 /** Each layout of showcase.html → its size and every file it replaces. */
 const OUTPUTS = {
 	'duo-overlap': [
-		'ptbr/acerola-duo-overlap.png',
-		...['ptbr', 'en'].map((l) => join(brag(l), 'acerola-duo-overlap.png'))
+		'ptbr/showcase/duo-overlap.png',
+		...['ptbr', 'en'].map((l) => join(brag(l), 'duo-overlap.png'))
 	],
-	'duo-sidebyside': ['ptbr/acerola-duo-sidebyside.png'],
+	'duo-sidebyside': ['ptbr/showcase/duo-side-by-side.png'],
 	'android-solo': [
-		'ptbr/android/banner/acerola-android-solo.png',
-		...['ptbr', 'en'].map((l) => join(brag(l), 'acerola-android-solo.png'))
+		'ptbr/showcase/android-solo.png',
+		...['ptbr', 'en'].map((l) => join(brag(l), 'android-solo.png'))
 	],
 	'desktop-solo': [
-		'ptbr/desktop/banner/acerola-desktop-solo.png',
-		...['ptbr', 'en'].map((l) => join(brag(l), 'acerola-desktop-solo.png'))
+		'ptbr/showcase/desktop-solo.png',
+		...['ptbr', 'en'].map((l) => join(brag(l), 'desktop-solo.png'))
 	],
-	'android-01-home': ['ptbr/android/banner/01-home.png'],
-	'android-02-reader': ['ptbr/android/banner/02-reader.png'],
-	'android-03-history': ['ptbr/android/banner/03-customization.png'],
-	'desktop-01-home': ['ptbr/desktop/banner/01-home.png'],
-	'desktop-02-reader': ['ptbr/desktop/banner/02-reader.png'],
-	'desktop-03-history': ['ptbr/desktop/banner/03-history.png']
+	'android-01-library': ['ptbr/banners/android/01-library.png'],
+	'android-02-reader': ['ptbr/banners/android/02-reader.png'],
+	'android-03-history': ['ptbr/banners/android/03-history.png'],
+	'desktop-01-library': ['ptbr/banners/desktop/01-library.png'],
+	'desktop-02-reader': ['ptbr/banners/desktop/02-reader.png'],
+	'desktop-03-history': ['ptbr/banners/desktop/03-history.png']
 };
 const SIZES = { android: [1080, 1920] };
 
