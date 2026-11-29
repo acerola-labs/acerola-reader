@@ -1,0 +1,216 @@
+<!doctype html>
+<!--
+  Presentation art of the Reader (README covers, store banners and the brag video images), built
+  from the real prints in docs/github/ptbr/{android,desktop}/prints/.
+
+  showcase.html?layout=duo-overlap   (render-showcase.mjs renders every layout)
+-->
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="stylesheet" href="https://cdn.acerola.app/brand/css/fonts.css" />
+		<link rel="stylesheet" href="https://cdn.acerola.app/brand/css/tokens.css" />
+		<style>
+			* {
+				box-sizing: border-box;
+				margin: 0;
+			}
+			html,
+			body {
+				background: var(--background);
+				overflow: hidden;
+			}
+			.stage {
+				position: relative;
+				overflow: hidden;
+				font-family: 'DM Sans Variable', sans-serif;
+				color: var(--foreground);
+				background:
+					radial-gradient(70% 90% at 80% 20%, color-mix(in oklab, var(--primary) 16%, transparent), transparent 70%),
+					radial-gradient(60% 70% at 10% 100%, color-mix(in oklab, var(--accent-hero) 8%, transparent), transparent 70%),
+					var(--background);
+			}
+			.brand {
+				position: absolute;
+				display: flex;
+				align-items: center;
+				gap: 0.45em;
+				font-weight: 900;
+				letter-spacing: -0.02em;
+			}
+			.brand span {
+				display: grid;
+				place-items: center;
+				width: 1.7em;
+				height: 1.7em;
+				border-radius: 0.42em;
+				background: var(--surface);
+			}
+			.brand img {
+				width: 1.25em;
+				height: 1.25em;
+			}
+			.copy {
+				position: absolute;
+				max-width: 880px;
+				display: grid;
+				gap: 0.35em;
+			}
+			.copy h1 {
+				font-size: 1em;
+				font-weight: 900;
+				letter-spacing: -0.03em;
+				line-height: 1.05;
+			}
+			.copy p {
+				color: var(--muted-foreground);
+				font-size: 0.42em;
+				line-height: 1.4;
+			}
+			.window {
+				position: absolute;
+				border-radius: 14px;
+				overflow: hidden;
+				box-shadow:
+					0 40px 90px color-mix(in oklab, black 60%, transparent),
+					0 0 0 2px var(--border);
+			}
+			.window img {
+				display: block;
+				width: 100%;
+			}
+			/* Phone: a thin metal rim, a black bezel and the screen; sizes come from --r (rim scale). */
+			.phone {
+				position: absolute;
+				padding: calc(var(--r) * 0.9);
+				border-radius: calc(var(--r) * 7);
+				background: linear-gradient(145deg, #eceef4, #9a9cab 45%, #dfe1e8);
+				box-shadow: 0 40px 90px color-mix(in oklab, black 65%, transparent);
+			}
+			.phone .screen {
+				border-radius: calc(var(--r) * 6.1);
+				overflow: hidden;
+				background: black;
+				padding: calc(var(--r) * 1.1);
+			}
+			.phone img {
+				display: block;
+				width: 100%;
+				border-radius: calc(var(--r) * 5);
+			}
+		</style>
+	</head>
+	<body>
+		<div class="stage" id="stage"></div>
+		<script>
+			const P = '../ptbr';
+			const SHOTS = {
+				androidHome: `${P}/android/prints/home-screen.png`,
+				androidReader: `${P}/android/prints/reader-screen.png`,
+				androidHistory: `${P}/android/prints/history-screen.png`,
+				desktopHome: `${P}/desktop/prints/home-screen.png`,
+				desktopReader: `${P}/desktop/prints/reader-screen.png`,
+				desktopHistory: `${P}/desktop/prints/history-screen.png`
+			};
+			const PHONE_RATIO = 634 / 1378;
+
+			// Each layout: stage size, brand, optional copy and the devices (x, y, height in px; the
+			// width comes from the print). A window may lean back with `tilt` (degrees).
+			const LAYOUTS = {
+				'duo-overlap': {
+					w: 1920, h: 1080, brand: [80, 72, 54],
+					devices: [
+						{ kind: 'window', src: 'desktopHome', x: 760, y: 250, w: 700, tilt: -14 },
+						{ kind: 'phone', src: 'androidHome', x: 548, y: 235, h: 770 }
+					]
+				},
+				'duo-sidebyside': {
+					w: 1920, h: 1080, brand: [80, 72, 54],
+					devices: [
+						{ kind: 'window', src: 'desktopHome', x: 160, y: 250, w: 1100 },
+						{ kind: 'phone', src: 'androidHome', x: 1350, y: 190, h: 760 }
+					]
+				},
+				'android-solo': {
+					w: 1920, h: 1080, brand: [80, 72, 54],
+					devices: [{ kind: 'phone', src: 'androidHome', x: 778, y: 150, h: 830 }]
+				},
+				'desktop-solo': {
+					w: 1920, h: 1080, brand: [80, 72, 54],
+					devices: [{ kind: 'window', src: 'desktopHome', x: 360, y: 200, w: 1200 }]
+				},
+				'android-01-home': {
+					w: 1080, h: 1920, brand: [64, 64, 50],
+					copy: [64, 190, 68, 'Sua biblioteca, organizada', 'Quadrinhos organizados automaticamente, prontos para ler.'],
+					devices: [{ kind: 'phone', src: 'androidHome', x: 190, y: 520, h: 1500 }]
+				},
+				'android-02-reader': {
+					w: 1080, h: 1920, brand: [64, 64, 50],
+					copy: [64, 190, 68, 'Leitura simples e fluida', 'Navegação por página, com zoom e paginação.'],
+					devices: [{ kind: 'phone', src: 'androidReader', x: 190, y: 520, h: 1500 }]
+				},
+				'android-03-history': {
+					w: 1080, h: 1920, brand: [64, 64, 50],
+					copy: [64, 190, 68, 'De onde você parou', 'Volte direto ao ponto exato de cada quadrinho.'],
+					devices: [{ kind: 'phone', src: 'androidHistory', x: 190, y: 520, h: 1500 }]
+				},
+				'desktop-01-home': {
+					w: 1920, h: 1080, brand: [90, 90, 54],
+					copy: [90, 230, 64, 'Sua biblioteca no desktop', 'Leia e organize sua coleção local de quadrinhos.'],
+					devices: [{ kind: 'window', src: 'desktopHome', x: 1010, y: 220, w: 1180 }]
+				},
+				'desktop-02-reader': {
+					w: 1920, h: 1080, brand: [90, 90, 54],
+					copy: [90, 230, 64, 'Leia do seu jeito', 'Vertical, horizontal ou webtoon — três modos, um arquivo.'],
+					devices: [{ kind: 'window', src: 'desktopReader', x: 1010, y: 220, w: 1180 }]
+				},
+				'desktop-03-history': {
+					w: 1920, h: 1080, brand: [90, 90, 54],
+					copy: [90, 230, 64, 'De onde você parou', 'Progresso salvo automaticamente a cada página.'],
+					devices: [{ kind: 'window', src: 'desktopHistory', x: 1010, y: 220, w: 1180 }]
+				}
+			};
+
+			const layout = LAYOUTS[new URLSearchParams(location.search).get('layout') ?? 'duo-overlap'];
+			const stage = document.getElementById('stage');
+			Object.assign(stage.style, { width: `${layout.w}px`, height: `${layout.h}px` });
+
+			const [bx, by, bs] = layout.brand;
+			stage.insertAdjacentHTML(
+				'beforeend',
+				`<div class="brand" style="left:${bx}px;top:${by}px;font-size:${bs}px"><span><img src="https://cdn.acerola.app/brand/logo/acerola-logo-foreground.svg" alt=""></span>Acerola</div>`
+			);
+			if (layout.copy) {
+				const [cx, cy, cs, title, text] = layout.copy;
+				stage.insertAdjacentHTML(
+					'beforeend',
+					`<div class="copy" style="left:${cx}px;top:${cy}px;font-size:${cs}px"><h1>${title}</h1><p>${text}</p></div>`
+				);
+			}
+
+			const images = [];
+			for (const d of layout.devices) {
+				const src = SHOTS[d.src];
+				if (d.kind === 'phone') {
+					const r = d.h / 100;
+					const width = d.h * PHONE_RATIO + r * 4;
+					stage.insertAdjacentHTML(
+						'beforeend',
+						`<div class="phone" style="--r:${r}px;left:${d.x}px;top:${d.y}px;width:${width}px"><div class="screen"><img src="${src}" alt=""></div></div>`
+					);
+				} else {
+					const transform = d.tilt
+						? `perspective(2400px) rotateY(${d.tilt}deg)`
+						: 'none';
+					stage.insertAdjacentHTML(
+						'beforeend',
+						`<div class="window" style="left:${d.x}px;top:${d.y}px;width:${d.w}px;transform:${transform};transform-origin:left center"><img src="${src}" alt=""></div>`
+					);
+				}
+			}
+			Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode())]).then(
+				() => (document.body.dataset.ready = 'true')
+			);
+		</script>
+	</body>
+</html>
