@@ -18,6 +18,15 @@ Quem lê é quem vai instalar o app no Windows. Escreva para essa pessoa, não p
 3. Cada item numa linha, começando pelo nome da coisa em negrito: `- **Tela de rede:** …`.
 4. Fora do texto: CI, refatoração, teste, lint, docs internas e nomes de classe ou arquivo.
 
+## 1.1.2 · 29 nov 2026
+
+Ícone, logo e mascote novos da marca Acerola (a 1.1.1 não chegou a ser publicada).
+
+### Mudanças e melhorias
+
+- **Ícone do app** no Windows (barra de tarefas, atalho e instalador) com a acerola nova.
+- **Logo e mascote** atualizados na barra lateral, nas telas de boas-vindas, de vazio e de erro.
+
 ## 1.1.1 · 29 nov 2026
 
 Ícone, logo e mascote novos da marca Acerola.
