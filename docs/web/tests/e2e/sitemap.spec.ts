@@ -13,7 +13,8 @@ test.describe('sitemap', () => {
 			const locs = [...doc.querySelectorAll('url > loc')].map((loc) => loc.textContent ?? '');
 			return {
 				index: doc.querySelectorAll('sitemap').length,
-				ptBr: locs.filter((loc) => loc.includes('/pt-br/') || loc.endsWith('/pt-br')).length,
+				ptBr: locs.filter((loc) => loc.includes('/pt-br/') || loc.endsWith('/pt-br'))
+					.length,
 				en: locs.filter((loc) => loc.includes('/en/') || loc.endsWith('/en')).length
 			};
 		}, body);
