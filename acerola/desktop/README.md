@@ -7,7 +7,7 @@ Cliente desktop multiplataforma do ecossistema **acerola**. Aponte para uma past
 ## Preview
 
 <p align="center">
-  <img src="../../docs/github/ptbr/desktop/banner/acerola-desktop-solo.png" alt="Acerola Desktop" width="70%">
+  <img src="https://cdn.acerola.app/brand/apps/reader/preview-desktop-1920x1080.png" alt="Acerola Reader no desktop: sua biblioteca na tela grande" width="80%">
 </p>
 
 ---
