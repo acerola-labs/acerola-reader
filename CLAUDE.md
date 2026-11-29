@@ -74,7 +74,8 @@ Antes de mexer, carregue a skill certa e siga-a:
   `RELEASE.md` (`acerola/android/RELEASE.md` e `acerola/desktop/RELEASE.md`; o da raiz só aponta
   para eles). A seção `## X.Y.Z · data` entra na `release/X.Y.Z` e vira o texto da release
   (`release-notes.mjs X.Y.Z <arquivo>`); sem ela, a release não sai. Como montar o texto está no topo
-  de cada arquivo. As docs e o p2p não têm release do GitHub: a tag só confere a versão (e as docs
+  de cada arquivo. O título leva o app, porque as duas saem no mesmo repositório:
+  `Acerola Android vX.Y.Z` e `Acerola Desktop vX.Y.Z` (não `Versão X.Y.Z`). As docs e o p2p não têm release do GitHub: a tag só confere a versão (e as docs
   sobem os Storybooks; o p2p, o build como artifact).
 - **Pastas**: os apps moram em `acerola/<app>/`; o portal fica em `docs/web/` com local de commit
   `web`; o front do desktop fica em `acerola/desktop/svelte/` (o `src-tauri/` é a outra metade);
