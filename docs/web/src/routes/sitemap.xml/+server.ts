@@ -8,42 +8,34 @@ export const prerender = true;
 const xml = (body: string) =>
 	new Response(`<?xml version="1.0" encoding="UTF-8"?>\n${body}`, {
 		headers: {
-			'Content-Type': 'application/xml',
+			'Content-Type': 'application/xml; charset=utf-8',
 			'Cache-Control': 'max-age=0, s-maxage=3600'
 		}
 	});
 
+const escape = (value: string) =>
+	value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 /**
- * /sitemap.xml is the index of the per-locale sitemaps (/pt-br/sitemap.xml, /en/sitemap.xml);
- * each one lists the pages in its locale, with hreflang links to the other locales and
- * x-default on the path with no prefix (it follows the visitor's acerola-locale cookie).
+ * Plain urlsets (sitemaps.org 0.9), the format every crawler reads. /sitemap.xml lists every page
+ * in every locale; /pt-br/sitemap.xml and /en/sitemap.xml, only their locale. Each page carries
+ * hreflang links to the other locales and x-default on the path with no prefix (it follows the
+ * visitor's acerola-locale cookie).
  */
 export const GET: RequestHandler = ({ url }) => {
 	const locale = extractLocaleFromUrl(url);
-
-	if (!locale) {
-		const maps = locales
-			.map(
-				(l) =>
-					`    <sitemap><loc>${SITE_URL}${localizeHref('/sitemap.xml', { locale: l })}</loc></sitemap>`
-			)
-			.join('\n');
-		return xml(
-			`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${maps}\n</sitemapindex>\n`
-		);
-	}
-
 	const paths = ['/', ...getFlatOrder(FALLBACK_LOCALE).map((doc) => `/docs/${doc.slug}`)];
 
-	const urls = paths
-		.map((path) => {
+	const urls = (locale ? [locale] : locales)
+		.flatMap((l) => paths.map((path) => [path, l] as const))
+		.map(([path, locale]) => {
 			const alternates = [
 				...locales.map(
 					(l) => `
-        <xhtml:link rel="alternate" hreflang="${l}" href="${SITE_URL}${localizeHref(path, { locale: l })}" />`
+        <xhtml:link rel="alternate" hreflang="${l}" href="${escape(`${SITE_URL}${localizeHref(path, { locale: l })}`)}" />`
 				),
 				`
-        <xhtml:link rel="alternate" hreflang="x-default" href="${SITE_URL}${path}" />`
+        <xhtml:link rel="alternate" hreflang="x-default" href="${escape(`${SITE_URL}${path}`)}" />`
 			].join('');
 
 			// No <lastmod>: there's no way to know each doc's real modification date here, and
@@ -52,7 +44,7 @@ export const GET: RequestHandler = ({ url }) => {
 			// starts ignoring it for the whole site.
 			return `
     <url>
-        <loc>${SITE_URL}${localizeHref(path, { locale })}</loc>
+        <loc>${escape(`${SITE_URL}${localizeHref(path, { locale })}`)}</loc>
         <changefreq>weekly</changefreq>
         <priority>${path === '/' ? '1.0' : '0.8'}</priority>${alternates}
     </url>`;

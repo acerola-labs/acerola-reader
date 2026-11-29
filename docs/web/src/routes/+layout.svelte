@@ -5,7 +5,12 @@
 	import AcerolaSplash from '#lib/components/acerola-splash/acerola-splash.svelte';
 	import AcerolaSearchDialog from '#lib/components/acerola-search-dialog/acerola-search-dialog.svelte';
 	import AcerolaTopNav from '#lib/components/acerola-top-nav/acerola-top-nav.svelte';
-	import { GITHUB_URL, OG_IMAGE_URL, SITE_URL } from '#lib/constants/site.ts';
+	import {
+		BRAND_TOUCH_ICON_URL,
+		GITHUB_URL,
+		OG_IMAGE_URL,
+		SITE_URL
+	} from '#lib/constants/site.ts';
 	import { getSidebar } from '#lib/content/docs.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { deLocalizeHref, getLocale, localizeHref, locales } from '#lib/paraglide/runtime.js';
@@ -100,8 +105,9 @@
 	<meta property="og:type" content="website" />
 	<meta property="og:url" content={page.url.href} />
 	<meta property="og:locale" content={getLocale() === 'pt-br' ? 'pt_BR' : 'en_US'} />
+	<link rel="apple-touch-icon" href={BRAND_TOUCH_ICON_URL} />
 	<meta property="og:image" content={OG_IMAGE_URL} />
-	<meta property="og:image:type" content="image/jpeg" />
+	<meta property="og:image:type" content="image/png" />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
 	<meta property="og:image:alt" content={m['site.og.imageAlt']()} />
