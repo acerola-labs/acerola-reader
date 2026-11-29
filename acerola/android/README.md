@@ -16,32 +16,23 @@ Acerola é um leitor de mangá para Android focado em coleções locais. Basta a
 
 <table>
   <tr>
-    <td rowspan="3" valign="top" align="center">
-      <img src="../../docs/github/ptbr/android/prints/reader-screen.png" width="260" style="display:block;"><br>
+    <td rowspan="2" valign="top" align="center">
+      <img src="../../docs/github/ptbr/prints/android/reader.png" width="260" style="display:block;"><br>
       <sub><b>Leitura</b></sub>
     </td>
     <td align="center">
-      <img src="../../docs/github/ptbr/android/prints/home-screen.png" width="140"><br>
-      <sub><b>Home</b></sub>
+      <img src="../../docs/github/ptbr/prints/android/library.png" width="140"><br>
+      <sub><b>Biblioteca</b></sub>
     </td>
     <td align="center">
-      <img src="../../docs/github/ptbr/android/prints/chapters-screen.png" width="140"><br>
-      <sub><b>Capítulos</b></sub>
-    </td>
-    <td align="center">
-      <img src="../../docs/github/ptbr/android/prints/config-screen.png" width="140"><br>
-      <sub><b>Configurações</b></sub>
-    </td>
-  </tr>
-
-  <tr>
-    <td align="center">
-      <img src="../../docs/github/ptbr/android/prints/history-screen.png" width="140"><br>
+      <img src="../../docs/github/ptbr/prints/android/history.png" width="140"><br>
       <sub><b>Histórico</b></sub>
     </td>
+  </tr>
+  <tr>
     <td align="center">
-      <img src="../../docs/github/ptbr/android/prints/network-screen.png" width="140"><br>
-      <sub><b>Rede</b></sub>
+      <img src="../../docs/github/ptbr/prints/android/settings.png" width="140"><br>
+      <sub><b>Configurações</b></sub>
     </td>
     <td></td>
   </tr>
