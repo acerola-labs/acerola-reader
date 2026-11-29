@@ -7,7 +7,7 @@ Acerola é um leitor de mangá para Android focado em coleções locais. Basta a
 ## Preview
 
 <p align="center">
-  <img src="https://cdn.acerola.app/brand/apps/reader/preview-android-1920x1080.png" alt="Acerola Reader no Android: seus quadrinhos e mangás no bolso" width="80%">
+  <img src="../../docs/github/ptbr/showcase/android-solo.png" alt="Acerola Reader no Android" width="80%">
 </p>
 
 ---
