@@ -94,6 +94,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-
 
+      # `npm run make` runs `cargo make`; it is not on the runner (and not in the cache above).
+      - name: Install cargo-make
+        run: cargo install cargo-make --locked
+
       - name: Install dependencies
         run: npm ci
 
