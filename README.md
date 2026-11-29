@@ -1,9 +1,14 @@
 # Acerola
 
 <p align="center">
+  <img src="https://cdn.acerola.app/brand/apps/reader/banners/github-2560x1280.png" alt="Acerola Reader: seus quadrinhos e mangás, do seu jeito" width="85%">
+</p>
+
+<p align="center">
   <a href="docs/github/ptbr/brag.mp4">
-    <img src="docs/github/ptbr/brag.jpg" alt="Assista ao vídeo de lançamento da Acerola" width="85%">
-  </a>
+    <img src="docs/github/ptbr/brag.jpg" alt="Assista ao vídeo de lançamento da Acerola" width="60%">
+  </a><br>
+  <sub>Vídeo de lançamento</sub>
 </p>
 
 Ecossistema de leitura de quadrinhos/mangás locais com sincronização 100% P2P entre dispositivos — sem servidor central, sem conta, sem nuvem.

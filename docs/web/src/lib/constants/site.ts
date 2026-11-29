@@ -6,7 +6,9 @@ export const SITE_URL = 'https://docs.reader.acerola.app';
 export const BRAND_CDN_URL = 'https://cdn.acerola.app/brand';
 export const BRAND_LOGO_URL = `${BRAND_CDN_URL}/logo/acerola-logo-foreground.svg`;
 export const BRAND_MASCOT_URL = `${BRAND_CDN_URL}/mascot/acerola-mascot.svg`;
-export const OG_IMAGE_URL = `${SITE_URL}/social/docs.acerola.app.jpg`;
+/** Share image of the Reader (banner with the app's prints), from the brand CDN. */
+export const OG_IMAGE_URL = `${BRAND_CDN_URL}/apps/reader/share-1200x630.png`;
+export const BRAND_TOUCH_ICON_URL = `${BRAND_CDN_URL}/icons/logo/web/apple-touch-icon.png`;
 export const STORYBOOK_WEB_URL = 'https://storybook-web.reader.acerola.app';
 export const STORYBOOK_DESKTOP_URL = 'https://storybook-desktop.reader.acerola.app';
 export const APK_BINARY_BASE_URL = 'https://binary.reader.acerola.app';

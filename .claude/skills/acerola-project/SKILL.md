@@ -80,10 +80,12 @@ O idioma é da pessoa e vale para todo site em `*.acerola.app`; a URL diz o que 
 - O `app.html` grava o cookie da rota com prefixo e redireciona a rota sem prefixo **antes da
   primeira pintura** (funciona em site estático).
 - Link interno com `localizeHref(resolve('/…'))`; caminhos absolutos (`paths.relative: false`).
-- **Arquivos para robôs**: `robots.txt` só na raiz, apontando para `/sitemap.xml`. `/sitemap.xml`
-  e `/llms.txt` são índices de `/<locale>/sitemap.xml` e `/<locale>/llms.txt`. Cada sitemap e cada
-  página têm `hreflang` dos dois idiomas, com `x-default` na rota sem prefixo. Texto do `llms.txt`
-  vem das mensagens.
+- **Arquivos para robôs**: `robots.txt` só na raiz, apontando para `/sitemap.xml`. O sitemap é
+  sempre `urlset` simples (sitemaps.org 0.9), nunca índice, porque é o formato que todo robô lê:
+  `/sitemap.xml` lista todas as páginas nos dois idiomas, e `/<locale>/sitemap.xml` só as do idioma.
+  Cada `<url>` tem `<lastmod>` (data do build), `hreflang` dos dois idiomas e `x-default` na rota
+  sem prefixo; endereço absoluto e escapado, `Content-Type: application/xml; charset=utf-8`.
+  `/llms.txt` é índice de `/<locale>/llms.txt`, com o texto das mensagens.
 - Cookie, domínio e tema: skill `acerola-design`, seção 11.1.
 - Modelo pronto em `reference/locale/` desta skill (no zip; no acerola-brand a fonte é o próprio
   site, em `acerola-brand/`): `paraglide.config.ts`, `i18n.mjs`, `app.html`, `hooks.ts`,

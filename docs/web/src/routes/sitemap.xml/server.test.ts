@@ -14,16 +14,20 @@ const parse = async (path: string) => {
 	return { response, body, doc: new DOMParser().parseFromString(body, 'application/xml') };
 };
 
-describe('GET /sitemap.xml (index)', () => {
-	it('lists one sitemap per locale', async () => {
+describe('GET /sitemap.xml (root)', () => {
+	it('is a plain urlset with every page in every locale', async () => {
 		const { response, doc } = await parse('/sitemap.xml');
 
-		expect(response.headers.get('Content-Type')).toBe('application/xml');
+		expect(response.headers.get('Content-Type')).toBe('application/xml; charset=utf-8');
 		expect(doc.querySelector('parsererror')).toBeNull();
-		expect([...doc.querySelectorAll('sitemap > loc')].map((loc) => loc.textContent)).toEqual([
-			`${SITE_URL}/pt-br/sitemap.xml`,
-			`${SITE_URL}/en/sitemap.xml`
-		]);
+		expect(doc.querySelector('sitemapindex')).toBeNull();
+		const docCount = getFlatOrder(FALLBACK_LOCALE).length;
+		const locs = [...doc.querySelectorAll('url > loc')].map((loc) => loc.textContent ?? '');
+		expect(locs).toHaveLength(2 * (1 + docCount));
+		expect(locs.filter((loc) => loc.startsWith(`${SITE_URL}/pt-br/`))).toHaveLength(
+			1 + docCount
+		);
+		expect(locs.filter((loc) => loc.startsWith(`${SITE_URL}/en/`))).toHaveLength(1 + docCount);
 	});
 });
 
