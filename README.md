@@ -44,19 +44,6 @@ flowchart LR
 
 `acerola/android/` e `acerola/desktop/` nunca se enxergam diretamente — cada um implementa sua própria FFI/binding para consumir `lib/p2p/`. Toda comunicação entre dispositivos é P2P direta (LAN via mDNS) ou via o relay (`acerola/relay/`, construído sobre `lib/relay/`) quando fora da mesma rede.
 
-## Marca
-
-Ícone, mascote e arte vêm do [acerola-brand](https://github.com/acerola-labs/acerola-brand). O
-Android e o desktop levam a própria cópia (mipmaps e `ic_launcher.xml` em `acerola/android/app/src/main/res/`,
-ícones do Tauri em `acerola/desktop/src-tauri/icons/`, logo e mascote em `acerola/desktop/svelte/static/`),
-porque o app não depende da rede; só o `docs/web` puxa da CDN da marca.
-
-- Banners do Reader, com os prints: `https://cdn.acerola.app/brand/apps/reader/banners/<rede>-<largura>x<altura>.png`
-  (GitHub, X, LinkedIn, Facebook, YouTube, Instagram)
-- Imagem de compartilhamento (`og:image` das docs): `https://cdn.acerola.app/brand/apps/reader/share-1200x630.png`
-- Arte da Play Store: `https://cdn.acerola.app/brand/apps/reader/feature-graphic-{logo,mascot}.png`
-- Mascote no Android: `node scripts/design/android-mascot.mjs <acerola-mascot.svg> acerola/android/ui/src/main/res/drawable/acerola_mascot.xml`
-
 ## Documentação
 
 - Como contribuir: [CONTRIBUTING.md](CONTRIBUTING.md)
