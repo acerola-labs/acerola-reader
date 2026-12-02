@@ -112,8 +112,6 @@ export const e2eLocalDeviceInfo: DeviceInfoPayload = {
 };
 
 export const e2eRelayInfo: RelayInfo = {
-	acerolaRelayUrl: 'relay.acerola.app',
-	useAcerolaRelay: true,
 	useIrohPublicNetwork: false,
 	customRelayUrls: [],
 	hasIrohServicesTicket: false

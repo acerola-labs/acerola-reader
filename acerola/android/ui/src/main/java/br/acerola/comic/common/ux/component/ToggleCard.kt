@@ -71,8 +71,8 @@ private fun ToggleCardPreview() {
     AcerolaTheme {
         Column(modifier = Modifier.padding(SpacingTokens.Large), verticalArrangement = Arrangement.spacedBy(SpacingTokens.Medium)) {
             Acerola.Component.ToggleCard(
-                title = "Usar o relay do Acerola",
-                subtitle = "Gerenciado automaticamente",
+                title = "Sincronizar com dados móveis",
+                subtitle = "Usa a rede da operadora quando não há Wi-Fi",
                 active = true,
                 onClick = {},
                 icon = Icons.Default.Wifi,

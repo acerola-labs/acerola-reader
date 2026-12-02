@@ -68,7 +68,6 @@ data class SyncUiState(
  * for convenience, the same shape is just reused on purpose.
  */
 data class RelaySettingsUiState(
-    val useAcerolaRelay: Boolean = true,
     val useIrohPublicNetwork: Boolean = false,
     val customRelayUrls: List<String> = emptyList(),
     /** Only indicates WHETHER a ticket for the user's `services.iroh.computer` account was already

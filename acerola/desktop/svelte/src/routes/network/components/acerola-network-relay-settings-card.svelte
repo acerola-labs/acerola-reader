@@ -1,7 +1,5 @@
 <script module lang="ts">
 	export type NetworkRelaySettingsCardData = {
-		acerolaRelayUrl: string;
-		useAcerolaRelay: boolean;
 		useIrohPublicNetwork: boolean;
 		customRelayUrls: string[];
 		hasIrohServicesTicket: boolean;
@@ -10,7 +8,6 @@
 	export type NetworkRelaySettingsCardProps = {
 		data: NetworkRelaySettingsCardData | undefined;
 		events: {
-			onToggleAcerolaRelay: (value: boolean) => Promise<void>;
 			onToggleIrohPublicNetwork: (value: boolean) => Promise<void>;
 			onAddCustomRelayUrl: (url: string) => Promise<void>;
 			onRemoveCustomRelayUrl: (url: string) => Promise<void>;
@@ -26,7 +23,6 @@
 	import { slide } from 'svelte/transition';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
-	import ServerIcon from '@lucide/svelte/icons/server';
 	import NetworkIcon from '@lucide/svelte/icons/network';
 	import GlobeIcon from '@lucide/svelte/icons/globe';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
@@ -50,10 +46,11 @@
 	let ticketDraft = $state('');
 	let ticketError = $state(false);
 	let ticketSaving = $state(false);
-	// The "custom relays" and "Iroh ticket" cards hide their configuration by default (less
+	// The "custom relays" and "Iroh ticket" cards hide their configuration once it is set (less
 	// always-visible text) — they expand on demand when clicked, in a toggle independent of
-	// enabling/disabling the source itself (see the 3 cards in the template below).
-	let customExpanded = $state(false);
+	// enabling/disabling the source itself (see the cards in the template below). Acerola ships
+	// no relay, so with no URL yet the list starts open: it's where the user brings their own.
+	let customExpanded = $state(untrack(() => !data?.customRelayUrls.length));
 	// Pre-expanded while no ticket is saved yet — without it, a first-time user would have to
 	// guess they need to click something to see the ticket paste field (only read on the
 	// first render, like `expanded` above).
@@ -83,7 +80,7 @@
 		}
 	}
 
-	// Switching the active relay source (Acerola's own / Iroh public network) rebuilds the P2P
+	// Switching the active relay source (Iroh public network) rebuilds the P2P
 	// node with a different `RelayMap` — paired peers that don't converge on the same relay
 	// stay unreachable until they do. Without a warning, the user has no way to know this
 	// before clicking.
@@ -95,17 +92,13 @@
 
 	let safeData = $derived(
 		data ?? {
-			acerolaRelayUrl: '',
-			useAcerolaRelay: false,
 			useIrohPublicNetwork: false,
 			customRelayUrls: [],
 			hasIrohServicesTicket: false
 		}
 	);
 
-	const activeSourceCount = $derived(
-		(safeData.useAcerolaRelay ? 1 : 0) + safeData.customRelayUrls.length
-	);
+	const activeSourceCount = $derived(safeData.customRelayUrls.length);
 
 	// Mirrors `RelaySettings::resolve` in the backend: the Iroh public network is exclusive
 	// with the other sources, and no active source falls back to mDNS-only — they don't combine.
@@ -145,10 +138,6 @@
 		} catch {
 			return false;
 		}
-	}
-
-	function toggleAcerolaRelay(value: boolean) {
-		confirmSwitch(() => events.onToggleAcerolaRelay(value));
 	}
 
 	function toggleIrohPublicNetwork(value: boolean) {
@@ -205,28 +194,6 @@
 <AcerolaSettingSection
 	data={{ id: 'connection', title: m['pages.network.relaySettings.title'](), lead: summary }}
 >
-	<!-- Acerola relay: a plain switch. -->
-	<AcerolaSettingRow
-		data={{
-			title: m['pages.network.relaySettings.useAcerolaRelay'](),
-			description: m['pages.network.relaySettings.useAcerolaRelayDesc']({
-				url: safeData.acerolaRelayUrl
-			})
-		}}
-	>
-		{#snippet icon()}<ServerIcon size={18} />{/snippet}
-		{#snippet control()}
-			<AcerolaSwitch
-				state={{ checked: safeData.useAcerolaRelay }}
-				events={{ onCheckedChange: (checked) => toggleAcerolaRelay(checked) }}
-				ui={{
-					disabled: safeData.useIrohPublicNetwork || restarting,
-					'aria-label': m['pages.network.relaySettings.useAcerolaRelay']()
-				}}
-			/>
-		{/snippet}
-	</AcerolaSettingRow>
-
 	<!-- Custom relays: the source turns on by itself once it has a URL; the button only opens
 	     the list, so "manage" isn't confused with "enable". -->
 	<AcerolaSettingRow

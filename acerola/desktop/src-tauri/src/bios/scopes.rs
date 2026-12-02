@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use acerola_p2p::api::transport::{RelayModeConfig, ACEROLA_DEFAULT_RELAY_URL};
+use acerola_p2p::api::transport::RelayModeConfig;
 use serde_json::Value;
 use tauri::Manager;
 use tauri_plugin_fs::FsExt;
@@ -22,11 +22,10 @@ pub fn read_library_path(app_data_directory: &std::path::Path) -> Option<PathBuf
 }
 
 /// Relay configuration resolved from `settings.json`, combinable across multiple
-/// simultaneous sources (see [`RelaySettings::resolve`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// simultaneous sources (see [`RelaySettings::resolve`]). There is no built-in relay: every
+/// source is one the user configured, so the default is no source at all (mDNS only).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RelaySettings {
-    /// Uses the official relay maintained by Acerola (`ACEROLA_DEFAULT_RELAY_URL`).
-    pub use_acerola_relay: bool,
     /// Uses the Iroh project's (n0) default public relay network — mutually exclusive with
     /// the other sources: `iroh::RelayMode` only allows `Disabled | Default | Custom`, never
     /// a combination of `Default` with specific URLs.
@@ -35,15 +34,6 @@ pub struct RelaySettings {
     pub custom_relay_urls: Vec<String>,
 }
 
-impl Default for RelaySettings {
-    fn default() -> Self {
-        Self {
-            use_acerola_relay: true,
-            use_iroh_public_network: false,
-            custom_relay_urls: Vec::new(),
-        }
-    }
-}
 
 impl RelaySettings {
     /// Resolves the enabled sources into the concrete `RelayModeConfig` consumed by the
@@ -62,23 +52,18 @@ impl RelaySettings {
             }
         }
 
-        let mut urls = Vec::new();
-        if self.use_acerola_relay {
-            urls.push(ACEROLA_DEFAULT_RELAY_URL.to_string());
-        }
-        urls.extend(self.custom_relay_urls.iter().cloned());
-
-        if urls.is_empty() {
+        if self.custom_relay_urls.is_empty() {
             RelayModeConfig::MdnsOnly
         } else {
-            RelayModeConfig::Custom(urls)
+            RelayModeConfig::Custom(self.custom_relay_urls.clone())
         }
     }
 }
 
-/// Reads the combinable relay configuration from `settings.json` (`relay_use_acerola`,
-/// `relay_use_iroh_public`, `relay_custom_urls`). A missing file/keys falls back to
-/// [`RelaySettings::default`] (Acerola relay enabled, no other source). Only read at startup:
+/// Reads the combinable relay configuration from `settings.json` (`relay_use_iroh_public`,
+/// `relay_custom_urls`). A missing file/keys falls back to [`RelaySettings::default`] (no
+/// source). The `relay_use_acerola` key left by older versions is ignored: Acerola no longer
+/// ships a relay of its own, the user brings theirs. Only read at startup:
 /// changing the relay configuration at runtime is not supported by the lib, only switching
 /// between local/relay mode (already exposed via `switch_to_local`/`switch_to_relay`).
 ///
@@ -123,10 +108,6 @@ pub fn read_relay_settings(app_data_directory: &std::path::Path) -> RelaySetting
     }
 
     RelaySettings {
-        use_acerola_relay: json_value
-            .get("relay_use_acerola")
-            .and_then(Value::as_bool)
-            .unwrap_or(true),
         use_iroh_public_network: json_value
             .get("relay_use_iroh_public")
             .and_then(Value::as_bool)
@@ -136,7 +117,7 @@ pub fn read_relay_settings(app_data_directory: &std::path::Path) -> RelaySetting
 }
 
 fn has_any_relay_settings_key(json_value: &Value) -> bool {
-    ["relay_use_acerola", "relay_use_iroh_public", "relay_custom_urls", "relay_iroh_urls"]
+    ["relay_use_iroh_public", "relay_custom_urls", "relay_iroh_urls"]
         .iter()
         .any(|key| json_value.get(key).is_some())
 }
@@ -269,7 +250,7 @@ mod tests {
         std::fs::write(
             app_data_directory.path().join("settings.json"),
             r#"{
-                "relay_use_acerola": false,
+                "relay_use_acerola": true,
                 "relay_use_iroh_public": false,
                 "relay_custom_urls": ["https://relay-a.test.local", "  ", "https://relay-b.test.local"]
             }"#,
@@ -279,7 +260,6 @@ mod tests {
         assert_eq!(
             read_relay_settings(app_data_directory.path()),
             RelaySettings {
-                use_acerola_relay: false,
                 use_iroh_public_network: false,
                 custom_relay_urls: vec![
                     "https://relay-a.test.local".to_string(),
@@ -384,27 +364,24 @@ mod tests {
 
     #[test]
     fn test_relay_settings_resolve_nothing_active_returns_mdns_only() {
-        let settings = RelaySettings {
-            use_acerola_relay: false,
-            use_iroh_public_network: false,
-            custom_relay_urls: vec![],
-        };
-        assert_eq!(settings.resolve(None), RelayModeConfig::MdnsOnly);
+        assert_eq!(RelaySettings::default().resolve(None), RelayModeConfig::MdnsOnly);
     }
 
     #[test]
-    fn test_relay_settings_resolve_merges_all_active_sources_into_custom() {
+    fn test_relay_settings_resolve_custom_urls_into_custom() {
         let settings = RelaySettings {
-            use_acerola_relay: true,
             use_iroh_public_network: false,
-            custom_relay_urls: vec!["https://relay-a.test.local".to_string()],
+            custom_relay_urls: vec![
+                "https://relay-a.test.local".to_string(),
+                "https://relay-b.test.local".to_string(),
+            ],
         };
 
         assert_eq!(
             settings.resolve(None),
             RelayModeConfig::Custom(vec![
-                acerola_p2p::api::transport::ACEROLA_DEFAULT_RELAY_URL.to_string(),
                 "https://relay-a.test.local".to_string(),
+                "https://relay-b.test.local".to_string(),
             ])
         );
     }
@@ -412,7 +389,6 @@ mod tests {
     #[test]
     fn test_relay_settings_resolve_iroh_public_network_with_ticket_ignores_other_sources() {
         let settings = RelaySettings {
-            use_acerola_relay: true,
             use_iroh_public_network: true,
             custom_relay_urls: vec!["https://relay-a.test.local".to_string()],
         };
@@ -430,16 +406,13 @@ mod tests {
     fn test_relay_settings_resolve_iroh_public_network_without_ticket_falls_back_to_other_sources()
     {
         let settings = RelaySettings {
-            use_acerola_relay: true,
             use_iroh_public_network: true,
-            custom_relay_urls: vec![],
+            custom_relay_urls: vec!["https://relay-a.test.local".to_string()],
         };
 
         assert_eq!(
             settings.resolve(None),
-            RelayModeConfig::Custom(vec![
-                acerola_p2p::api::transport::ACEROLA_DEFAULT_RELAY_URL.to_string()
-            ])
+            RelayModeConfig::Custom(vec!["https://relay-a.test.local".to_string()])
         );
     }
 

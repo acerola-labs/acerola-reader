@@ -76,14 +76,12 @@
 
     <!-- Sync screen - Relay settings card -->
     <string name="title_relay_settings">Conexão</string>
-    <string name="label_relay_settings_summary_mdns_only">Só rede local (mDNS) — nenhum relay ativo, só dispositivos na mesma rede conseguem conectar.</string>
+    <string name="label_relay_settings_summary_mdns_only">Só rede local (mDNS). Para conectar fora da sua rede, adicione um relay próprio ou um ticket da Iroh Services.</string>
     <string name="label_relay_settings_summary_iroh_public">Usando a rede pública de relays do Iroh.</string>
     <plurals name="label_relay_settings_summary_active">
         <item quantity="one">%1$d fonte de relay ativa.</item>
         <item quantity="other">%1$d fontes de relay ativas.</item>
     </plurals>
-    <string name="label_relay_settings_use_acerola_relay">Usar o relay do Acerola</string>
-    <string name="label_relay_settings_use_acerola_relay_desc">Gerenciado pelo Acerola</string>
     <string name="label_relay_settings_use_iroh_public_network">Usar o relay do Iroh</string>
     <string name="label_relay_settings_use_iroh_public_network_desc">Com o ticket da sua conta, sem as outras fontes</string>
     <string name="label_relay_settings_exclusive_note">Desligado enquanto o relay do Iroh estiver ativo.</string>

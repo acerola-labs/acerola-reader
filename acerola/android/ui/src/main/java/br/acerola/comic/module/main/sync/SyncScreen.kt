@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SettingsSuggest
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
@@ -789,14 +788,15 @@ private fun RelaySettingsSection(
     onToggleAllowMobileDataSync: (Boolean) -> Unit,
     onAction: (SyncAction) -> Unit,
 ) {
-    var customExpanded by remember { mutableStateOf(false) }
+    // Acerola ships no relay: with no URL yet, the list starts open — it's where the user brings their own.
+    var customExpanded by remember { mutableStateOf(relaySettings.customRelayUrls.isEmpty()) }
     var ticketExpanded by remember { mutableStateOf(false) }
     // Switching the active relay source rebuilds the P2P node with a different `RelayMap` —
     // paired peers that don't converge on the same relay stay unreachable until that happens.
     // Confirms before applying, instead of switching right on click.
     var pendingRelayAction by remember { mutableStateOf<SyncAction?>(null) }
 
-    val activeSourceCount = (if (relaySettings.useAcerolaRelay) 1 else 0) + relaySettings.customRelayUrls.size
+    val activeSourceCount = relaySettings.customRelayUrls.size
     val summary =
         when {
             relaySettings.useIrohPublicNetwork -> stringResource(id = R.string.label_relay_settings_summary_iroh_public)
@@ -810,14 +810,6 @@ private fun RelaySettingsSection(
     ) {
         Notice(text = summary, tone = Tone.Info)
 
-        Acerola.Component.ToggleCard(
-            title = stringResource(id = R.string.label_relay_settings_use_acerola_relay),
-            subtitle = stringResource(id = R.string.label_relay_settings_use_acerola_relay_desc),
-            active = relaySettings.useAcerolaRelay,
-            enabled = !relaySettings.useIrohPublicNetwork,
-            onClick = { pendingRelayAction = SyncAction.ToggleUseAcerolaRelay(!relaySettings.useAcerolaRelay) },
-            icon = Icons.Default.Wifi,
-        )
 
         Acerola.Component.SettingRow(
             title = stringResource(id = R.string.title_relay_settings_custom_relays),

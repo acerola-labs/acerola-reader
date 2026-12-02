@@ -96,8 +96,6 @@ function setupInvokeMock(overrides: Record<string, unknown> = {}) {
 		[NETWORK_COMMANDS.getLocalAddr]: { id: { id: 'local-id', device_id: null }, addrs: [1, 2] },
 		[NETWORK_COMMANDS.getLocalDeviceInfo]: { name: 'Desktop', os: 'windows', version: '1.0' },
 		[NETWORK_COMMANDS.getRelayInfo]: {
-			acerolaRelayUrl: 'relay-a',
-			useAcerolaRelay: true,
 			useIrohPublicNetwork: false,
 			customRelayUrls: [],
 			hasIrohServicesTicket: false

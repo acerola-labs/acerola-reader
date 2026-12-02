@@ -47,7 +47,7 @@ test.describe('network page', () => {
 		await page.goto('/network');
 
 		await expect(page.getByText('Meu PC')).toBeVisible();
-		await expect(page.getByText('Rede local')).toBeVisible();
+		await expect(page.getByText('Rede local', { exact: true })).toBeVisible();
 
 		await expect(page.getByText('Meu Celular')).toBeVisible();
 		await expect(page.getByText('Nunca sincronizado')).toBeVisible();
