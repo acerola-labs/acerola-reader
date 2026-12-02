@@ -17,7 +17,6 @@ export function useRelaySettings() {
 	/// close/reopen the app anymore for it to take effect. A restart drops active connections
 	/// for a few seconds, but avoids the confusing state mutating the live `Endpoint` could leave.
 
-
 	async function setUseIrohPublicNetwork(value: boolean) {
 		const store = await load(STORE_FILE);
 		await store.set(STORE_KEYS.relayUseIrohPublic, value);

@@ -31,7 +31,6 @@ async function confirmSwitch() {
 	await fireEvent.click(screen.getByRole('button', { name: /Switch relay|Trocar relay/i }));
 }
 
-
 function irohSwitch() {
 	return screen.getByRole('switch', {
 		name: /Use Iroh Services \(own account\)|Usar a Iroh Services \(conta própria\)/i

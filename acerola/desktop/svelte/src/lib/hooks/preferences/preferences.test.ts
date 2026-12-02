@@ -268,7 +268,9 @@ describe('useRelaySettings', () => {
 	}
 
 	it('loads relay info from the backend', async () => {
-		invokeMock.mockResolvedValue(relayInfo({ customRelayUrls: ['https://relay-a.test.local'] }));
+		invokeMock.mockResolvedValue(
+			relayInfo({ customRelayUrls: ['https://relay-a.test.local'] })
+		);
 		const hook = await renderHook(useRelaySettings);
 
 		await hook.loadRelayInfo();
@@ -278,7 +280,9 @@ describe('useRelaySettings', () => {
 	});
 
 	it('reports isMdnsOnly as false while a custom relay is configured', async () => {
-		invokeMock.mockResolvedValue(relayInfo({ customRelayUrls: ['https://relay-a.test.local'] }));
+		invokeMock.mockResolvedValue(
+			relayInfo({ customRelayUrls: ['https://relay-a.test.local'] })
+		);
 		const hook = await renderHook(useRelaySettings);
 
 		await hook.loadRelayInfo();

@@ -140,7 +140,6 @@
 		}
 	}
 
-
 	function toggleIrohPublicNetwork(value: boolean) {
 		confirmSwitch(() => events.onToggleIrohPublicNetwork(value));
 	}
@@ -195,7 +194,6 @@
 <AcerolaSettingSection
 	data={{ id: 'connection', title: m['pages.network.relaySettings.title'](), lead: summary }}
 >
-
 	<!-- Custom relays: the source turns on by itself once it has a URL; the button only opens
 	     the list, so "manage" isn't confused with "enable". -->
 	<AcerolaSettingRow

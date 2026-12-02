@@ -10,7 +10,7 @@
 			docs: {
 				description: {
 					component:
-						'Composable relay configuration, always the user''s own: a list of custom relays or Iroh Services (own account, authenticated by ticket). Acerola ships no relay.'
+						"Composable relay configuration, always the user's own: a list of custom relays or Iroh Services (own account, authenticated by ticket). Acerola ships no relay."
 				}
 			}
 		}
@@ -71,4 +71,3 @@
 		</div>
 	{/snippet}
 </Story>
-
