@@ -10,7 +10,7 @@
 			docs: {
 				description: {
 					component:
-						'Composable relay configuration: Acerola relay, Iroh Services (own account, authenticated by ticket) and a list of custom relays registered by the user.'
+						'Composable relay configuration, always the user''s own: a list of custom relays or Iroh Services (own account, authenticated by ticket). Acerola ships no relay.'
 				}
 			}
 		}
@@ -18,7 +18,6 @@
 
 	const noopAsync = async () => {};
 	const events = {
-		onToggleAcerolaRelay: noopAsync,
 		onToggleIrohPublicNetwork: noopAsync,
 		onAddCustomRelayUrl: noopAsync,
 		onRemoveCustomRelayUrl: noopAsync,
@@ -28,13 +27,11 @@
 	};
 </script>
 
-<Story name="Default (Acerola Relay Only)" asChild>
+<Story name="Default (mDNS Only, No Relay Yet)" asChild>
 	{#snippet children()}
 		<div class="max-w-md bg-surface p-8">
 			<AcerolaNetworkRelaySettingsCard
 				data={{
-					acerolaRelayUrl: 'https://relay.acerola.app',
-					useAcerolaRelay: true,
 					useIrohPublicNetwork: false,
 					customRelayUrls: [],
 					hasIrohServicesTicket: false
@@ -45,15 +42,13 @@
 	{/snippet}
 </Story>
 
-<Story name="Multiple Sources Combined" asChild>
+<Story name="Custom Relays" asChild>
 	{#snippet children()}
 		<div class="max-w-md bg-surface p-8">
 			<AcerolaNetworkRelaySettingsCard
 				data={{
-					acerolaRelayUrl: 'https://relay.acerola.app',
-					useAcerolaRelay: true,
 					useIrohPublicNetwork: false,
-					customRelayUrls: ['https://relay.example.com'],
+					customRelayUrls: ['https://relay.example.com', 'https://relay-b.example.com'],
 					hasIrohServicesTicket: false
 				}}
 				{events}
@@ -67,8 +62,6 @@
 		<div class="max-w-md bg-surface p-8">
 			<AcerolaNetworkRelaySettingsCard
 				data={{
-					acerolaRelayUrl: 'https://relay.acerola.app',
-					useAcerolaRelay: true,
 					useIrohPublicNetwork: true,
 					customRelayUrls: [],
 					hasIrohServicesTicket: true
@@ -79,19 +72,3 @@
 	{/snippet}
 </Story>
 
-<Story name="mDNS Only (Nothing Active)" asChild>
-	{#snippet children()}
-		<div class="max-w-md bg-surface p-8">
-			<AcerolaNetworkRelaySettingsCard
-				data={{
-					acerolaRelayUrl: 'https://relay.acerola.app',
-					useAcerolaRelay: false,
-					useIrohPublicNetwork: false,
-					customRelayUrls: [],
-					hasIrohServicesTicket: false
-				}}
-				{events}
-			/>
-		</div>
-	{/snippet}
-</Story>

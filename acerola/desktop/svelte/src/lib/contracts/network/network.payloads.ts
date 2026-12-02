@@ -26,11 +26,9 @@ export type PairedPeerPayload = {
 };
 
 /** Composable relay configuration, read from `settings.json` (see `RelaySettings` in the
- *  backend). `acerolaRelayUrl` is fixed, only for display even when `useAcerolaRelay` is
- *  `false`. Changing any field only takes effect on the next app start. */
+ *  backend). Every source is the user's own: Acerola ships no relay. Changing any field only
+ *  takes effect on the next app start. */
 export type RelayInfo = {
-	acerolaRelayUrl: string;
-	useAcerolaRelay: boolean;
 	useIrohPublicNetwork: boolean;
 	customRelayUrls: string[];
 	/** Only tells WHETHER a ticket for the user's `services.iroh.computer` account has been

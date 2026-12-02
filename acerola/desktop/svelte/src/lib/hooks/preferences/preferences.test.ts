@@ -260,8 +260,6 @@ describe('useRelaySettings', () => {
 
 	function relayInfo(overrides: Partial<RelayInfo> = {}): RelayInfo {
 		return {
-			acerolaRelayUrl: 'https://relay.acerola.app',
-			useAcerolaRelay: true,
 			useIrohPublicNetwork: false,
 			customRelayUrls: [],
 			hasIrohServicesTicket: false,
@@ -270,17 +268,17 @@ describe('useRelaySettings', () => {
 	}
 
 	it('loads relay info from the backend', async () => {
-		invokeMock.mockResolvedValue(relayInfo());
+		invokeMock.mockResolvedValue(relayInfo({ customRelayUrls: ['https://relay-a.test.local'] }));
 		const hook = await renderHook(useRelaySettings);
 
 		await hook.loadRelayInfo();
 
 		expect(invokeMock).toHaveBeenCalledWith(NETWORK_COMMANDS.getRelayInfo);
-		expect(hook.relayInfo?.acerolaRelayUrl).toBe('https://relay.acerola.app');
+		expect(hook.relayInfo?.customRelayUrls).toEqual(['https://relay-a.test.local']);
 	});
 
-	it('reports isMdnsOnly as false while the acerola relay is active', async () => {
-		invokeMock.mockResolvedValue(relayInfo());
+	it('reports isMdnsOnly as false while a custom relay is configured', async () => {
+		invokeMock.mockResolvedValue(relayInfo({ customRelayUrls: ['https://relay-a.test.local'] }));
 		const hook = await renderHook(useRelaySettings);
 
 		await hook.loadRelayInfo();
@@ -289,25 +287,12 @@ describe('useRelaySettings', () => {
 	});
 
 	it('reports isMdnsOnly as true when every relay source is disabled', async () => {
-		invokeMock.mockResolvedValue(relayInfo({ useAcerolaRelay: false }));
+		invokeMock.mockResolvedValue(relayInfo());
 		const hook = await renderHook(useRelaySettings);
 
 		await hook.loadRelayInfo();
 
 		expect(hook.isMdnsOnly).toBe(true);
-	});
-
-	it('persists toggling the acerola relay off', async () => {
-		const store = mockStore();
-		invokeMock.mockResolvedValue(relayInfo());
-		const hook = await renderHook(useRelaySettings);
-		await hook.loadRelayInfo();
-
-		await hook.setUseAcerolaRelay(false);
-
-		expect(store.set).toHaveBeenCalledWith(STORE_KEYS.relayUseAcerola, false);
-		expect(store.save).toHaveBeenCalledOnce();
-		expect(hook.relayInfo?.useAcerolaRelay).toBe(false);
 	});
 
 	it('persists toggling the iroh public network on', async () => {

@@ -789,8 +789,6 @@
 			"relaySettings": {
 				"title": "Connection",
 				"description": "Choose how this device reaches others outside your local network.",
-				"useAcerolaRelay": "Use Acerola's relay",
-				"useAcerolaRelayDesc": "Managed automatically ({url}).",
 				"useIrohPublicNetwork": "Use Iroh Services (own account)",
 				"useIrohPublicNetworkDesc": "Authenticated with your own account's ticket from services.iroh.computer — can't be combined with the sources below.",
 				"useIrohPublicNetworkDisabledHint": "Configure a ticket below to enable this source.",
@@ -816,7 +814,7 @@
 					"manage": "Manage"
 				},
 				"invalidUrl": "Enter a valid URL (e.g. https://relay.example.com).",
-				"summaryMdnsOnly": "Local network only (mDNS) — no relay active, only devices on the same network can connect.",
+				"summaryMdnsOnly": "Local network only (mDNS). To connect outside your network, add your own relay or an Iroh Services ticket.",
 				"summaryIrohPublic": "Using Iroh's public relay network.",
 				"summaryActive": "{count} relay source(s) active.",
 				"switchConfirm": {

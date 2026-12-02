@@ -213,7 +213,6 @@
 			<AcerolaNetworkRelaySettingsCard
 				data={relay.relayInfo}
 				events={{
-					onToggleAcerolaRelay: (value) => relay.setUseAcerolaRelay(value),
 					onToggleIrohPublicNetwork: (value) => relay.setUseIrohPublicNetwork(value),
 					onAddCustomRelayUrl: (url) => relay.addCustomRelayUrl(url),
 					onRemoveCustomRelayUrl: (url) => relay.removeCustomRelayUrl(url),
