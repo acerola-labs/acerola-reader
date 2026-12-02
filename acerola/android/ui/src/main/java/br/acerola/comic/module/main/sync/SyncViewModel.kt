@@ -110,7 +110,6 @@ class SyncViewModel
                         it.copy(
                             relaySettings =
                                 it.relaySettings.copy(
-                                    useAcerolaRelay = settings.useAcerolaRelay,
                                     useIrohPublicNetwork = settings.useIrohPublicNetwork,
                                     customRelayUrls = settings.customRelayUrls,
                                 ),
@@ -270,8 +269,6 @@ class SyncViewModel
                     }
                 is SyncAction.SyncComic -> syncComic(action.peerId, action.comicName)
 
-                is SyncAction.ToggleUseAcerolaRelay ->
-                    viewModelScope.launch { RelayPreference.setUseAcerolaRelay(context, action.value) }
                 is SyncAction.ToggleUseIrohPublicNetwork ->
                     viewModelScope.launch { RelayPreference.setUseIrohPublicNetwork(context, action.value) }
                 is SyncAction.AddCustomRelayUrl ->
@@ -327,7 +324,6 @@ class SyncViewModel
             runCatching {
                 p2pUseCase.applyRelaySettings(
                     RelaySettings(
-                        useAcerolaRelay = relaySettings.useAcerolaRelay,
                         useIrohPublicNetwork = relaySettings.useIrohPublicNetwork,
                         customRelayUrls = relaySettings.customRelayUrls,
                     ),
@@ -355,7 +351,6 @@ class SyncViewModel
                     runCatching {
                         p2pUseCase.restart(
                             RelaySettings(
-                                useAcerolaRelay = relaySettings.useAcerolaRelay,
                                 useIrohPublicNetwork = relaySettings.useIrohPublicNetwork,
                                 customRelayUrls = relaySettings.customRelayUrls,
                             ),

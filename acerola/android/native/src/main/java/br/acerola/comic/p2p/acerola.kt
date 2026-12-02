@@ -5318,12 +5318,9 @@ public object FfiConverterTypeFfiReadingProgressEntry: FfiConverterRustBuffer<Ff
  * where the sources come from: on Desktop Rust itself reads them from `settings.json`, on Android
  * Kotlin reads them from DataStore (`RelayPreference`) and passes them whole here when building the
  * `P2PNode` — the logic combining the sources into a `RelayModeConfig` is the same in both apps.
+ * There is no built-in relay: every source is one the user configured.
  */
 data class FfiRelaySettings (
-    /**
-     * Uses the official relay maintained by Acerola (`ACEROLA_DEFAULT_RELAY_URL`).
-     */
-    var `useAcerolaRelay`: kotlin.Boolean, 
     /**
      * Uses the Iroh project's (n0) default public relay network — mutually exclusive with the
      * other sources: `iroh::RelayMode` only allows `Disabled | Default | Custom`, never a
@@ -5346,19 +5343,16 @@ public object FfiConverterTypeFfiRelaySettings: FfiConverterRustBuffer<FfiRelayS
     override fun read(buf: ByteBuffer): FfiRelaySettings {
         return FfiRelaySettings(
             FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
             FfiConverterSequenceString.read(buf),
         )
     }
 
     override fun allocationSize(value: FfiRelaySettings) = (
-            FfiConverterBoolean.allocationSize(value.`useAcerolaRelay`) +
             FfiConverterBoolean.allocationSize(value.`useIrohPublicNetwork`) +
             FfiConverterSequenceString.allocationSize(value.`customRelayUrls`)
     )
 
     override fun write(value: FfiRelaySettings, buf: ByteBuffer) {
-            FfiConverterBoolean.write(value.`useAcerolaRelay`, buf)
             FfiConverterBoolean.write(value.`useIrohPublicNetwork`, buf)
             FfiConverterSequenceString.write(value.`customRelayUrls`, buf)
     }

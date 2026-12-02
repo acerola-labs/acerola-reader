@@ -61,14 +61,12 @@
     <string name="error_sync_scan_failed">Could not open the QR code reader. Try again or paste the code by hand.</string>
     <string name="error_sync_scan_empty">The scanned QR code has no readable text.</string>
     <string name="title_relay_settings">Connection</string>
-    <string name="label_relay_settings_summary_mdns_only">Local network only (mDNS): no relay on, only devices on the same network can connect.</string>
+    <string name="label_relay_settings_summary_mdns_only">Local network only (mDNS). To connect outside your network, add your own relay or an Iroh Services ticket.</string>
     <string name="label_relay_settings_summary_iroh_public">Using the Iroh public relay network.</string>
     <plurals name="label_relay_settings_summary_active">
         <item quantity="one">%1$d relay source on.</item>
         <item quantity="other">%1$d relay sources on.</item>
     </plurals>
-    <string name="label_relay_settings_use_acerola_relay">Use the Acerola relay</string>
-    <string name="label_relay_settings_use_acerola_relay_desc">Managed by Acerola</string>
     <string name="label_relay_settings_use_iroh_public_network">Use the Iroh relay</string>
     <string name="label_relay_settings_use_iroh_public_network_desc">With your account ticket, without the other sources</string>
     <string name="label_relay_settings_exclusive_note">Off while the Iroh relay is on.</string>

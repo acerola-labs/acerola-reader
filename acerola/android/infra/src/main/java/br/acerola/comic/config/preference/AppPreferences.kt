@@ -182,16 +182,16 @@ object PeerNicknamePreference {
 
 /**
  * Combinable relay configuration, mirroring Desktop's `RelaySettings`/`RelaySettings::resolve`
- * (`bios/scopes.rs`) — the Acerola relay and the list of custom relays can be combined
- * with each other (except Iroh Services, exclusive with the others). Changing any source only takes
+ * (`bios/scopes.rs`) — the user's own relays combine with each other (except Iroh Services,
+ * exclusive with the others). Acerola ships no relay: with no source, the node is mDNS only.
+ * The `use_acerola_relay` key left by older versions is simply ignored. Changing any source only takes
  * effect on the next app start: `P2pService`/`NetworkCaseModule` only reads this when building the
  * `P2PNode`, the lib does not support switching relay at runtime.
  */
 object RelayPreference {
-    const val DEFAULT_ACEROLA_RELAY_URL = "https://relay.acerola.app"
 
     private val Context.dataStore by preferencesDataStore(name = "relay_prefs")
-    private val USE_ACEROLA_RELAY = booleanPreferencesKey(name = "use_acerola_relay")
+
     private val USE_IROH_PUBLIC_NETWORK = booleanPreferencesKey(name = "use_iroh_public_network")
     private val CUSTOM_RELAY_URLS = stringSetPreferencesKey(name = "custom_relay_urls")
 
@@ -207,17 +207,11 @@ object RelayPreference {
     private val LEGACY_IROH_RELAY_URLS = stringSetPreferencesKey(name = "iroh_relay_urls")
 
     data class RelaySettings(
-        val useAcerolaRelay: Boolean = true,
+
         val useIrohPublicNetwork: Boolean = false,
         val customRelayUrls: List<String> = emptyList(),
     )
 
-    suspend fun setUseAcerolaRelay(
-        context: Context,
-        value: Boolean,
-    ) {
-        context.dataStore.edit { prefs -> prefs[USE_ACEROLA_RELAY] = value }
-    }
 
     suspend fun setUseIrohPublicNetwork(
         context: Context,
@@ -249,8 +243,7 @@ object RelayPreference {
     private fun toRelaySettings(prefs: Preferences): RelaySettings {
         val legacyIrohRelayUrls = prefs[LEGACY_IROH_RELAY_URLS] ?: emptySet()
         val hasAnyNewKey =
-            prefs.contains(USE_ACEROLA_RELAY) ||
-                prefs.contains(USE_IROH_PUBLIC_NETWORK) ||
+            prefs.contains(USE_IROH_PUBLIC_NETWORK) ||
                 prefs.contains(CUSTOM_RELAY_URLS)
 
         if (!hasAnyNewKey) {
@@ -266,7 +259,7 @@ object RelayPreference {
 
         val customRelayUrls = ((prefs[CUSTOM_RELAY_URLS] ?: emptySet()) + legacyIrohRelayUrls).distinct()
         return RelaySettings(
-            useAcerolaRelay = prefs[USE_ACEROLA_RELAY] ?: true,
+
             useIrohPublicNetwork = prefs[USE_IROH_PUBLIC_NETWORK] ?: false,
             customRelayUrls = customRelayUrls,
         )
