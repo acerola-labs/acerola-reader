@@ -36,6 +36,10 @@
 	let pageNodes = new Map<number, HTMLElement>();
 	let pageImageNodes = new Map<number, HTMLImageElement>();
 	let visiblePages = $state<number[]>([]);
+	// Page a keyboard/button jump is scrolling towards. While it is set, the scroll observer
+	// still reports the page the scroll started from, so it must not pull the page back.
+	let pageJumpTarget: number | null = null;
+	let pageJumpTimeoutId: number | undefined;
 	let openFailed = $state(false);
 	let readingMode = $state<ReaderMode>('vertical');
 	let modeSwitchPage = $state<number | null>(null);
@@ -207,6 +211,14 @@
 		const targetPage = Math.max(0, Math.min(pageIndex, reader.pageCount - 1));
 		const distance = Math.abs(reader.currentPage - targetPage);
 
+		pageJumpTarget = targetPage;
+		window.clearTimeout(pageJumpTimeoutId);
+		// Smooth scroll ends well inside a second; the timeout keeps a jump that never scrolls
+		// (page not mounted yet) from blocking the observer for good.
+		pageJumpTimeoutId = window.setTimeout(() => {
+			pageJumpTarget = null;
+		}, 1000);
+
 		await reader.goToPage(targetPage);
 		zoom.resetPan();
 
@@ -296,7 +308,10 @@
 			{ threshold: 0.01 }
 		);
 
-		return () => observer?.disconnect();
+		return () => {
+			observer?.disconnect();
+			window.clearTimeout(pageJumpTimeoutId);
+		};
 	});
 
 	$effect(() => {
@@ -342,7 +357,7 @@
 		const targetPage = visiblePages[0];
 
 		untrack(() => {
-			if (targetPage !== reader.currentPage) {
+			if (pageJumpTarget === null && targetPage !== reader.currentPage) {
 				void reader.goToPage(targetPage);
 			}
 
