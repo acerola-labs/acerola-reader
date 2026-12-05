@@ -18,6 +18,19 @@ Quem lê é quem vai instalar o app no Windows. Escreva para essa pessoa, não p
 3. Cada item numa linha, começando pelo nome da coisa em negrito: `- **Tela de rede:** …`.
 4. Fora do texto: CI, refatoração, teste, lint, docs internas e nomes de classe ou arquivo.
 
+## 1.2.1 · 5 dez 2026
+
+A página do leitor não se mexe mais sozinha com o zoom e com o salto por teclado, e o app passa a ser publicado na Microsoft Store pela conta da Acerola.
+
+### Correções
+
+- **Leitor:** a página não é mais puxada para outro lugar depois de dar zoom.
+- **Leitor:** a página fica parada durante o salto por teclado.
+
+### Mudanças e melhorias
+
+- **Microsoft Store:** o pacote MSIX passa a sair com a identidade da conta da Acerola; os arquivos EXE e MSI continuam iguais.
+
 ## 1.2.0 · 4 dez 2026
 
 A conexão fora da rede local agora é só pelo seu próprio relay: o app não usa mais o relay do Acerola.
