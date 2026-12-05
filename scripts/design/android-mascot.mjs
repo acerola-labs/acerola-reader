@@ -2,8 +2,8 @@
 // Converts the acerola-brand mascot SVG (paths/circles/ellipses with fill/stroke, groups with
 // translate/scale/rotate/matrix, clipPath) into an Android VectorDrawable. Covers only what that
 // file uses and fails on anything else, so a brand change that needs more support is noticed.
-//   node scripts/design/android-mascot.mjs <acerola-mascot.svg> acerola/android/ui/src/main/res/drawable/acerola_mascot.xml
-// The svg comes from the brand (../acerola-brand/acerola-brand/static/brand/mascot/ or the CDN).
+//   node scripts/design/android-mascot.mjs <foreground.svg> acerola/android/ui/src/main/res/drawable/acerola_mascot.xml
+// The svg comes from the brand (../acerola-brand/acerola-brand/static/logos/mascot/default/svg/ or the CDN).
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const [input, output] = process.argv.slice(2);
@@ -102,7 +102,7 @@ const unknown = body
 if (unknown) throw new Error(`unsupported content: ${unknown.slice(0, 80)}`);
 
 const xml = `<?xml version="1.0" encoding="utf-8"?>
-<!-- acerola-brand mascot (brand/mascot/acerola-mascot.svg) as a VectorDrawable. Never recolor,
+<!-- acerola-brand mascot (logos/mascot/default/svg/foreground.svg) as a VectorDrawable. Never recolor,
      stretch, rotate or redraw it: change the brand file and convert again. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="${width}dp"

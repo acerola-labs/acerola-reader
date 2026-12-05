@@ -6,7 +6,7 @@ addons.setConfig({
 		base: 'dark',
 		brandTitle: 'Acerola Docs',
 		// Brand logo from the brand CDN; the tab favicon is set in manager-head.html.
-		brandImage: 'https://cdn.acerola.app/brand/logo/acerola-logo-foreground.svg',
+		brandImage: 'https://cdn.acerola.app/logos/acerola/default/svg/foreground.svg',
 		brandTarget: '_self'
 	})
 });
