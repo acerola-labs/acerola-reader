@@ -2,11 +2,11 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
 	testDir: './tests/e2e',
+	globalSetup: './tests/e2e/global-setup.ts',
 	timeout: 10_000,
 	workers: 1,
-	// NOTE: the first spec to hit a new route pays for Vite's on-demand compilation
-	// (cold dev server) and may exceed the `expect` timeout on that first attempt only —
-	// retrying on CI fixes it without masking real failures (reported as "flaky", not silent).
+	// NOTE: `globalSetup` warms the dev server up (Vite's on-demand compilation), so no spec
+	// pays for a cold start; a retry on CI is reported as "flaky", never silent.
 	retries: process.env.CI ? 2 : 0,
 	expect: {
 		timeout: 5_000
