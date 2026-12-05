@@ -36,10 +36,6 @@
 	let pageNodes = new Map<number, HTMLElement>();
 	let pageImageNodes = new Map<number, HTMLImageElement>();
 	let visiblePages = $state<number[]>([]);
-	// Page a keyboard/button jump is scrolling towards. While it is set, the scroll observer
-	// still reports the page the scroll started from, so it must not pull the page back.
-	let pageJumpTarget: number | null = null;
-	let pageJumpTimeoutId: number | undefined;
 	let openFailed = $state(false);
 	let readingMode = $state<ReaderMode>('vertical');
 	let modeSwitchPage = $state<number | null>(null);
@@ -177,7 +173,14 @@
 		const horizontal = readingMode === 'horizontal';
 		const viewportCenter = horizontal ? window.innerWidth / 2 : window.innerHeight / 2;
 
+		// The rect stored by the observer is the one from when the page last crossed the
+		// threshold, which goes stale as soon as the layout moves (e.g. the zoom resets), so the
+		// order is measured now.
 		return Array.from(visibleRects.entries())
+			.map(
+				([pageIndex, rect]) =>
+					[pageIndex, pageNodes.get(pageIndex)?.getBoundingClientRect() ?? rect] as const
+			)
 			.sort(([, leftRect], [, rightRect]) => {
 				const leftCenter = horizontal
 					? leftRect.left + leftRect.width / 2
@@ -210,14 +213,6 @@
 
 		const targetPage = Math.max(0, Math.min(pageIndex, reader.pageCount - 1));
 		const distance = Math.abs(reader.currentPage - targetPage);
-
-		pageJumpTarget = targetPage;
-		window.clearTimeout(pageJumpTimeoutId);
-		// Smooth scroll ends well inside a second; the timeout keeps a jump that never scrolls
-		// (page not mounted yet) from blocking the observer for good.
-		pageJumpTimeoutId = window.setTimeout(() => {
-			pageJumpTarget = null;
-		}, 1000);
 
 		await reader.goToPage(targetPage);
 		zoom.resetPan();
@@ -308,10 +303,7 @@
 			{ threshold: 0.01 }
 		);
 
-		return () => {
-			observer?.disconnect();
-			window.clearTimeout(pageJumpTimeoutId);
-		};
+		return () => observer?.disconnect();
 	});
 
 	$effect(() => {
@@ -341,9 +333,26 @@
 		});
 	});
 
+	let zoomedSincePageSync = false;
+
 	$effect(() => {
 		if (!reader.session || visiblePages.length === 0) return;
-		if (zoom.isZoomed) return;
+
+		if (zoom.isZoomed) {
+			zoomedSincePageSync = true;
+			return;
+		}
+
+		// The pages seen while zoomed come from the scaled layout and say nothing about which
+		// page the reader is on: applying them when the zoom resets moved the page by itself.
+		// The observer reports the real ones right after the layout settles.
+		if (zoomedSincePageSync) {
+			zoomedSincePageSync = false;
+			untrack(() => {
+				visiblePages = [];
+			});
+			return;
+		}
 
 		if (modeSwitchPage !== null) {
 			const targetPage = modeSwitchPage;
@@ -357,7 +366,7 @@
 		const targetPage = visiblePages[0];
 
 		untrack(() => {
-			if (pageJumpTarget === null && targetPage !== reader.currentPage) {
+			if (targetPage !== reader.currentPage) {
 				void reader.goToPage(targetPage);
 			}
 
