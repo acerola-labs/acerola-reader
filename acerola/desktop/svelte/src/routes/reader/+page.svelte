@@ -173,7 +173,14 @@
 		const horizontal = readingMode === 'horizontal';
 		const viewportCenter = horizontal ? window.innerWidth / 2 : window.innerHeight / 2;
 
+		// The rect stored by the observer is the one from when the page last crossed the
+		// threshold, which goes stale as soon as the layout moves (e.g. the zoom resets), so the
+		// order is measured now.
 		return Array.from(visibleRects.entries())
+			.map(
+				([pageIndex, rect]) =>
+					[pageIndex, pageNodes.get(pageIndex)?.getBoundingClientRect() ?? rect] as const
+			)
 			.sort(([, leftRect], [, rightRect]) => {
 				const leftCenter = horizontal
 					? leftRect.left + leftRect.width / 2
@@ -326,9 +333,26 @@
 		});
 	});
 
+	let zoomedSincePageSync = false;
+
 	$effect(() => {
 		if (!reader.session || visiblePages.length === 0) return;
-		if (zoom.isZoomed) return;
+
+		if (zoom.isZoomed) {
+			zoomedSincePageSync = true;
+			return;
+		}
+
+		// The pages seen while zoomed come from the scaled layout and say nothing about which
+		// page the reader is on: applying them when the zoom resets moved the page by itself.
+		// The observer reports the real ones right after the layout settles.
+		if (zoomedSincePageSync) {
+			zoomedSincePageSync = false;
+			untrack(() => {
+				visiblePages = [];
+			});
+			return;
+		}
 
 		if (modeSwitchPage !== null) {
 			const targetPage = modeSwitchPage;
