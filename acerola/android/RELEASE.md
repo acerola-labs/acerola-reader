@@ -18,6 +18,20 @@ Quem lê é quem vai instalar o APK. Escreva para essa pessoa, não para quem pr
 3. Cada item numa linha, começando pelo nome da coisa em negrito: `- **Tela de sync:** …`.
 4. Fora do texto: CI, refatoração, teste, lint, docs internas e nomes de classe ou arquivo.
 
+## 1.2.0 · 4 dez 2026
+
+A conexão fora da rede local agora é só pelo seu próprio relay: o app não usa mais o relay do Acerola.
+
+### Mudanças e melhorias
+
+- **Tela de sync:** some a opção "Usar o relay do Acerola"; sobram os relays próprios e a opção "Usar o relay do Iroh".
+- **Relays próprios:** a lista já abre expandida quando você ainda não adicionou nenhum.
+- **Só rede local:** o texto explica que, para conectar fora da sua rede, é preciso um relay próprio ou um ticket da Iroh Services.
+
+### Atenção
+
+- **Fora da rede local:** quem usava o relay do Acerola precisa configurar um relay próprio ou um ticket da Iroh Services para continuar sincronizando.
+
 ## 1.1.2 · 29 nov 2026
 
 Ícone e mascote novos da marca Acerola (a 1.1.1 não chegou a ser publicada).

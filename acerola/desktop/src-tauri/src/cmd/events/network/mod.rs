@@ -1,8 +1,6 @@
 use std::collections::HashSet;
 
-use acerola_p2p::api::{
-    identity::DeviceInfo, network::NetworkMode, peer, transport::ACEROLA_DEFAULT_RELAY_URL,
-};
+use acerola_p2p::api::{identity::DeviceInfo, network::NetworkMode, peer};
 use serde::{Deserialize, Serialize};
 
 use crate::bios::scopes::RelaySettings;
@@ -89,9 +87,6 @@ impl From<(peer::PeerAddr, Option<DeviceInfo>)> for PairedPeerPayload {
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct RelayInfo {
-    /// Fixed URL of Acerola's official relay, to display it even when disabled.
-    pub acerola_relay_url: String,
-    pub use_acerola_relay: bool,
     pub use_iroh_public_network: bool,
     pub custom_relay_urls: Vec<String>,
     /// Only tells WHETHER an Iroh Services ticket has been pasted and saved — the value itself
@@ -102,8 +97,6 @@ pub struct RelayInfo {
 impl RelayInfo {
     pub fn new(settings: RelaySettings, has_iroh_services_ticket: bool) -> Self {
         Self {
-            acerola_relay_url: ACEROLA_DEFAULT_RELAY_URL.to_string(),
-            use_acerola_relay: settings.use_acerola_relay,
             use_iroh_public_network: settings.use_iroh_public_network,
             custom_relay_urls: settings.custom_relay_urls,
             has_iroh_services_ticket,

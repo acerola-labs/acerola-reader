@@ -6,8 +6,6 @@ import AcerolaNetworkRelaySettingsCard, {
 
 function data(overrides: Partial<NetworkRelaySettingsCardData> = {}): NetworkRelaySettingsCardData {
 	return {
-		acerolaRelayUrl: 'https://relay.acerola.app',
-		useAcerolaRelay: true,
 		useIrohPublicNetwork: false,
 		customRelayUrls: [],
 		hasIrohServicesTicket: false,
@@ -17,7 +15,6 @@ function data(overrides: Partial<NetworkRelaySettingsCardData> = {}): NetworkRel
 
 function events() {
 	return {
-		onToggleAcerolaRelay: vi.fn().mockResolvedValue(undefined),
 		onToggleIrohPublicNetwork: vi.fn().mockResolvedValue(undefined),
 		onAddCustomRelayUrl: vi.fn().mockResolvedValue(undefined),
 		onRemoveCustomRelayUrl: vi.fn().mockResolvedValue(undefined),
@@ -27,15 +24,11 @@ function events() {
 	};
 }
 
-/// Toggling the active relay source (Acerola / public Iroh) opens a confirmation
+/// Toggling the active relay source (public Iroh) opens a confirmation
 /// `AcerolaAlertDialog` instead of applying directly — this extra step is needed before
 /// checking the handler.
 async function confirmSwitch() {
 	await fireEvent.click(screen.getByRole('button', { name: /Switch relay|Trocar relay/i }));
-}
-
-function acerolaRelaySwitch() {
-	return screen.getByRole('switch', { name: /Use Acerola's relay|Usar o relay do Acerola/i });
 }
 
 function irohSwitch() {
@@ -50,7 +43,8 @@ async function expandTicketSection() {
 	await fireEvent.click(screen.getByRole('button', { name: /^Ticket$/i }));
 }
 
-/// The custom relays list opens from the row's "Manage" button, apart from enabling the source.
+/// The custom relays list opens from the row's "Manage" button, apart from enabling the source
+/// — pre-expanded only while no URL is saved yet (see `customExpanded` in the component).
 async function expandCustomRelaysSection() {
 	await fireEvent.click(screen.getByRole('button', { name: /Manage|Gerenciar/i }));
 }
@@ -62,7 +56,7 @@ describe('AcerolaNetworkRelaySettingsCard', () => {
 
 	it('shows the mDNS-only summary when no relay source is active', () => {
 		render(AcerolaNetworkRelaySettingsCard, {
-			props: { data: data({ useAcerolaRelay: false }), events: events() }
+			props: { data: data(), events: events() }
 		});
 
 		expect(screen.getByText(/mDNS|Só rede local/i)).toBeInTheDocument();
@@ -77,7 +71,7 @@ describe('AcerolaNetworkRelaySettingsCard', () => {
 		});
 
 		expect(
-			screen.getByText(/2 relay source\(s\) active|2 fonte\(s\) de relay ativa/i)
+			screen.getByText(/1 relay source\(s\) active|1 fonte\(s\) de relay ativa/i)
 		).toBeInTheDocument();
 	});
 
@@ -91,27 +85,10 @@ describe('AcerolaNetworkRelaySettingsCard', () => {
 		).toBeInTheDocument();
 	});
 
-	it('toggles the acerola relay switch', async () => {
-		const handlers = events();
-		render(AcerolaNetworkRelaySettingsCard, { props: { data: data(), events: handlers } });
+	it('does not offer a built-in Acerola relay', () => {
+		render(AcerolaNetworkRelaySettingsCard, { props: { data: data(), events: events() } });
 
-		await fireEvent.click(acerolaRelaySwitch());
-		await confirmSwitch();
-
-		expect(handlers.onToggleAcerolaRelay).toHaveBeenCalledWith(false);
-	});
-
-	it('reflects whether the acerola relay is active on its switch', () => {
-		const { unmount } = render(AcerolaNetworkRelaySettingsCard, {
-			props: { data: data({ useAcerolaRelay: true }), events: events() }
-		});
-		expect(acerolaRelaySwitch()).toHaveAttribute('aria-checked', 'true');
-		unmount();
-
-		render(AcerolaNetworkRelaySettingsCard, {
-			props: { data: data({ useAcerolaRelay: false }), events: events() }
-		});
-		expect(acerolaRelaySwitch()).toHaveAttribute('aria-checked', 'false');
+		expect(screen.queryByText(/Acerola's relay|relay do Acerola/i)).not.toBeInTheDocument();
 	});
 
 	it('toggles the iroh public network switch when a ticket is configured', async () => {
@@ -129,7 +106,7 @@ describe('AcerolaNetworkRelaySettingsCard', () => {
 	it('disables the switches while a toggle is still applying and ignores a second click on it', async () => {
 		const handlers = events();
 		let resolveToggle: (() => void) | undefined;
-		handlers.onToggleAcerolaRelay.mockImplementation(
+		handlers.onToggleIrohPublicNetwork.mockImplementation(
 			() =>
 				new Promise<void>((resolve) => {
 					resolveToggle = resolve;
@@ -139,21 +116,23 @@ describe('AcerolaNetworkRelaySettingsCard', () => {
 			props: { data: data({ hasIrohServicesTicket: true }), events: handlers }
 		});
 
-		await fireEvent.click(acerolaRelaySwitch());
+		await fireEvent.click(irohSwitch());
 		await confirmSwitch();
 
-		expect(handlers.onToggleAcerolaRelay).toHaveBeenCalledTimes(1);
-		expect(acerolaRelaySwitch()).toBeDisabled();
+		expect(handlers.onToggleIrohPublicNetwork).toHaveBeenCalledTimes(1);
 		// The Iroh switch would only be enabled here if not for the `restarting` guard
 		// (ticket already configured, so that isn't why it is disabled).
 		expect(irohSwitch()).toBeDisabled();
+		expect(
+			screen.getByPlaceholderText(/your-relay\.example\.com|seu-relay\.exemplo\.com/i)
+		).toBeDisabled();
 
 		// A second click while the first change hasn't finished (double click, or touching
 		// another relay source) must not fire a second restart in parallel — neither through
 		// the `disabled` attribute (natively blocked), nor through the guard in
 		// `runRestartingAction` if the click got through some other way.
-		await fireEvent.click(acerolaRelaySwitch());
-		expect(handlers.onToggleAcerolaRelay).toHaveBeenCalledTimes(1);
+		await fireEvent.click(irohSwitch());
+		expect(handlers.onToggleIrohPublicNetwork).toHaveBeenCalledTimes(1);
 
 		resolveToggle?.();
 	});
@@ -210,7 +189,6 @@ describe('AcerolaNetworkRelaySettingsCard', () => {
 	it('adds a custom relay url', async () => {
 		const handlers = events();
 		render(AcerolaNetworkRelaySettingsCard, { props: { data: data(), events: handlers } });
-		await expandCustomRelaysSection();
 
 		const input = screen.getByPlaceholderText(
 			/your-relay\.example\.com|seu-relay\.exemplo\.com/i
@@ -226,7 +204,6 @@ describe('AcerolaNetworkRelaySettingsCard', () => {
 	it('rejects an invalid custom relay url without calling the handler', async () => {
 		const handlers = events();
 		render(AcerolaNetworkRelaySettingsCard, { props: { data: data(), events: handlers } });
-		await expandCustomRelaysSection();
 
 		const input = screen.getByPlaceholderText(
 			/your-relay\.example\.com|seu-relay\.exemplo\.com/i
@@ -272,7 +249,6 @@ describe('AcerolaNetworkRelaySettingsCard', () => {
 		render(AcerolaNetworkRelaySettingsCard, {
 			props: { data: data({ useIrohPublicNetwork: true }), events: events() }
 		});
-		await expandCustomRelaysSection();
 
 		expect(
 			screen.getByPlaceholderText(/your-relay\.example\.com|seu-relay\.exemplo\.com/i)

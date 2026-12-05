@@ -1,14 +1,13 @@
-use acerola_p2p::api::transport::{RelayModeConfig, ACEROLA_DEFAULT_RELAY_URL};
+use acerola_p2p::api::transport::RelayModeConfig;
 
 /// Combinable relay configuration exposed to the FFI boundary (Kotlin) — mirrors Desktop's
 /// `RelaySettings`/`RelaySettings::resolve` (`bios/scopes.rs`). The only difference is
 /// where the sources come from: on Desktop Rust itself reads them from `settings.json`, on Android
 /// Kotlin reads them from DataStore (`RelayPreference`) and passes them whole here when building the
 /// `P2PNode` — the logic combining the sources into a `RelayModeConfig` is the same in both apps.
+/// There is no built-in relay: every source is one the user configured.
 #[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
 pub struct FfiRelaySettings {
-    /// Uses the official relay maintained by Acerola (`ACEROLA_DEFAULT_RELAY_URL`).
-    pub use_acerola_relay: bool,
     /// Uses the Iroh project's (n0) default public relay network — mutually exclusive with the
     /// other sources: `iroh::RelayMode` only allows `Disabled | Default | Custom`, never a
     /// combination of `Default` with specific URLs.
@@ -41,50 +40,43 @@ impl FfiRelaySettings {
             }
         }
 
-        let mut urls = Vec::new();
-        if self.use_acerola_relay {
-            urls.push(ACEROLA_DEFAULT_RELAY_URL.to_string());
-        }
-        urls.extend(self.custom_relay_urls.iter().cloned());
-
-        if urls.is_empty() {
+        if self.custom_relay_urls.is_empty() {
             RelayModeConfig::MdnsOnly
         } else {
-            RelayModeConfig::Custom(urls)
+            RelayModeConfig::Custom(self.custom_relay_urls.clone())
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use acerola_p2p::api::transport::{RelayModeConfig, ACEROLA_DEFAULT_RELAY_URL};
+    use acerola_p2p::api::transport::RelayModeConfig;
 
     use super::FfiRelaySettings;
 
     #[test]
     fn test_resolve_nothing_active_returns_mdns_only() {
-        let settings = FfiRelaySettings {
-            use_acerola_relay: false,
-            use_iroh_public_network: false,
-            custom_relay_urls: vec![],
-        };
+        let settings =
+            FfiRelaySettings { use_iroh_public_network: false, custom_relay_urls: vec![] };
 
         assert_eq!(settings.resolve(None), RelayModeConfig::MdnsOnly);
     }
 
     #[test]
-    fn test_resolve_merges_all_active_sources_into_custom() {
+    fn test_resolve_custom_urls_into_custom() {
         let settings = FfiRelaySettings {
-            use_acerola_relay: true,
             use_iroh_public_network: false,
-            custom_relay_urls: vec!["https://relay-a.test.local".to_string()],
+            custom_relay_urls: vec![
+                "https://relay-a.test.local".to_string(),
+                "https://relay-b.test.local".to_string(),
+            ],
         };
 
         assert_eq!(
             settings.resolve(None),
             RelayModeConfig::Custom(vec![
-                ACEROLA_DEFAULT_RELAY_URL.to_string(),
                 "https://relay-a.test.local".to_string(),
+                "https://relay-b.test.local".to_string(),
             ])
         );
     }
@@ -92,7 +84,6 @@ mod tests {
     #[test]
     fn test_resolve_iroh_public_network_with_ticket_ignores_other_sources() {
         let settings = FfiRelaySettings {
-            use_acerola_relay: true,
             use_iroh_public_network: true,
             custom_relay_urls: vec!["https://relay-a.test.local".to_string()],
         };
@@ -106,28 +97,21 @@ mod tests {
     #[test]
     fn test_resolve_iroh_public_network_without_ticket_falls_back_to_other_sources() {
         let settings = FfiRelaySettings {
-            use_acerola_relay: true,
             use_iroh_public_network: true,
-            custom_relay_urls: vec![],
+            custom_relay_urls: vec!["https://relay-a.test.local".to_string()],
         };
 
         assert_eq!(
             settings.resolve(None),
-            RelayModeConfig::Custom(vec![ACEROLA_DEFAULT_RELAY_URL.to_string()])
+            RelayModeConfig::Custom(vec!["https://relay-a.test.local".to_string()])
         );
     }
 
     #[test]
-    fn test_resolve_only_acerola_relay_active() {
-        let settings = FfiRelaySettings {
-            use_acerola_relay: true,
-            use_iroh_public_network: false,
-            custom_relay_urls: vec![],
-        };
+    fn test_resolve_iroh_public_network_without_ticket_and_nothing_else_returns_mdns_only() {
+        let settings =
+            FfiRelaySettings { use_iroh_public_network: true, custom_relay_urls: vec![] };
 
-        assert_eq!(
-            settings.resolve(None),
-            RelayModeConfig::Custom(vec![ACEROLA_DEFAULT_RELAY_URL.to_string()])
-        );
+        assert_eq!(settings.resolve(None), RelayModeConfig::MdnsOnly);
     }
 }

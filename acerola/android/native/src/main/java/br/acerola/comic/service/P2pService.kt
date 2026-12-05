@@ -30,14 +30,12 @@ enum class NetworkMode {
  *  `br.acerola.comic.config.preference.RelayPreference.RelaySettings`, the persisted source
  *  of these values. */
 data class RelaySettings(
-    val useAcerolaRelay: Boolean,
     val useIrohPublicNetwork: Boolean,
     val customRelayUrls: List<String>,
 )
 
 private fun RelaySettings.toFfi(): FfiRelaySettings =
     FfiRelaySettings(
-        useAcerolaRelay = useAcerolaRelay,
         useIrohPublicNetwork = useIrohPublicNetwork,
         customRelayUrls = customRelayUrls,
     )

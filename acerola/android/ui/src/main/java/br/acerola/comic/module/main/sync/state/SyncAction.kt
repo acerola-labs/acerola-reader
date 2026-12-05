@@ -63,10 +63,6 @@ sealed interface SyncAction {
      *  alive, without dropping connections) — see [RelaySettingsUiState]. A rare case the live
      *  switch doesn't solve on its own (connection stuck after an OS physical network change) has
      *  the manual [RestartP2p] button as a way out, which tears down and restarts the whole node. */
-    data class ToggleUseAcerolaRelay(
-        val value: Boolean,
-    ) : SyncAction
-
     data class ToggleUseIrohPublicNetwork(
         val value: Boolean,
     ) : SyncAction

@@ -45,7 +45,6 @@ object NetworkCaseModule {
         val relaySettings =
             runBlocking { RelayPreference.currentRelaySettings(context) }.let {
                 RelaySettings(
-                    useAcerolaRelay = it.useAcerolaRelay,
                     useIrohPublicNetwork = it.useIrohPublicNetwork,
                     customRelayUrls = it.customRelayUrls,
                 )

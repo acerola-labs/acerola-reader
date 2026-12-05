@@ -88,8 +88,8 @@ pub async fn set_local_device_name(
     service.set_local_device_name(trimmed.to_string()).await
 }
 
-/// Returns the current combinable relay configuration (Acerola relay / own /
-/// Iroh / Iroh public network), read from `settings.json`.
+/// Returns the current combinable relay configuration (own relays / Iroh public network),
+/// read from `settings.json`.
 #[tauri::command]
 pub async fn get_relay_info<R: Runtime>(
     app: AppHandle<R>, service: State<'_, Arc<dyn NetworkServiceApi>>,

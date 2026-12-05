@@ -17,15 +17,6 @@ export function useRelaySettings() {
 	/// close/reopen the app anymore for it to take effect. A restart drops active connections
 	/// for a few seconds, but avoids the confusing state mutating the live `Endpoint` could leave.
 
-	async function setUseAcerolaRelay(value: boolean) {
-		const store = await load(STORE_FILE);
-		await store.set(STORE_KEYS.relayUseAcerola, value);
-		await store.save();
-
-		if (relayInfo) relayInfo = { ...relayInfo, useAcerolaRelay: value };
-		await invoke(NETWORK_COMMANDS.applyRelaySettings);
-	}
-
 	async function setUseIrohPublicNetwork(value: boolean) {
 		const store = await load(STORE_FILE);
 		await store.set(STORE_KEYS.relayUseIrohPublic, value);
@@ -89,7 +80,6 @@ export function useRelaySettings() {
 	return {
 		loadRelayInfo,
 		restartP2p,
-		setUseAcerolaRelay,
 		setUseIrohPublicNetwork,
 		addCustomRelayUrl,
 		removeCustomRelayUrl,
@@ -103,7 +93,6 @@ export function useRelaySettings() {
 		get isMdnsOnly() {
 			return (
 				!!relayInfo &&
-				!relayInfo.useAcerolaRelay &&
 				!relayInfo.useIrohPublicNetwork &&
 				relayInfo.customRelayUrls.length === 0
 			);
