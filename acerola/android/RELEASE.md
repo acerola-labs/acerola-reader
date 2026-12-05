@@ -24,7 +24,8 @@ A conexão fora da rede local agora é só pelo seu próprio relay: o app não u
 
 ### Mudanças e melhorias
 
-- **Tela de sync:** some a opção "Usar o relay do Acerola"; sobram o relay próprio e a Iroh Services.
+- **Tela de sync:** some a opção "Usar o relay do Acerola"; sobram os relays próprios e a opção "Usar o relay do Iroh".
+- **Relays próprios:** a lista já abre expandida quando você ainda não adicionou nenhum.
 - **Só rede local:** o texto explica que, para conectar fora da sua rede, é preciso um relay próprio ou um ticket da Iroh Services.
 
 ### Atenção
