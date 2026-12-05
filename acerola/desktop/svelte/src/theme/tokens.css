@@ -1,5 +1,5 @@
 /* Acerola shape, shadow, scrim, font and motion tokens: the shared block of the acerola-brand
-   tokens.css (brand.acerola.app/brand/css/tokens.css). Colors come from `colors/catppuccin.css`
+   tokens.css (brand.acerola.app/css/tokens.css). Colors come from `colors/catppuccin.css`
    and are not redefined here.
 
    Use only these radii: no `rounded-[…]`, `rounded-xl`, `rounded-3xl`.

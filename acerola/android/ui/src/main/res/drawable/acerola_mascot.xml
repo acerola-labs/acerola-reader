@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- acerola-brand mascot (brand/mascot/acerola-mascot.svg) as a VectorDrawable. Never recolor,
+<!-- acerola-brand mascot (logos/mascot/default/svg/foreground.svg) as a VectorDrawable. Never recolor,
      stretch, rotate or redraw it: change the brand file and convert again. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="240dp"
