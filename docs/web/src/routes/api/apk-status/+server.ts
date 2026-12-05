@@ -9,13 +9,21 @@ import type { RequestHandler } from './$types';
 const CACHE_TTL_SECONDS = 300;
 
 export const GET: RequestHandler = async () => {
-	const available = await cachedAvailability(CACHE_TTL_SECONDS * 1000, async () => {
-		const bucket = getApkBucket();
-		return bucket !== undefined && (await resolveLatestApkKey(bucket)) !== null;
-	});
+	try {
+		const available = await cachedAvailability(CACHE_TTL_SECONDS * 1000, async () => {
+			const bucket = getApkBucket();
+			return bucket !== undefined && (await resolveLatestApkKey(bucket)) !== null;
+		});
 
-	return json(
-		{ available },
-		{ headers: { 'Cache-Control': `public, max-age=${CACHE_TTL_SECONDS}` } }
-	);
+		return json(
+			{ available },
+			{ headers: { 'Cache-Control': `public, max-age=${CACHE_TTL_SECONDS}` } }
+		);
+	} catch (cause) {
+		// A bucket that cannot be listed (bad credentials, wrong endpoint) must not turn into a 500:
+		// the button falls back to the releases page, and the reason stays in the server log. Not
+		// cached, so the next visit asks the bucket again.
+		console.error('apk-status: the R2 bucket could not be listed', cause);
+		return json({ available: false }, { headers: { 'Cache-Control': 'no-store' } });
+	}
 };
