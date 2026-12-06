@@ -2,7 +2,7 @@ import { AwsClient } from 'aws4fetch';
 import { env } from '$env/dynamic/private';
 import type { ApkBucket } from '#lib/server/apk-bucket.ts';
 
-// The R2 bucket through its S3-compatible API: the site runs as a Node server (hetzner), so the
+// The R2 bucket through its S3-compatible API: the site runs as a Node server, so the
 // Worker binding is gone. The credentials come from an R2 API token scoped to this bucket, read
 // at runtime — without them the APK routes behave as if no bucket were configured.
 export function getApkBucket(): ApkBucket | undefined {
