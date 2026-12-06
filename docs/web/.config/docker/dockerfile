@@ -1,5 +1,6 @@
-# Production image of the docs site. Built by GitHub Actions on the docs version tag and pushed to
-# GHCR (web-deploy.yml); the Portainer stack pulls it (deploy/compose.yml). Build context: docs/web/.
+# Production image of the docs site. Built on the server by the Portainer Compose stack
+# (deploy/compose.yml, `build:`), from the clone Portainer makes with its Git Source.
+# Build context: docs/web/.
 #
 # Two stages: the SvelteKit build (prerendered pages + Pagefind index) and a slim Node runtime.
 # Every package is a devDependency, so adapter-node bundles them all into build/ and the
