@@ -119,10 +119,10 @@ Instalação: `node scripts/git/setup-git.mjs` (grava o Git-Flow, o template e r
 - `<local>-release.yml` cria a release do GitHub da tag, com o título `Versão X.Y.Z` e as notas da
   seção da versão no `RELEASE.md` (`node scripts/release/release-notes.mjs X.Y.Z`).
 - 🔒 **Deploy pelo Portainer, sem registry e sem GitHub Actions.** A stack do app mora em
-  `deploy/compose.yml` e o Portainer a lê por Git. Stack de Swarm não faz `build:`, então as imagens
-  são construídas no próprio servidor pelo Portainer (Images > Build a new image, contexto por URL de
-  Git) e ficam locais; o passo a passo está no cabeçalho do `deploy/compose.yml`. Variáveis e segredos
-  do app ficam na stack, no Portainer, nunca no repositório.
+  `deploy/compose.yml`, com `build:` apontando para o Dockerfile de cada serviço. O Portainer clona o
+  repositório com o usuário e o token da Source, constrói no próprio servidor e sobe, a cada redeploy
+  (webhook ou polling). Tem de ser stack **Compose**: stack de Swarm ignora o `build:`. Variáveis e
+  segredos do app ficam na stack, no Portainer, nunca no repositório.
 
 ## 6. Dependabot
 
