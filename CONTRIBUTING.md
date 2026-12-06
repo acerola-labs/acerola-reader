@@ -28,6 +28,9 @@ O Acerola Reader é um monorepo: cada app tem a sua stack, os seus comandos e o 
 
 ## Fluxo
 
+- Todo trabalho acontece numa worktree: `git worktree add ../<repo>-<nome> -b feature/<nome> origin/develop`.
+  Nada é salvo na pasta principal do projeto.
+- Nada vai direto para a `main` ou a `develop`: nem commit, nem merge, nem push. Só pull request.
 - Branch `feature/<nome>` ou `bugfix/<nome>` a partir da `develop`. A `main` e a `develop` são travadas.
 - Commit `[tipo](local): Mensagem`, um local por commit. Locais em `acerola.config.json`.
 - PR para a `develop`, um app por PR (salvo mudança de fato compartilhada), com o template

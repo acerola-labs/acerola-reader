@@ -57,6 +57,17 @@ describe('GET /api/apk-latest', () => {
 		await expect(GET(event)).rejects.toMatchObject({ status: 404 });
 	});
 
+	it('returns 502 when listing the R2 bucket fails', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.mocked(getApkBucket).mockReturnValue({
+			list: async () => {
+				throw new Error('R2 list failed: HTTP 403');
+			}
+		});
+
+		await expect(GET(event)).rejects.toMatchObject({ status: 502 });
+	});
+
 	it('returns 500 when the R2 bucket is not configured', async () => {
 		withObjects(undefined);
 

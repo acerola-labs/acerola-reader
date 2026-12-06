@@ -48,6 +48,23 @@ describe('GET /api/apk-status', () => {
 		expect(await response.json()).toEqual({ available: false });
 	});
 
+	it('reports unavailable, without caching, when listing the bucket fails', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.mocked(getApkBucket).mockReturnValue({
+			list: async () => {
+				throw new Error('R2 list failed: HTTP 403');
+			}
+		});
+		const response = await GET(event);
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({ available: false });
+		expect(response.headers.get('Cache-Control')).toBe('no-store');
+
+		withObjects([{ key: 'android/latest/acerola-1.0.15.apk' }]);
+		expect(await (await GET(event)).json()).toEqual({ available: true });
+	});
+
 	it('reuses the cached result instead of listing the bucket again', async () => {
 		withObjects([{ key: 'android/latest/acerola-1.0.15.apk' }]);
 		await GET(event);
