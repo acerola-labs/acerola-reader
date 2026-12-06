@@ -1,17 +1,10 @@
-# Acerola Reader on the hetzner server, as ONE Portainer Compose stack (GitOps from this file).
-# Portainer clones this repository with the Git user and token of its Source, builds the images from
-# the Dockerfiles below and starts the containers: every redeploy (webhook or polling) runs
-# `docker compose build` and then `up`. No registry and no GitHub Actions.
+# Acerola Reader: the docs site and the Acerola Relay, each built from its own Dockerfile.
+# `docker compose up --build` builds both images from this repository and starts them.
 #
-# It must be a Compose stack, not a Swarm one: `docker stack deploy` ignores `build:`. The stack is
-# created with the Portainer API (see apps/portainer/stack.sh in the config repository, type
-# "compose"), because the Swarm environment only offers Swarm stacks in the interface.
+# Both containers join the external network `proxy`, shared with the reverse proxy, and answer there
+# by the aliases acerola-reader-docs (port 3000) and acerola-reader-relay (port 80).
 #
-# Caddy (config repository) reaches the containers over the proxy network by the aliases
-# acerola-reader-docs:3000 and acerola-reader-relay:80; the routes are docs.caddy and relay.caddy in
-# this folder, copied to the server's Caddy conf.d.
-#
-# Set on the Portainer stack (Environment variables), never in the repository:
+# Environment, never in the repository:
 #   R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY  docs: S3 API of the APK releases bucket (read-only)
 #   RELAY_TOKEN                             relay: bearer token (optional)
 services:
@@ -47,9 +40,6 @@ services:
       resources:
         limits:
           memory: 256M
-    labels:
-      acerola.app: acerola-reader-docs
-      acerola.server: hetzner
 
   # Port 80 is iroh-relay's default HTTP port (the 3000 standard would need a config file).
   relay:
@@ -86,9 +76,6 @@ services:
         # Uses ~10 MB; the ceiling keeps a leak from taking the server's memory.
         limits:
           memory: 128M
-    labels:
-      acerola.app: acerola-reader-relay
-      acerola.server: hetzner
 
 volumes:
   certs:
