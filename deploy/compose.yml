@@ -7,7 +7,7 @@
 # created with the Portainer API (see apps/portainer/stack.sh in the config repository, type
 # "compose"), because the Swarm environment only offers Swarm stacks in the interface.
 #
-# Caddy (config repository) reaches the containers over the edge network by the aliases
+# Caddy (config repository) reaches the containers over the proxy network by the aliases
 # acerola-reader-docs:3000 and acerola-reader-relay:80; the routes are docs.caddy and relay.caddy in
 # this folder, copied to the server's Caddy conf.d.
 #
@@ -29,7 +29,7 @@ services:
       - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:?}
       - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:?}
     networks:
-      edge:
+      proxy:
         aliases:
           - acerola-reader-docs
     healthcheck:
@@ -67,7 +67,7 @@ services:
     volumes:
       - certs:/certs
     networks:
-      edge:
+      proxy:
         aliases:
           - acerola-reader-relay
     healthcheck:
@@ -94,5 +94,5 @@ volumes:
   certs:
 
 networks:
-  edge:
+  proxy:
     external: true

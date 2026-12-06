@@ -1,5 +1,5 @@
 # Route of the docs site on the server's Caddy (conf.d). The upstream is the "docs" service of the
-# acerola-reader Portainer stack (deploy/compose.yml), reached over the edge network.
+# acerola-reader Portainer stack (deploy/compose.yml), reached over the proxy network.
 docs.reader.acerola.app {
     header {
         Strict-Transport-Security "max-age=31536000;"

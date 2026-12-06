@@ -1,5 +1,5 @@
 # Route of the Acerola Relay on the server's Caddy (conf.d). The upstream is the "relay" service of
-# the acerola-reader Portainer stack (deploy/compose.yml), reached over the edge network.
+# the acerola-reader Portainer stack (deploy/compose.yml), reached over the proxy network.
 # relay.acerola.app stays as an alias while released clients still default to it (Android
 # AppPreferences, lib/p2p relay_mode.rs); drop it once a release ships relay.reader.acerola.app.
 relay.reader.acerola.app, relay.acerola.app {
