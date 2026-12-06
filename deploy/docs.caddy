@@ -1,0 +1,23 @@
+# Route of the docs site on the server's Caddy (conf.d). The upstream is the "docs" service of the
+# acerola-reader Portainer stack (deploy/compose.yml), reached over the edge network.
+docs.reader.acerola.app {
+    header {
+        Strict-Transport-Security "max-age=31536000;"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        X-Frame-Options "SAMEORIGIN"
+    }
+
+    reverse_proxy acerola-reader_docs:3000 {
+        header_up Host {host}
+        header_up X-Real-IP {remote}
+        header_up X-Forwarded-For {remote}
+    }
+
+    encode zstd gzip
+
+    log {
+        output file /data/docs-access.log
+        format json
+    }
+}
