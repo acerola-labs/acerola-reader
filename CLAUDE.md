@@ -81,7 +81,7 @@ Antes de mexer, carregue a skill certa e siga-a:
   `release/X.Y.Z` (`bump-android` também sobe o `versionCode` em 1). Nenhum workflow faz
   commit: a `main` exige PR com aprovação e o GitHub não aceita o bot do Actions no bypass. Cada
   release confere a tag `<app>/<canal>/vX.Y.Z` contra os manifestos do app. O site de docs e o relay
-  não sobem pelo GitHub: o Portainer constrói as imagens no servidor e sobe a stack `deploy/compose.yml`.
+  não sobem pelo GitHub: este repositório só traz os Dockerfiles e o `deploy/compose.yml`.
 - **Release do GitHub só para o Android e o desktop** (os apps que se baixam), cada um com o seu
   `RELEASE.md` (`acerola/android/RELEASE.md` e `acerola/desktop/RELEASE.md`; o da raiz só aponta
   para eles). A seção `## X.Y.Z · data` entra na `release/X.Y.Z` e vira o texto da release

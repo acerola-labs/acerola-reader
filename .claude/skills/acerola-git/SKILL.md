@@ -118,11 +118,9 @@ Instalação: `node scripts/git/setup-git.mjs` (grava o Git-Flow, o template e r
   nome.
 - `<local>-release.yml` cria a release do GitHub da tag, com o título `Versão X.Y.Z` e as notas da
   seção da versão no `RELEASE.md` (`node scripts/release/release-notes.mjs X.Y.Z`).
-- 🔒 **Deploy pelo Portainer, sem registry e sem GitHub Actions.** A stack do app mora em
-  `deploy/compose.yml`, com `build:` apontando para o Dockerfile de cada serviço. O Portainer clona o
-  repositório com o usuário e o token da Source, constrói no próprio servidor e sobe, a cada redeploy
-  (webhook ou polling). Tem de ser stack **Compose**: stack de Swarm ignora o `build:`. Variáveis e
-  segredos do app ficam na stack, no Portainer, nunca no repositório.
+- 🔒 **O deploy do site de docs e do relay não é do GitHub.** O repositório só tem os Dockerfiles e o
+  `deploy/compose.yml` (com `build:` para o Dockerfile de cada serviço). Quem sobe os containers, e
+  como, fica fora daqui. Variáveis e segredos do app nunca entram no repositório.
 
 ## 6. Dependabot
 
@@ -138,5 +136,5 @@ Semanal, na `develop`, agrupado, com o prefixo do padrão para passar no hook:
 4. Tag anotada `vX.Y.Z` no merge da `main`, com a mensagem da versão (seção 2.1), e
    `git push origin vX.Y.Z`.
 5. A tag dispara o `<local>-release.yml`, que cria a release do GitHub, e o `<local>-deploy.yml`,
-   que publica a imagem e chama o Portainer.
+   nos apps que têm um (docs: os Storybooks).
 6. Apaga a `release/X.Y.Z`, local e remota (seção 2): sobram só `main` e `develop`.
