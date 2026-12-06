@@ -18,6 +18,15 @@ Quem lê é quem vai instalar o app no Windows. Escreva para essa pessoa, não p
 3. Cada item numa linha, começando pelo nome da coisa em negrito: `- **Tela de rede:** …`.
 4. Fora do texto: CI, refatoração, teste, lint, docs internas e nomes de classe ou arquivo.
 
+## 1.2.1 · 6 dez 2026
+
+Duas correções no leitor.
+
+### Correções
+
+- **Leitor:** o zoom não puxa mais a página para fora do lugar.
+- **Leitor:** a página fica firme durante o salto por teclado.
+
 ## 1.2.0 · 4 dez 2026
 
 A conexão fora da rede local agora é só pelo seu próprio relay: o app não usa mais o relay do Acerola.
