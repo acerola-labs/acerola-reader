@@ -1,5 +1,5 @@
-# Production image of the docs site. Built on the server by Portainer (Images > Build a new image,
-# Git URL with the docs/web context, see deploy/compose.yml) and used by the local Portainer stack.
+# Production image of the docs site. Built on the server by the Portainer Compose stack
+# (deploy/compose.yml, `build:`), from the clone Portainer makes with its Git Source.
 # Build context: docs/web/.
 #
 # Two stages: the SvelteKit build (prerendered pages + Pagefind index) and a slim Node runtime.
