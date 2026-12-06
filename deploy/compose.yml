@@ -2,22 +2,26 @@
 # Stack "acerola-reader" + service "docs" or "relay" = acerola-reader_docs / acerola-reader_relay,
 # the names the server's Caddy (config repository) proxies to over the edge network.
 #
-# Swarm stacks cannot build: the images are built by GitHub Actions on the version tag and pushed
-# to GHCR (web-deploy.yml and relay-deploy.yml); Portainer only pulls them.
+# No registry: the images are built ON the server by Portainer and stay local. Swarm stacks cannot
+# build, so build before deploying the stack (Portainer > Images > Build a new image > URL):
+#   docs   name acerola-reader-docs:main    URL https://github.com/acerola-labs/acerola-reader.git%23main:docs/web
+#   relay  name acerola-reader-relay:main   URL https://github.com/acerola-labs/acerola-reader.git%23main:lib/relay
+#   Dockerfile path (both): .config/docker/dockerfile
+# The "#" of the Git URL is written as %23: Portainer puts the URL in the build query without
+# encoding it, and a raw "#" cuts everything after it (branch, subfolder and Dockerfile path).
+# On a single-node Swarm the stack uses the local image; docker may warn that it could not resolve
+# the image on a registry, which is expected.
 #
 # Routes: docs.caddy and relay.caddy in this folder go to the server's Caddy conf.d, pointing at
 # acerola-reader_docs:3000 and acerola-reader_relay:80 over the edge network.
 #
-# GHCR packages of an organization start private: make acerola-reader-docs and acerola-reader-relay
-# public, or add the registry (with a read-only token) in Portainer, or the server cannot pull them.
-#
 # Set on the Portainer stack (Environment variables), never in the repository:
 #   R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY  docs: S3 API of the APK releases bucket (read-only)
 #   RELAY_TOKEN                             relay: bearer token (optional)
-#   DOCS_TAG, RELAY_TAG                     image tags to pin (default: latest)
+#   DOCS_TAG, RELAY_TAG                     image tags to pin (default: main)
 services:
   docs:
-    image: ghcr.io/acerola-labs/acerola-reader-docs:${DOCS_TAG:-latest}
+    image: acerola-reader-docs:${DOCS_TAG:-main}
     environment:
       - ORIGIN=https://docs.reader.acerola.app
       # R2 bucket of the APK releases, over its S3 API (the account id is not a secret).
@@ -63,7 +67,7 @@ services:
 
   # Port 80 is iroh-relay's default HTTP port (the 3000 standard would need a config file).
   relay:
-    image: ghcr.io/acerola-labs/acerola-reader-relay:${RELAY_TAG:-latest}
+    image: acerola-reader-relay:${RELAY_TAG:-main}
     command: ["--config-path", "/config.toml"]
     environment:
       - IROH_RELAY_HTTP_BEARER_TOKEN=${RELAY_TOKEN:-}
