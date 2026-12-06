@@ -18,6 +18,10 @@ Quem lê é quem vai instalar o APK. Escreva para essa pessoa, não para quem pr
 3. Cada item numa linha, começando pelo nome da coisa em negrito: `- **Tela de sync:** …`.
 4. Fora do texto: CI, refatoração, teste, lint, docs internas e nomes de classe ou arquivo.
 
+## 1.2.1 · 6 dez 2026
+
+Ajustes internos de manutenção: nada muda no uso do app.
+
 ## 1.2.0 · 4 dez 2026
 
 A conexão fora da rede local agora é só pelo seu próprio relay: o app não usa mais o relay do Acerola.
