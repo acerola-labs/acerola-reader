@@ -10,7 +10,7 @@ relay.reader.acerola.app, relay.acerola.app {
         X-Frame-Options "DENY"
     }
 
-    reverse_proxy acerola-reader_relay:80 {
+    reverse_proxy acerola-reader-relay:80 {
         header_up Host {host}
         header_up X-Real-IP {remote}
         header_up X-Forwarded-For {remote}

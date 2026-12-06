@@ -1,27 +1,26 @@
-# Acerola Reader on the hetzner Swarm, as ONE Portainer stack (GitOps from this file).
-# Stack "acerola-reader" + service "docs" or "relay" = acerola-reader_docs / acerola-reader_relay,
-# the names the server's Caddy (config repository) proxies to over the edge network.
+# Acerola Reader on the hetzner server, as ONE Portainer Compose stack (GitOps from this file).
+# Portainer clones this repository with the Git user and token of its Source, builds the images from
+# the Dockerfiles below and starts the containers: every redeploy (webhook or polling) runs
+# `docker compose build` and then `up`. No registry and no GitHub Actions.
 #
-# No registry: the images are built ON the server by Portainer and stay local. Swarm stacks cannot
-# build, so build before deploying the stack (Portainer > Images > Build a new image > URL):
-#   docs   name acerola-reader-docs:main    URL https://github.com/acerola-labs/acerola-reader.git%23main:docs/web
-#   relay  name acerola-reader-relay:main   URL https://github.com/acerola-labs/acerola-reader.git%23main:lib/relay
-#   Dockerfile path (both): .config/docker/dockerfile
-# The "#" of the Git URL is written as %23: Portainer puts the URL in the build query without
-# encoding it, and a raw "#" cuts everything after it (branch, subfolder and Dockerfile path).
-# On a single-node Swarm the stack uses the local image; docker may warn that it could not resolve
-# the image on a registry, which is expected.
+# It must be a Compose stack, not a Swarm one: `docker stack deploy` ignores `build:`. The stack is
+# created with the Portainer API (see apps/portainer/stack.sh in the config repository, type
+# "compose"), because the Swarm environment only offers Swarm stacks in the interface.
 #
-# Routes: docs.caddy and relay.caddy in this folder go to the server's Caddy conf.d, pointing at
-# acerola-reader_docs:3000 and acerola-reader_relay:80 over the edge network.
+# Caddy (config repository) reaches the containers over the edge network by the aliases
+# acerola-reader-docs:3000 and acerola-reader-relay:80; the routes are docs.caddy and relay.caddy in
+# this folder, copied to the server's Caddy conf.d.
 #
 # Set on the Portainer stack (Environment variables), never in the repository:
 #   R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY  docs: S3 API of the APK releases bucket (read-only)
 #   RELAY_TOKEN                             relay: bearer token (optional)
-#   DOCS_TAG, RELAY_TAG                     image tags to pin (default: main)
 services:
   docs:
-    image: acerola-reader-docs:${DOCS_TAG:-main}
+    build:
+      context: ../docs/web
+      dockerfile: .config/docker/dockerfile
+    image: acerola-reader-docs:main
+    restart: unless-stopped
     environment:
       - ORIGIN=https://docs.reader.acerola.app
       # R2 bucket of the APK releases, over its S3 API (the account id is not a secret).
@@ -30,7 +29,9 @@ services:
       - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:?}
       - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:?}
     networks:
-      - edge
+      edge:
+        aliases:
+          - acerola-reader-docs
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/"]
       interval: 30s
@@ -43,44 +44,32 @@ services:
         max-size: "10m"
         max-file: "3"
     deploy:
-      replicas: 1
       resources:
         limits:
           memory: 256M
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 3
-        window: 60s
-      # start-first: the new task only takes over once healthy, so the site never goes down.
-      update_config:
-        parallelism: 1
-        order: start-first
-        failure_action: rollback
-        monitor: 30s
-      rollback_config:
-        parallelism: 1
-        order: start-first
-      labels:
-        acerola.app: acerola-reader-docs
-        acerola.server: hetzner
+    labels:
+      acerola.app: acerola-reader-docs
+      acerola.server: hetzner
 
   # Port 80 is iroh-relay's default HTTP port (the 3000 standard would need a config file).
   relay:
-    image: acerola-reader-relay:${RELAY_TAG:-main}
+    build:
+      context: ../lib/relay
+      dockerfile: .config/docker/dockerfile
+    image: acerola-reader-relay:main
+    restart: unless-stopped
     command: ["--config-path", "/config.toml"]
     environment:
       - IROH_RELAY_HTTP_BEARER_TOKEN=${RELAY_TOKEN:-}
     ports:
-      # Host mode: QUIC needs the client's real address, which the ingress mesh would hide.
-      - target: 7824
-        published: 7824
-        protocol: udp
-        mode: host
+      # QUIC needs the client's real address, which a proxy or a NAT in front would hide.
+      - "7824:7824/udp"
     volumes:
       - certs:/certs
     networks:
-      - edge
+      edge:
+        aliases:
+          - acerola-reader-relay
     healthcheck:
       test: ["CMD", "nc", "-z", "localhost", "80"]
       interval: 30s
@@ -93,28 +82,13 @@ services:
         max-size: "10m"
         max-file: "3"
     deploy:
-      replicas: 1
-      # Uses ~10 MB; the ceiling keeps a leak from taking the server's memory.
       resources:
+        # Uses ~10 MB; the ceiling keeps a leak from taking the server's memory.
         limits:
           memory: 128M
-      restart_policy:
-        condition: on-failure
-        delay: 5s
-        max_attempts: 3
-        window: 60s
-      # stop-first: the host-mode UDP port can't be held by two tasks at once.
-      update_config:
-        parallelism: 1
-        order: stop-first
-        failure_action: rollback
-        monitor: 30s
-      rollback_config:
-        parallelism: 1
-        order: stop-first
-      labels:
-        acerola.app: acerola-reader-relay
-        acerola.server: hetzner
+    labels:
+      acerola.app: acerola-reader-relay
+      acerola.server: hetzner
 
 volumes:
   certs:
