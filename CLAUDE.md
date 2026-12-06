@@ -73,15 +73,15 @@ Antes de mexer, carregue a skill certa e siga-a:
 
 ## Desvios do padrão
 
-- **Tags por app e canal**: `<app>/<canal>/vX.Y.Z`, com app `android`, `desktop`, `docs` ou
-  `p2p` e canal `alpha`, `beta` ou `prod` (ex.: `desktop/prod/v1.0.2`), em vez de uma `vX.Y.Z` por
+- **Tags por app e canal**: `<app>/<canal>/vX.Y.Z`, com app `android`, `desktop`, `docs`,
+  `p2p` ou `relay` e canal `alpha`, `beta` ou `prod` (ex.: `desktop/prod/v1.0.2`), em vez de uma `vX.Y.Z` por
   repositório: cada app tem a sua versão e o seu canal. A tag continua sendo a única coisa que
   publica e precisa estar na `main`.
 - **Versão no PR da release, por app**: `VERSION=X.Y.Z cargo make bump-<app>` na
   `release/X.Y.Z` (`bump-android` também sobe o `versionCode` em 1). Nenhum workflow faz
   commit: a `main` exige PR com aprovação e o GitHub não aceita o bot do Actions no bypass. Cada
-  release confere a tag `<app>/<canal>/vX.Y.Z` contra os manifestos do app. As docs vão ao ar no
-  merge na `main` (webhook da Procedure).
+  release confere a tag `<app>/<canal>/vX.Y.Z` contra os manifestos do app. As docs e o relay vão
+  ao ar na tag: o workflow publica a imagem no GHCR e a stack do Portainer (`deploy/compose.yml`) a puxa.
 - **Release do GitHub só para o Android e o desktop** (os apps que se baixam), cada um com o seu
   `RELEASE.md` (`acerola/android/RELEASE.md` e `acerola/desktop/RELEASE.md`; o da raiz só aponta
   para eles). A seção `## X.Y.Z · data` entra na `release/X.Y.Z` e vira o texto da release

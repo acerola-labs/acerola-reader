@@ -1,0 +1,120 @@
+# Acerola Reader on the hetzner Swarm, as ONE Portainer stack (GitOps from this file).
+# Stack "acerola-reader" + service "docs" or "relay" = acerola-reader_docs / acerola-reader_relay,
+# the names the server's Caddy (config repository) proxies to over the edge network.
+#
+# Swarm stacks cannot build: the images are built by GitHub Actions on the version tag and pushed
+# to GHCR (web-deploy.yml and relay-deploy.yml); Portainer only pulls them.
+#
+# Routes: docs.caddy and relay.caddy in this folder go to the server's Caddy conf.d, pointing at
+# acerola-reader_docs:3000 and acerola-reader_relay:80 over the edge network.
+#
+# GHCR packages of an organization start private: make acerola-reader-docs and acerola-reader-relay
+# public, or add the registry (with a read-only token) in Portainer, or the server cannot pull them.
+#
+# Set on the Portainer stack (Environment variables), never in the repository:
+#   R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY  docs: S3 API of the APK releases bucket (read-only)
+#   RELAY_TOKEN                             relay: bearer token (optional)
+#   DOCS_TAG, RELAY_TAG                     image tags to pin (default: latest)
+services:
+  docs:
+    image: ghcr.io/acerola-labs/acerola-reader-docs:${DOCS_TAG:-latest}
+    environment:
+      - ORIGIN=https://docs.reader.acerola.app
+      # R2 bucket of the APK releases, over its S3 API (the account id is not a secret).
+      - R2_ENDPOINT=https://f9b15349d71e7ce46b8c2061fc4da310.r2.cloudflarestorage.com
+      - R2_BUCKET=acerola-reader
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:?}
+      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:?}
+    networks:
+      - edge
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 256M
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 60s
+      # start-first: the new task only takes over once healthy, so the site never goes down.
+      update_config:
+        parallelism: 1
+        order: start-first
+        failure_action: rollback
+        monitor: 30s
+      rollback_config:
+        parallelism: 1
+        order: start-first
+      labels:
+        acerola.app: acerola-reader-docs
+        acerola.server: hetzner
+
+  # Port 80 is iroh-relay's default HTTP port (the 3000 standard would need a config file).
+  relay:
+    image: ghcr.io/acerola-labs/acerola-reader-relay:${RELAY_TAG:-latest}
+    command: ["--config-path", "/config.toml"]
+    environment:
+      - IROH_RELAY_HTTP_BEARER_TOKEN=${RELAY_TOKEN:-}
+    ports:
+      # Host mode: QUIC needs the client's real address, which the ingress mesh would hide.
+      - target: 7824
+        published: 7824
+        protocol: udp
+        mode: host
+    volumes:
+      - certs:/certs
+    networks:
+      - edge
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "80"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      replicas: 1
+      # Uses ~10 MB; the ceiling keeps a leak from taking the server's memory.
+      resources:
+        limits:
+          memory: 128M
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 60s
+      # stop-first: the host-mode UDP port can't be held by two tasks at once.
+      update_config:
+        parallelism: 1
+        order: stop-first
+        failure_action: rollback
+        monitor: 30s
+      rollback_config:
+        parallelism: 1
+        order: stop-first
+      labels:
+        acerola.app: acerola-reader-relay
+        acerola.server: hetzner
+
+volumes:
+  certs:
+
+networks:
+  edge:
+    external: true
