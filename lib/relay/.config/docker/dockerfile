@@ -1,11 +1,11 @@
-# Base build image para Rust on Alpine
-FROM rust:alpine AS chef
+# Base build image: Rust on Alpine
+FROM rust:1.100-alpine AS chef
 # One compile job at a time: the image is built on the server that runs the apps, and parallel
 # rustc jobs take all of its memory.
 ENV CARGO_BUILD_JOBS=1
 
 RUN apk add --no-cache musl-dev openssl-dev pkgconfig clang lld
-RUN cargo install cargo-chef
+RUN cargo install cargo-chef --locked
 WORKDIR /acerola
 
 FROM chef AS planner
@@ -15,39 +15,35 @@ RUN cargo chef prepare --recipe-path recipe.json
 ### Builder image
 FROM chef AS rust_builder
 
-# Copia a receita do cargo-chef
+# Cargo-chef recipe
 COPY --from=planner /acerola/recipe.json recipe.json
 
-# Cache de dependências usando BuildKit Mounts
-# Isso preserva o cache do cargo e do target entre builds, se não fizer vai dormir esperando o build
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/acerola/target \
-    cargo chef cook --release --recipe-path recipe.json
+# Dependencies layer: Docker's layer cache keeps it while the recipe does not change. No BuildKit
+# cache mounts, so the build is the same with the classic builder and with BuildKit.
+RUN cargo chef cook --release --recipe-path recipe.json
 
-# Copia o workspace inteiro
+# The whole workspace
 COPY . .
 
-# Build do binário usando cache mounts para velocidade incremental
-# O uso do lld (via .cargo/config.toml) será ativado pelo clang/lld instalados
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/acerola/target \
-    cargo build --release -p iroh-relay --bin relay --features server && \
+# Builds the binary; lld is picked up from .cargo/config.toml through the clang/lld installed above
+RUN cargo build --release -p iroh-relay --bin relay --features server && \
     cp target/release/relay /acerola/relay_bin
 
-### Target image (Runtime)
+### Target image (runtime)
 FROM alpine:latest AS acerola-relay
 
 RUN apk update && apk add --no-cache ca-certificates
 
-# Copia apenas o binário final
+# Only the final binary
 COPY --from=rust_builder /acerola/relay_bin /relay
 
 RUN chmod +x /relay
 
 WORKDIR /
 
-# Portas padrão
+# Default ports
 EXPOSE 80 443 7824/udp 9090
 
 ENTRYPOINT ["/relay"]
-CMD [""]
+# No default arguments: an empty string here would be passed to the relay as an argument.
+CMD []
