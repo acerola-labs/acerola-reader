@@ -96,7 +96,7 @@ Instalação: `node scripts/git/setup-git.mjs` (grava o Git-Flow, o template e r
 ## 5. Actions
 
 - Um workflow por local e por função: `<local>-tests.yml` e `<local>-release.yml` (e
-  `<local>-deploy.yml` para o que publica imagem ou site: GHCR e Storybook no Cloudflare). Nome visível
+  `<local>-deploy.yml` só para o que publica site: Storybook no Cloudflare). Nome visível
   `Tests/<Local>`, `Release/<Local>`, `Deploy/<Local>`.
 - Gatilho de teste: `push` e `pull_request` em `develop` e `main`, com `paths` do local e do próprio
   workflow; `workflow_dispatch` sempre.
@@ -118,11 +118,11 @@ Instalação: `node scripts/git/setup-git.mjs` (grava o Git-Flow, o template e r
   nome.
 - `<local>-release.yml` cria a release do GitHub da tag, com o título `Versão X.Y.Z` e as notas da
   seção da versão no `RELEASE.md` (`node scripts/release/release-notes.mjs X.Y.Z`).
-- 🔒 **Deploy pelo Portainer.** A stack do app mora em `deploy/compose.yml` e o Portainer a lê por
-  Git (GitOps), com as imagens do GHCR (stack do Swarm não faz `build:`). O `<local>-deploy.yml`
-  constrói a imagem no runner, envia ao GHCR e, no canal `prod`, move o `:latest` e chama o webhook
-  da stack (`secrets.PORTAINER_WEBHOOK_URL`, opcional: sem ele o polling do Portainer atualiza).
-  Variáveis e segredos do app ficam na stack, no Portainer, nunca no repositório.
+- 🔒 **Deploy pelo Portainer, sem registry e sem GitHub Actions.** A stack do app mora em
+  `deploy/compose.yml` e o Portainer a lê por Git. Stack de Swarm não faz `build:`, então as imagens
+  são construídas no próprio servidor pelo Portainer (Images > Build a new image, contexto por URL de
+  Git) e ficam locais; o passo a passo está no cabeçalho do `deploy/compose.yml`. Variáveis e segredos
+  do app ficam na stack, no Portainer, nunca no repositório.
 
 ## 6. Dependabot
 
