@@ -1,12 +1,14 @@
-# Production image of the docs site (SvelteKit on Node, adapter-node). Built by deploy/compose.yml.
-# Build context: docs/web/.
+# Production image of the docs site (SvelteKit on Node, adapter-node). Build context: docs/web/.
+# Published to ghcr.io/acerola-labs/acerola-reader-docs by .github/workflows/web-deploy.yml on each
+# docs/<channel>/vX.Y.Z tag; the deploy is in acerola-labs/acerola-gitops (Argo CD on k3s). Base
+# images pinned by version and digest, so the build is reproducible.
 #
 # Two stages: the SvelteKit build (prerendered pages + Pagefind index) and a slim Node runtime.
 # Every package is a devDependency, so adapter-node bundles them all into build/ and the
 # runtime needs nothing else.
 
 # Debian (glibc) for the build: the native bits (rollup, Pagefind) ship as glibc binaries.
-FROM node:24.20.0-bookworm-slim AS build
+FROM node:24.20.0-bookworm-slim@sha256:ba849c60be29959425b8734d57b8b4b7d56f98edd9504c9af091d5281095a71e AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -15,7 +17,7 @@ COPY . .
 ENV NODE_OPTIONS=--max-old-space-size=1024
 RUN npm run build
 
-FROM node:24.20.0-alpine
+FROM node:24.20.0-alpine@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000
