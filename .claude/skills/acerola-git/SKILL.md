@@ -118,9 +118,13 @@ Instalação: `node scripts/git/setup-git.mjs` (grava o Git-Flow, o template e r
   nome.
 - `<local>-release.yml` cria a release do GitHub da tag, com o título `Versão X.Y.Z` e as notas da
   seção da versão no `RELEASE.md` (`node scripts/release/release-notes.mjs X.Y.Z`).
-- 🔒 **O deploy do site de docs e do relay não é do GitHub.** O repositório só tem os Dockerfiles e o
-  `deploy/compose.yml` (com `build:` para o Dockerfile de cada serviço). Quem sobe os containers, e
-  como, fica fora daqui. Variáveis e segredos do app nunca entram no repositório.
+- 🔒 **Deploy por imagem no GHCR**: o local que roda em servidor tem `<local>/.config/docker/`
+  (`dockerfile` e `compose.yml` para rodar local) e, no workflow da tag dele, depois das
+  verificações, os jobs `image` (um por arquitetura, `ubuntu-24.04` e `ubuntu-24.04-arm`) e
+  `manifest`, que publicam `ghcr.io/acerola-labs/<imagem>` com `docker build`/`push` por shell
+  (só actions da GitHub). Permissão `packages: write`. O repositório de código não tem nada de
+  servidor: o deploy, as variáveis e os segredos são do `acerola-labs/acerola-gitops` (Argo CD e
+  Image Updater no k3s).
 
 ## 6. Dependabot
 
