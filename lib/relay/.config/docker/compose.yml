@@ -1,23 +1,20 @@
+# The relay locally, with the production image and its config (relay.toml): http://localhost:8080.
+#   docker compose -f lib/relay/.config/docker/compose.yml up --build -d
+# RELAY_TOKEN is optional: with it, the relay asks clients for this bearer token.
 services:
   relay:
-    image: acerola-relay
+    image: acerola-reader-relay:local
     build:
       context: ../..
       dockerfile: .config/docker/dockerfile
     container_name: acerola-relay
-    restart: always
+    restart: unless-stopped
     environment:
       - IROH_RELAY_HTTP_BEARER_TOKEN=${RELAY_TOKEN:-}
     ports:
-      - "7824:7824/udp"
-    networks:
-      - acerola_net
-      - proxy
-    volumes:
-      - ./certs:/certs
-    command: ["--config-path", "/config.toml"]
+      - "127.0.0.1:8080:8080"
     healthcheck:
-      test: ["CMD", "nc", "-z", "localhost", "80"]
+      test: ["CMD", "nc", "-z", "localhost", "8080"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -27,14 +24,3 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-
-networks:
-  acerola_net:
-    name: acerola_net
-    enable_ipv6: true
-    ipam:
-      config:
-        - subnet: 172.20.0.0/16
-        - subnet: fd00:ace:1010::/64
-  proxy:
-    external: true
