@@ -20,7 +20,7 @@ Quem lê é quem vai instalar o APK. Escreva para essa pessoa, não para quem pr
 
 ## 1.2.1 · 6 dez 2026
 
-Ajustes internos de manutenção: nada muda no uso do app.
+Versão de manutenção: nada muda no uso do app. Quem está na 1.2.0 pode atualizar quando quiser.
 
 ## 1.2.0 · 4 dez 2026
 
