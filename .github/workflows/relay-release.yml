@@ -91,12 +91,17 @@ jobs:
           channel="$(printf '%s' "$GITHUB_REF_NAME" | cut -d/ -f2)"
           version="${GITHUB_REF_NAME##*/v}"
           if [ "$channel" = prod ]; then tag="$version"; else tag="$version-$channel"; fi
-          docker build --pull -f lib/relay/.config/docker/dockerfile \
+          # Layer cache in GHCR itself (tag buildcache-<arch>): the next release only rebuilds what
+          # changed. The docker-container driver is the one that exports cache to a registry.
+          docker buildx create --use --driver docker-container >/dev/null
+          docker buildx build --pull --push --provenance=false --sbom=false -f lib/relay/.config/docker/dockerfile \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.version=$version" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            -t "$IMAGE:$tag-$ARCH" lib/relay
-          docker push "$IMAGE:$tag-$ARCH"
+            --cache-from "type=registry,ref=$IMAGE:buildcache-$ARCH" \
+            --cache-to "type=registry,ref=$IMAGE:buildcache-$ARCH,mode=max,image-manifest=true,oci-mediatypes=true" \
+            -t "$IMAGE:$tag-$ARCH" \
+            lib/relay
 
   manifest:
     name: Publish the image manifest
