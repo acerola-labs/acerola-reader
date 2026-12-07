@@ -1,0 +1,119 @@
+name: "Release/Relay"
+
+on:
+  push:
+    tags:
+      - 'relay/**/v*'
+  # Republishes an existing tag: pick the tag in "Use workflow from".
+  workflow_dispatch:
+
+concurrency:
+  group: relay-release-${{ github.ref }}
+  cancel-in-progress: false
+
+# The relay goes out with the tag relay/<channel>/vX.Y.Z, made on the release merge on main (the
+# version is written in the release PR, release/X.Y.Z, CLAUDE.md):
+# 1. release: checks that the tag is on main and matches lib/relay/Cargo.toml (no GitHub release:
+#    in this repository only Android and desktop have one, CLAUDE.md);
+# 2. the relay image goes to ghcr.io/acerola-labs/acerola-reader-relay (amd64 and arm64), which the
+#    cluster (acerola-labs/acerola-gitops, Argo CD) picks up.
+# Only GitHub's own actions, pinned by SHA (acerola-labs refuses any other).
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  release:
+    name: Release (version check)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the version tag
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "::error::Release only runs from a version tag, not from $GITHUB_REF_NAME."
+            exit 1
+          fi
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME is not on main. Tags come from the release flow."
+            exit 1
+          fi
+
+      - name: Extract version
+        run: |
+          VERSION=$(echo "$GITHUB_REF_NAME" | cut -d'/' -f3 | sed 's/^v//')
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      # The version comes in the release PR (release/X.Y.Z, CLAUDE.md): the tag must match it.
+      - name: Check the tag against Cargo.toml
+        run: |
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' lib/relay/Cargo.toml | head -n 1)
+          if [ "$cargo" != "$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME differs from lib/relay/Cargo.toml version $cargo."
+            exit 1
+          fi
+
+  # The image, one per architecture on its native runner, then one manifest with both. The prod
+  # channel publishes X.Y.Z (what the cluster follows); alpha and beta publish X.Y.Z-<channel>.
+  # Only GitHub's own actions, so the build and the push are plain docker.
+  image:
+    name: Build the ${{ matrix.arch }} image
+    needs: release
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      IMAGE: ghcr.io/acerola-labs/acerola-reader-relay
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          channel="$(printf '%s' "$GITHUB_REF_NAME" | cut -d/ -f2)"
+          version="${GITHUB_REF_NAME##*/v}"
+          if [ "$channel" = prod ]; then tag="$version"; else tag="$version-$channel"; fi
+          docker build --pull -f lib/relay/.config/docker/dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$version" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$IMAGE:$tag-$ARCH" lib/relay
+          docker push "$IMAGE:$tag-$ARCH"
+
+  manifest:
+    name: Publish the image manifest
+    needs: image
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE: ghcr.io/acerola-labs/acerola-reader-relay
+    steps:
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Join amd64 and arm64
+        run: |
+          channel="$(printf '%s' "$GITHUB_REF_NAME" | cut -d/ -f2)"
+          version="${GITHUB_REF_NAME##*/v}"
+          if [ "$channel" = prod ]; then tag="$version"; else tag="$version-$channel"; fi
+          docker buildx imagetools create -t "$IMAGE:$tag" "$IMAGE:$tag-amd64" "$IMAGE:$tag-arm64"
+          docker buildx imagetools inspect "$IMAGE:$tag"
