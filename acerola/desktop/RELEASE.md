@@ -20,12 +20,12 @@ Quem lê é quem vai instalar o app no Windows. Escreva para essa pessoa, não p
 
 ## 1.2.1 · 6 dez 2026
 
-Duas correções no leitor.
+O leitor não troca mais de página sozinho: nem ao tirar o zoom, nem ao virar a página pelo teclado.
 
 ### Correções
 
-- **Leitor:** o zoom não puxa mais a página para fora do lugar.
-- **Leitor:** a página fica firme durante o salto por teclado.
+- **Zoom no leitor:** ao voltar o zoom para 100%, você continua na página em que estava; antes, o leitor podia pular para outra página por conta própria.
+- **Setas do teclado:** virar a página com as setas funciona sempre; antes, às vezes o leitor voltava para a página de origem e a seta parecia não fazer nada.
 
 ## 1.2.0 · 4 dez 2026
 
