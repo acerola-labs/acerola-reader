@@ -1,0 +1,11 @@
+# Acerola Relay config, baked into the image at /etc/acerola-relay/relay.toml (the k3s deploy can mount
+# its own over it). The relay runs behind a proxy that terminates TLS (the k3s Ingress), so:
+# - plain HTTP on a high port, so the container runs without root;
+# - QUIC address discovery off: it needs the relay's own TLS certificate, which it does not have.
+#   Without this file the relay would still start, silently, with its defaults (port 80, no QUIC).
+enable_relay = true
+http_bind_addr = "[::]:8080"
+enable_quic_addr_discovery = false
+enable_metrics = true
+metrics_bind_addr = "[::]:9090"
+access = "everyone"

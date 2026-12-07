@@ -1,11 +1,13 @@
+# Acerola Relay image. Build context: lib/relay. Published to ghcr.io/acerola-labs/acerola-reader-relay
+# by .github/workflows/relay-release.yml on each relay/<channel>/vX.Y.Z tag; the deploy is in
+# acerola-labs/acerola-gitops (Argo CD on k3s). Base images pinned by version and digest, so the build
+# is reproducible.
+
 # Base build image: Rust on Alpine
-FROM rust:1.100-alpine AS chef
-# One compile job at a time: the image is built on the server that runs the apps, and parallel
-# rustc jobs take all of its memory.
-ENV CARGO_BUILD_JOBS=1
+FROM rust:1.100.1-alpine3.24@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS chef
 
 RUN apk add --no-cache musl-dev openssl-dev pkgconfig clang lld
-RUN cargo install cargo-chef --locked
+RUN cargo install cargo-chef --locked --version 0.1.78
 WORKDIR /acerola
 
 FROM chef AS planner
@@ -30,20 +32,21 @@ RUN cargo build --release -p iroh-relay --bin relay --features server && \
     cp target/release/relay /acerola/relay_bin
 
 ### Target image (runtime)
-FROM alpine:latest AS acerola-relay
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS acerola-relay
 
-RUN apk update && apk add --no-cache ca-certificates
+RUN apk add --no-cache ca-certificates
 
-# Only the final binary
-COPY --from=rust_builder /acerola/relay_bin /relay
-
-RUN chmod +x /relay
+# Only the final binary, and the config it runs with (HTTP on 8080, QUIC off: see relay.toml)
+COPY --from=rust_builder --chmod=755 /acerola/relay_bin /relay
+COPY --chmod=644 .config/docker/relay.toml /etc/acerola-relay/relay.toml
 
 WORKDIR /
 
-# Default ports
-EXPOSE 80 443 7824/udp 9090
+# No root: nothing here needs a port below 1024.
+USER 65532:65532
+
+# HTTP relay and metrics
+EXPOSE 8080 9090
 
 ENTRYPOINT ["/relay"]
-# No default arguments: an empty string here would be passed to the relay as an argument.
-CMD []
+CMD ["--config-path", "/etc/acerola-relay/relay.toml"]

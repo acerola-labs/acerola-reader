@@ -125,6 +125,17 @@ updates:
       - 'dependencies'
       - 'iroh'
 
+  - package-ecosystem: 'docker'
+    directory: '/docs/web/.config/docker'
+    target-branch: 'develop'
+    schedule:
+      interval: 'weekly'
+    commit-message:
+      prefix: '[chore](deps)'
+    labels:
+      - 'dependencies'
+      - 'web'
+
   - package-ecosystem: 'github-actions'
     directory: '/'
     target-branch: 'develop'
