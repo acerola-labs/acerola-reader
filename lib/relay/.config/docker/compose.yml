@@ -1,6 +1,6 @@
 # The relay locally, with the production image and its config (relay.toml): http://localhost:8080.
 #   docker compose -f lib/relay/.config/docker/compose.yml up --build -d
-# RELAY_TOKEN is optional: with it, the relay asks clients for this bearer token.
+# Open to every client (access = everyone): the apps send no token, so the relay has no secret.
 services:
   relay:
     image: acerola-reader-relay:local
@@ -9,8 +9,6 @@ services:
       dockerfile: .config/docker/dockerfile
     container_name: acerola-relay
     restart: unless-stopped
-    environment:
-      - IROH_RELAY_HTTP_BEARER_TOKEN=${RELAY_TOKEN:-}
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
