@@ -34,7 +34,9 @@ RUN cargo build --release -p iroh-relay --bin relay --features server && \
 ### Target image (runtime)
 FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS acerola-relay
 
-RUN apk add --no-cache ca-certificates
+# The config folder is created up front with 755: a COPY --chmod=644 that creates it gives the folder 644
+# too, the non-root user cannot enter it, and the relay then finds no config and silently runs on port 80.
+RUN apk add --no-cache ca-certificates && install -d -m 755 /etc/acerola-relay
 
 # Only the final binary, and the config it runs with (HTTP on 8080, QUIC off: see relay.toml)
 COPY --from=rust_builder --chmod=755 /acerola/relay_bin /relay
