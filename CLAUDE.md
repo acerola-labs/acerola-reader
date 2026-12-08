@@ -73,22 +73,25 @@ Antes de mexer, carregue a skill certa e siga-a:
 
 ## Desvios do padrão
 
-- **Tags por app e canal**: `<app>/<canal>/vX.Y.Z`, com app `android`, `desktop`, `docs`,
-  `p2p` ou `relay` e canal `alpha`, `beta` ou `prod` (ex.: `desktop/prod/v1.0.2`), em vez de uma `vX.Y.Z` por
+- **Tags por app e canal**: `<app>/<canal>/vX.Y.Z`, com app `android`, `desktop`, `docs`, `p2p` ou
+  `relay` e canal `alpha`, `beta` ou `prod` (ex.: `desktop/prod/v1.0.2`), em vez de uma `vX.Y.Z` por
   repositório: cada app tem a sua versão e o seu canal. A tag continua sendo a única coisa que
   publica e precisa estar na `main`.
 - **Versão no PR da release, por app**: `VERSION=X.Y.Z cargo make bump-<app>` na
   `release/X.Y.Z` (`bump-android` também sobe o `versionCode` em 1). Nenhum workflow faz
   commit: a `main` exige PR com aprovação e o GitHub não aceita o bot do Actions no bypass. Cada
-  release confere a tag `<app>/<canal>/vX.Y.Z` contra os manifestos do app. As docs e o relay vão
-  ao ar na tag: o workflow publica a imagem no GHCR e a stack do Portainer (`deploy/compose.yml`) a puxa.
+  release confere a tag `<app>/<canal>/vX.Y.Z` contra os manifestos do app. O site de docs e o relay
+  saem como imagem: a tag publica `ghcr.io/acerola-labs/acerola-reader-docs` (`web-deploy.yml`) e
+  `ghcr.io/acerola-labs/acerola-reader-relay` (`relay-release.yml`), com `X.Y.Z` no canal `prod` e
+  `X.Y.Z-<canal>` no `alpha` e no `beta`. O deploy é do `acerola-labs/acerola-gitops` (Argo CD no
+  k3s); variáveis e segredos dos dois ficam lá, nunca aqui.
 - **Release do GitHub só para o Android e o desktop** (os apps que se baixam), cada um com o seu
   `RELEASE.md` (`acerola/android/RELEASE.md` e `acerola/desktop/RELEASE.md`; o da raiz só aponta
   para eles). A seção `## X.Y.Z · data` entra na `release/X.Y.Z` e vira o texto da release
   (`release-notes.mjs X.Y.Z <arquivo>`); sem ela, a release não sai. Como montar o texto está no topo
   de cada arquivo. O título leva o app, porque as duas saem no mesmo repositório:
-  `Acerola Android vX.Y.Z` e `Acerola Desktop vX.Y.Z` (não `Versão X.Y.Z`). As docs e o p2p não têm release do GitHub: a tag só confere a versão (e as docs
-  sobem os Storybooks; o p2p, o build como artifact).
+  `Acerola Android vX.Y.Z` e `Acerola Desktop vX.Y.Z` (não `Versão X.Y.Z`). As docs, o relay e o p2p não têm release do GitHub: a tag confere a versão (e as docs
+  sobem os Storybooks e a imagem; o relay, a imagem; o p2p, o build como artifact).
 - **Pastas**: os apps moram em `acerola/<app>/`; o portal fica em `docs/web/` com local de commit
   `web`; o front do desktop fica em `acerola/desktop/svelte/` (o `src-tauri/` é a outra metade);
   `monorepo` é o local da configuração da raiz e de `scripts/`, para manter o histórico.

@@ -15,8 +15,14 @@ concurrency:
 # (the version is written in the release PR, release/X.Y.Z, CLAUDE.md):
 # 1. release: checks that the tag is on main and matches docs/web/package.json (no GitHub release:
 #    in this repository only Android and desktop have one, CLAUDE.md);
-# 2. the Storybooks go to Cloudflare Workers.
+# 2. the Storybooks go to Cloudflare Workers;
+# 3. the docs site image goes to ghcr.io/acerola-labs/acerola-reader-docs (amd64 and arm64), which the
+#    cluster (acerola-labs/acerola-gitops, Argo CD) picks up.
 # Only GitHub's own actions, pinned by SHA (acerola-labs refuses any other).
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   release:
     name: Release (version check)
@@ -117,3 +123,68 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy --config wrangler.storybook.toml
+
+  # The image, one per architecture on its native runner, then one manifest with both. The prod
+  # channel publishes X.Y.Z (what the cluster follows); alpha and beta publish X.Y.Z-<channel>.
+  # Only GitHub's own actions, so the build and the push are plain docker.
+  image:
+    name: Build the ${{ matrix.arch }} image
+    needs: release
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      IMAGE: ghcr.io/acerola-labs/acerola-reader-docs
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          channel="$(printf '%s' "$GITHUB_REF_NAME" | cut -d/ -f2)"
+          version="${GITHUB_REF_NAME##*/v}"
+          if [ "$channel" = prod ]; then tag="$version"; else tag="$version-$channel"; fi
+          # Layer cache in GHCR itself (tag buildcache-<arch>): the next release only rebuilds what
+          # changed. The docker-container driver is the one that exports cache to a registry.
+          docker buildx create --use --driver docker-container >/dev/null
+          docker buildx build --pull --push --provenance=false --sbom=false -f docs/web/.config/docker/dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$version" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --cache-from "type=registry,ref=$IMAGE:buildcache-$ARCH" \
+            --cache-to "type=registry,ref=$IMAGE:buildcache-$ARCH,mode=max,image-manifest=true,oci-mediatypes=true" \
+            -t "$IMAGE:$tag-$ARCH" \
+            docs/web
+
+  manifest:
+    name: Publish the image manifest
+    needs: image
+    runs-on: ubuntu-24.04
+    env:
+      IMAGE: ghcr.io/acerola-labs/acerola-reader-docs
+    steps:
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Join amd64 and arm64
+        run: |
+          channel="$(printf '%s' "$GITHUB_REF_NAME" | cut -d/ -f2)"
+          version="${GITHUB_REF_NAME##*/v}"
+          if [ "$channel" = prod ]; then tag="$version"; else tag="$version-$channel"; fi
+          docker buildx imagetools create -t "$IMAGE:$tag" "$IMAGE:$tag-amd64" "$IMAGE:$tag-arm64"
+          docker buildx imagetools inspect "$IMAGE:$tag"
+

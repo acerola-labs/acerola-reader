@@ -96,7 +96,7 @@ Instalação: `node scripts/git/setup-git.mjs` (grava o Git-Flow, o template e r
 ## 5. Actions
 
 - Um workflow por local e por função: `<local>-tests.yml` e `<local>-release.yml` (e
-  `<local>-deploy.yml` para o que publica imagem ou site: GHCR e Storybook no Cloudflare). Nome visível
+  `<local>-deploy.yml` só para o que publica site: Storybook no Cloudflare). Nome visível
   `Tests/<Local>`, `Release/<Local>`, `Deploy/<Local>`.
 - Gatilho de teste: `push` e `pull_request` em `develop` e `main`, com `paths` do local e do próprio
   workflow; `workflow_dispatch` sempre.
@@ -118,11 +118,13 @@ Instalação: `node scripts/git/setup-git.mjs` (grava o Git-Flow, o template e r
   nome.
 - `<local>-release.yml` cria a release do GitHub da tag, com o título `Versão X.Y.Z` e as notas da
   seção da versão no `RELEASE.md` (`node scripts/release/release-notes.mjs X.Y.Z`).
-- 🔒 **Deploy pelo Portainer.** A stack do app mora em `deploy/compose.yml` e o Portainer a lê por
-  Git (GitOps), com as imagens do GHCR (stack do Swarm não faz `build:`). O `<local>-deploy.yml`
-  constrói a imagem no runner, envia ao GHCR e, no canal `prod`, move o `:latest` e chama o webhook
-  da stack (`secrets.PORTAINER_WEBHOOK_URL`, opcional: sem ele o polling do Portainer atualiza).
-  Variáveis e segredos do app ficam na stack, no Portainer, nunca no repositório.
+- 🔒 **Deploy por imagem no GHCR**: o local que roda em servidor tem `<local>/.config/docker/`
+  (`dockerfile` e `compose.yml` para rodar local) e, no workflow da tag dele, depois das
+  verificações, os jobs `image` (um por arquitetura, `ubuntu-24.04` e `ubuntu-24.04-arm`) e
+  `manifest`, que publicam `ghcr.io/acerola-labs/<imagem>` com `docker build`/`push` por shell
+  (só actions da GitHub). Permissão `packages: write`. O repositório de código não tem nada de
+  servidor: o deploy, as variáveis e os segredos são do `acerola-labs/acerola-gitops` (Argo CD e
+  Image Updater no k3s).
 
 ## 6. Dependabot
 
@@ -138,5 +140,5 @@ Semanal, na `develop`, agrupado, com o prefixo do padrão para passar no hook:
 4. Tag anotada `vX.Y.Z` no merge da `main`, com a mensagem da versão (seção 2.1), e
    `git push origin vX.Y.Z`.
 5. A tag dispara o `<local>-release.yml`, que cria a release do GitHub, e o `<local>-deploy.yml`,
-   que publica a imagem e chama o Portainer.
+   nos apps que têm um (docs: os Storybooks).
 6. Apaga a `release/X.Y.Z`, local e remota (seção 2): sobram só `main` e `develop`.
