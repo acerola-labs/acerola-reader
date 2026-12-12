@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review settings. Reference: https://docs.coderabbit.ai/reference/configuration
+language: pt-BR
+tone_instructions: >-
+  Seja conciso e direto. Aponte o problema, o porquê e a correção em poucas linhas. Sem elogios,
+  sem resumir o óbvio e sem repetir o que o código já diz.
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    # Every PR targets develop; without this only PRs to main (releases) get reviewed.
+    base_branches:
+      - "^develop$"
+    ignore_usernames:
+      - "dependabot[bot]"
+  path_filters:
+    - "!**/target/**"
+    - "!**/node_modules/**"
+    - "!**/Cargo.lock"
+    - "!**/package-lock.json"
+    # Vendored iroh code.
+    - "!lib/relay/**"
+    # Generated: UniFFI bindings and the theme generated from the brand tokens.
+    - "!acerola/android/native/src/main/java/br/acerola/comic/p2p/acerola.kt"
+    - "!acerola/android/ui/src/main/java/br/acerola/comic/common/ux/theme/AcerolaColors.kt"
+    - "!acerola/android/ui/src/main/java/br/acerola/comic/common/ux/theme/Shape.kt"
+  path_instructions:
+    - path: "lib/p2p/**"
+      instructions: |
+        Biblioteca P2P em Rust (tokio, iroh, thiserror), dependência por caminho do Android e do desktop.
+        - Erros: nada de unwrap/expect/panic fora de teste; erros tipados com thiserror e propagados com `?`,
+          sem engolir erro nem virar String cedo demais.
+        - Concorrência: lock (std ou tokio) segurado através de `.await`, tarefa com tokio::spawn sem
+          dono nem cancelamento, canal sem limite, bloqueio de I/O dentro de contexto async, risco de deadlock.
+        - Compatibilidade: mudança na API pública (src/api) quebra o Android (UniFFI em
+          acerola/android/native/rust) e o desktop (acerola/desktop/src-tauri); confira se o PR ajusta os dois.
+          Nada que dependa de plataforma sem cfg adequado.
+    - path: "acerola/desktop/svelte/**"
+      instructions: |
+        Front do desktop em Svelte 5 (runes) e Tauri 2.
+        - Runes: use $state, $derived, $props e $effect; nada de `$:`, `export let` ou stores onde rune resolve.
+          $effect que só calcula valor deve ser $derived; $effect que escuta algo precisa de limpeza.
+        - Tauri: invoke com nome e argumentos coerentes com o #[tauri::command] em src-tauri/src/cmd,
+          erro do invoke tratado e mostrado na tela, nunca ignorado.
+        - Texto de tela só por i18n (messages/); cor, raio e sombra só por token.
+    - path: "acerola/desktop/src-tauri/**"
+      instructions: |
+        Backend Tauri 2 em Rust.
+        - Comandos (src/cmd): #[tauri::command] retorna Result com erro serializável, valida a entrada
+          vinda do front, não bloqueia a thread principal (trabalho pesado em async ou spawn_blocking).
+        - Capabilities (capabilities/): permissão nova precisa ser a mínima necessária.
+        - Nada de unwrap/expect fora de teste.
+    - path: "acerola/android/**"
+      instructions: |
+        App Android multi-módulo (app, ui, core, data, infra, native) em Kotlin e Jetpack Compose.
+        - Recomposição: parâmetros instáveis (List/Map mutável, lambdas recriadas), falta de remember ou
+          derivedStateOf, leitura de estado alto demais na árvore, LazyColumn/LazyRow sem key.
+        - FFI (UniFFI e JNI em native/): chamada nativa nunca na main thread (Dispatchers.IO), erro do Rust
+          tratado como exceção, objetos nativos liberados (close/destroy) e sem vazar pelo ciclo de vida.
+        - Texto de tela só em strings.xml, com a mesma chave em values/ e values-en/.
+
+chat:
+  auto_reply: true
