@@ -22,8 +22,8 @@ reviews:
     - "!**/node_modules/**"
     - "!**/Cargo.lock"
     - "!**/package-lock.json"
-    # Vendored iroh code.
-    - "!lib/relay/**"
+    # Vendored iroh code only; the rest of lib/relay is the project's own relay.
+    - "!lib/relay/iroh/**"
     # Generated: UniFFI bindings and the theme generated from the brand tokens.
     - "!acerola/android/native/src/main/java/br/acerola/comic/p2p/acerola.kt"
     - "!acerola/android/ui/src/main/java/br/acerola/comic/common/ux/theme/AcerolaColors.kt"
