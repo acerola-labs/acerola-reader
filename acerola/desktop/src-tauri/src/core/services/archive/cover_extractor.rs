@@ -69,8 +69,13 @@ fn extract_first_page_cbz(path: &Path) -> Result<(Vec<u8>, ImageFileFormat), Com
             .by_index(index)
             .map_err(|error| ComicError::SystemFailure(error.to_string()))?;
 
-        if entry.is_file() && ImageFileFormat::from_path(Path::new(entry.name())).is_some() {
-            names.push(entry.name().to_string());
+        let name = entry
+            .name()
+            .map_err(|error| ComicError::SystemFailure(error.to_string()))?
+            .into_owned();
+
+        if entry.is_file() && ImageFileFormat::from_path(Path::new(&name)).is_some() {
+            names.push(name);
         }
     }
     names.sort_by(|left, right| natural_cmp(left, right));
