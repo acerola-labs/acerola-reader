@@ -182,7 +182,7 @@ mod tests {
         let mut archive = zip::ZipArchive::new(file).expect("Failed to read generated ZIP");
         assert!(!archive.is_empty(), "ZIP archive is empty");
         let mut first_file = archive.by_index(0).unwrap();
-        assert_eq!(first_file.name(), "001.jpg");
+        assert_eq!(first_file.name().unwrap(), "001.jpg");
 
         let mut bytes = Vec::new();
         first_file.read_to_end(&mut bytes).unwrap();

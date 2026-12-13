@@ -39,7 +39,7 @@ impl CbzPageSource {
 
         for index in 0..archive.len() {
             let entry = archive.by_index(index)?;
-            let name = entry.name().to_string();
+            let name = entry.name()?.into_owned();
 
             if entry.is_file() && is_supported_page_image_name(&name) {
                 entries.push(name);
