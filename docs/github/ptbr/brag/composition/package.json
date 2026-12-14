@@ -1,11 +1,11 @@
 {
-  "name": "acerola-brag-ptbr",
+  "name": "composition",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "npx --yes hyperframes@0.8.86 preview",
-    "check": "npx --yes hyperframes@0.8.86 check",
-    "render": "npx --yes hyperframes@0.8.86 render",
-    "publish": "npx --yes hyperframes@0.8.86 publish"
+    "dev": "npx --yes hyperframes@0.10.42 preview",
+    "check": "npx --yes hyperframes@0.10.42 check",
+    "render": "npx --yes hyperframes@0.10.42 render",
+    "share": "npx --yes hyperframes@0.10.42 share"
   }
 }
