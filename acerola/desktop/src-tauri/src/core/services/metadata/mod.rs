@@ -54,7 +54,8 @@ fn find_xml_inside_archive(archive_path: &std::path::Path) -> Option<String> {
 
     (0..archive.len()).find_map(|index| {
         let mut entry_file = archive.by_index(index).ok()?;
-        let entry_path = std::path::Path::new(entry_file.name());
+        let entry_name = entry_file.name().ok()?.into_owned();
+        let entry_path = std::path::Path::new(&entry_name);
         if metadata_guard.is_allowed(entry_path).is_ok() {
             use std::io::Read;
             let mut content = String::new();
