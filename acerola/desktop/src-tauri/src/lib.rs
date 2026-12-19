@@ -89,15 +89,4 @@ pub mod system_cmd {
             "Not running on Windows".to_string()
         }
     }
-
-    #[tauri::command]
-    pub fn open_filesystem_access_settings() {
-        #[cfg(target_os = "windows")]
-        {
-            std::process::Command::new("cmd")
-                .args(["/C", "start", "ms-settings:privacy-broadfilesystemaccess"])
-                .spawn()
-                .ok();
-        }
-    }
 }

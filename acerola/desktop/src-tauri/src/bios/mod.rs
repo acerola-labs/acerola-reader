@@ -94,7 +94,6 @@ pub fn build() -> tauri::Builder<tauri::Wry> {
         comic_cmd::rescan_comic,
         comic_cmd::regenerate_comic_cover,
         comic_cmd::regenerate_volume_covers,
-        system_cmd::open_filesystem_access_settings,
         metadata_cmd::sync_metadata_mangadex,
         metadata_cmd::sync_metadata_anilist,
         metadata_cmd::sync_all_metadata_mangadex,
