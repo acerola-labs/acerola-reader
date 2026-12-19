@@ -1,0 +1,40 @@
+# Changelog do desktop
+
+Registro técnico de tudo que muda no desktop, com o porquê, para quem mantém o código. O texto
+para quem instala o app continua no [`RELEASE.md`](RELEASE.md).
+
+Cada mudança entra em `## Não lançado` no mesmo PR que a faz. Na `release/X.Y.Z`, a seção vira
+`## X.Y.Z · data`.
+
+## 1.2.2 · 19 dez 2026
+
+### Segurança
+
+- **zip 9 na leitura de CBZ (`3886e914`):** o zip 8.6 tinha 1 alerta crítico e 3 altos (escrita
+  fora da pasta de extração, symlink sem limite, decoder legado e diferença de parser entre
+  cabeçalhos). No zip 9, `name()` devolve `Result<Cow<str>, ZipError>`, tratado em cada ponto.
+- **rustls 0.23.49 e fast-xml-parser 5.12.1 (`ab6d5dcb`):** atualizações de segurança.
+
+### Removido
+
+- **MSIX sem a `broadFileSystemAccess` (18 dez 2026):** a task `init-msix`
+  (`src-tauri/makefile.toml`) não adiciona mais essa capability ao `Package.appxmanifest`.
+  - **Por quê:** a certificação da Microsoft Store (app `9NGFR81Q429Z`, revisão de 15 dez 2026)
+    negou o uso dela com base na política 10.6.3 (Capabilities) e pediu para remover ou justificar
+    de novo.
+  - **Por que não faz falta:** ela só vale para as APIs `Windows.Storage` (`StorageFile`,
+    `StorageFolder`), que o desktop não usa. O app é empacotado como full trust
+    (`EntryPoint="Windows.FullTrustApplication"` + `runFullTrust`, padrão do `winapp init`) e lê e
+    grava com `std::fs`/`tokio::fs`, com a permissão do próprio usuário. Num teste local, um
+    executável empacotado do mesmo jeito, sem a capability e com identidade de pacote confirmada,
+    leu e gravou em `Documents`, `Downloads`, `C:\` e `D:\`.
+  - **Histórico:** ela entrou no `4589cfc7` (9 jul 2026), no mesmo commit que liberou a pasta da
+    biblioteca no `fs_scope` e no `asset_protocol_scope` do Tauri. As correções de arquivo no
+    MSIX que vieram depois foram no Tauri (CSP com `http://asset.localhost`, `d05db3fc`); a do P2P
+    foram as capabilities de rede (`3dd93bef`), que continuam no manifesto.
+  - **Falta validar:** gerar o MSIX e testar no app real a pasta da biblioteca fora de Documentos,
+    a reabertura do app e o envio e recebimento por P2P.
+- **Comando `open_filesystem_access_settings`:** abria a tela de privacidade da
+  `broadFileSystemAccess` (`ms-settings:privacy-broadfilesystemaccess`). Saiu do `lib.rs` e do
+  registro em `bios/mod.rs`. O front nunca o chamava, e sem a capability a tela não tem o que
+  configurar.

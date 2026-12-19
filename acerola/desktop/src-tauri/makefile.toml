@@ -179,11 +179,6 @@ $netCap2 = $xml.CreateElement("Capability", $xml.DocumentElement.NamespaceURI)
 $netCap2.SetAttribute("Name", "privateNetworkClientServer")
 $capsNode.AppendChild($netCap2) | Out-Null
 
-$rescapNS = "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-$broadFs = $xml.CreateElement("rescap", "Capability", $rescapNS)
-$broadFs.SetAttribute("Name", "broadFileSystemAccess")
-$capsNode.AppendChild($broadFs) | Out-Null
-
 $xml.Save($manifest)
 
 winapp cert generate --manifest $manifest --output "$msixDir\\devcert.pfx" --if-exists overwrite
