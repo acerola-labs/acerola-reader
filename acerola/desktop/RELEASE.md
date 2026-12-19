@@ -18,6 +18,19 @@ Quem lê é quem vai instalar o app no Windows. Escreva para essa pessoa, não p
 3. Cada item numa linha, começando pelo nome da coisa em negrito: `- **Tela de rede:** …`.
 4. Fora do texto: CI, refatoração, teste, lint, docs internas e nomes de classe ou arquivo.
 
+## 1.2.2 · 19 dez 2026
+
+O app da Microsoft Store deixa de pedir acesso a todos os seus arquivos, e a leitura de CBZ fica mais segura.
+
+### Mudanças e melhorias
+
+- **Acesso aos arquivos:** o app não pede mais a permissão de acesso amplo ao sistema de arquivos do Windows. Ele continua abrindo qualquer pasta que você escolher para a biblioteca e recebendo quadrinhos por P2P.
+
+### Dependências
+
+- **Leitura de CBZ:** a biblioteca que abre os arquivos CBZ foi atualizada e fecha falhas de segurança, entre elas a que deixava um arquivo malformado gravar fora da pasta de extração.
+- **Conexões e metadados:** atualizações de segurança nas bibliotecas de conexão segura (rustls) e de leitura de XML.
+
 ## 1.2.1 · 6 dez 2026
 
 Duas correções no leitor.

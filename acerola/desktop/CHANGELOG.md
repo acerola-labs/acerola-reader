@@ -6,7 +6,14 @@ para quem instala o app continua no [`RELEASE.md`](RELEASE.md).
 Cada mudança entra em `## Não lançado` no mesmo PR que a faz. Na `release/X.Y.Z`, a seção vira
 `## X.Y.Z · data`.
 
-## Não lançado
+## 1.2.2 · 19 dez 2026
+
+### Segurança
+
+- **zip 9 na leitura de CBZ (`3886e914`):** o zip 8.6 tinha 1 alerta crítico e 3 altos (escrita
+  fora da pasta de extração, symlink sem limite, decoder legado e diferença de parser entre
+  cabeçalhos). No zip 9, `name()` devolve `Result<Cow<str>, ZipError>`, tratado em cada ponto.
+- **rustls 0.23.49 e fast-xml-parser 5.12.1 (`ab6d5dcb`):** atualizações de segurança.
 
 ### Removido
 
