@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import AcerolaSearchDialog from './acerola-search-dialog.svelte';
 
@@ -33,6 +33,11 @@ describe('AcerolaSearchDialog', () => {
 
 		await fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
 
-		expect(screen.queryByPlaceholderText('Digite para pesquisar...')).not.toBeInTheDocument();
+		// The dialog leaves the DOM after its close animation, not in the same tick.
+		await waitFor(() =>
+			expect(
+				screen.queryByPlaceholderText('Digite para pesquisar...')
+			).not.toBeInTheDocument()
+		);
 	});
 });

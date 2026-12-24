@@ -46,7 +46,7 @@
 >
 	<div class="flex min-w-0 flex-1 items-center gap-4">
 		{#if IconComponent}
-			{@const ResolvedIcon = IconComponent}
+			{const ResolvedIcon = $derived(IconComponent)}
 			<span
 				class="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary"
 			>

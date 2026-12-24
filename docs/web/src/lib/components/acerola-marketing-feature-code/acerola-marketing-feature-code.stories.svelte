@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import WaypointsIcon from '@lucide/svelte/icons/waypoints';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import ZapIcon from '@lucide/svelte/icons/zap';

@@ -150,9 +150,9 @@
 <section bind:this={root} class="hero" aria-label={data.word}>
 	<h1 class="hero__word" aria-label={data.word}>
 		{#each letters as letter, i (i)}
-			<span class="hero__letter" style:--tilt="{letter.tilt}deg" aria-hidden="true"
-				>{letter.char}</span
-			>
+			<span class="hero__letter" style:--tilt="{letter.tilt}deg" aria-hidden="true">
+				{letter.char}
+			</span>
 		{/each}
 	</h1>
 
@@ -176,9 +176,9 @@
 		</div>
 
 		{#each ui.stickers ?? [] as sticker, i (sticker.text)}
-			<span class="hero__sticker hero__sticker--{i} hero__sticker--{sticker.tone}"
-				>{sticker.text}</span
-			>
+			<span class="hero__sticker hero__sticker--{i} hero__sticker--{sticker.tone}">
+				{sticker.text}
+			</span>
 		{/each}
 	</div>
 

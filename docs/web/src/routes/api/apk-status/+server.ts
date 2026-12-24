@@ -1,4 +1,3 @@
-import { json } from '@sveltejs/kit';
 import { resolveLatestApkKey } from '#lib/server/apk-bucket.ts';
 import { cachedAvailability } from '#lib/server/apk-status-cache.ts';
 import { getApkBucket } from '#lib/server/r2.ts';
@@ -15,7 +14,7 @@ export const GET: RequestHandler = async () => {
 			return bucket !== undefined && (await resolveLatestApkKey(bucket)) !== null;
 		});
 
-		return json(
+		return Response.json(
 			{ available },
 			{ headers: { 'Cache-Control': `public, max-age=${CACHE_TTL_SECONDS}` } }
 		);
@@ -24,6 +23,6 @@ export const GET: RequestHandler = async () => {
 		// the button falls back to the releases page, and the reason stays in the server log. Not
 		// cached, so the next visit asks the bucket again.
 		console.error('apk-status: the R2 bucket could not be listed', cause);
-		return json({ available: false }, { headers: { 'Cache-Control': 'no-store' } });
+		return Response.json({ available: false }, { headers: { 'Cache-Control': 'no-store' } });
 	}
 };

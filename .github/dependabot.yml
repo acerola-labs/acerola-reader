@@ -71,6 +71,10 @@ updates:
     target-branch: 'develop'
     schedule:
       interval: 'weekly'
+    # The types follow the Node major used in CI and in the image; bumped by hand with them.
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     open-pull-requests-limit: 10
     commit-message:
       prefix: '[chore](deps)'
@@ -87,6 +91,10 @@ updates:
     target-branch: 'develop'
     schedule:
       interval: 'weekly'
+    # The Node major is bumped by hand, together with CI and the types.
+    ignore:
+      - dependency-name: 'node'
+        update-types: ['version-update:semver-major']
     commit-message:
       prefix: '[chore](deps)'
     labels:

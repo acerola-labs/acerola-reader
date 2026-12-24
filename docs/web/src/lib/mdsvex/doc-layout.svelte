@@ -42,8 +42,8 @@
 		return button;
 	}
 
-	// The diagrams are plain HTML coming from the markdown pipeline (see rehypeMermaid in
-	// mdsvex.config.js), not Svelte templates — the controls have to be grafted onto each
+	// The diagrams are plain HTML coming from the markdown pipeline (see `highlight` in
+	// mdsvex.config.ts), not Svelte templates — the controls have to be grafted onto each
 	// `.mermaid` node imperatively instead of declared in the template.
 	// Pans/scales the diagram in place (like GitHub's mermaid viewer, which this mirrors)
 	// instead of opening a dialog — a cloned SVG fighting a dialog's own layout for space
@@ -155,6 +155,8 @@
 				primaryColor: background,
 				primaryTextColor: textColor,
 				primaryBorderColor: primaryColor,
+				mainBkg: background,
+				nodeBorder: primaryColor,
 				lineColor,
 				textColor,
 				background
@@ -172,7 +174,7 @@
 		for (const node of nodes) addZoomControls(node);
 	}
 
-	// The brand code panel (AcerolaCode) for the markdown code blocks: rehype already rendered the
+	// The brand code panel (AcerolaCode) for the markdown code blocks: shiki already rendered the
 	// <pre>, so the window bar (dots + language + copy pill) is built here, with the same classes.
 	const COPY_IDLE = 'bg-surface text-muted-foreground hover:text-foreground';
 	const COPY_DONE = 'bg-success-soft text-success';
@@ -187,7 +189,7 @@
 				parent?.tagName.toLowerCase() === 'figure' || parent?.dataset.codeBox !== undefined;
 			if (wrapped && parent?.querySelector('[data-code-copy-button]')) continue;
 
-			// rehype-pretty-code wraps every block in a <figure>; a bare <pre> gets its own box.
+			// mdsvex.config.ts wraps every block in a box; a bare <pre> gets its own box.
 			let box = wrapped ? parent : null;
 			if (!box) {
 				box = document.createElement('div');

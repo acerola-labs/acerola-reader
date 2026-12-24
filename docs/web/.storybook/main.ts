@@ -4,12 +4,7 @@ import { mergeConfig } from 'vite';
 
 const config: StorybookConfig = {
 	stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|ts|svelte)'],
-	addons: [
-		'@storybook/addon-svelte-csf',
-		'@storybook/addon-vitest',
-		'@storybook/addon-a11y',
-		'@storybook/addon-docs'
-	],
+	addons: ['@storybook/addon-vitest', '@storybook/addon-a11y', '@storybook/addon-docs'],
 	framework: '@storybook/sveltekit',
 	staticDirs: ['../static'],
 	viteFinal(config) {
@@ -30,8 +25,7 @@ const config: StorybookConfig = {
 					'esm-env',
 					'devalue',
 					'@storybook/sveltekit/internal/mocks/app/state.svelte.js',
-					'@storybook/sveltekit/internal/mocks/app/navigation',
-					'@storybook/sveltekit/internal/mocks/app/stores',
+					'@storybook/sveltekit/navigation.mock',
 					'tailwind-merge',
 					'tailwind-variants',
 					'bits-ui',
