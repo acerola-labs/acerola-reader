@@ -1,5 +1,5 @@
 ---
-title: Contribuindo — lib/p2p
+title: Contribuindo — acerola-p2p
 description: Como rodar, testar e entender a arquitetura da biblioteca P2P compartilhada.
 section: Contribuindo
 order: 4
@@ -9,11 +9,11 @@ order: 4
 	import Callout from '#lib/components/acerola-callout/acerola-callout.svelte';
 </script>
 
-`lib/p2p` é a biblioteca P2P central do ecossistema, compartilhada entre Desktop e Android (futuramente iOS). Construída sobre [iroh](https://github.com/n0-computer/iroh) (QUIC / TLS 1.3) com runtime assíncrono [Tokio](https://tokio.rs).
+`acerola-p2p` é a biblioteca P2P central do ecossistema, compartilhada entre Desktop e Android (futuramente iOS). Construída sobre [iroh](https://github.com/n0-computer/iroh) (QUIC / TLS 1.3) com runtime assíncrono [Tokio](https://tokio.rs).
 
-<Callout type="note" title="Não é mais um repositório separado">
+<Callout type="note" title="Repositório próprio">
 
-O `CONTRIBUTING.md` original deste pacote foi escrito quando `acerola-p2p` era um repositório standalone. Hoje ele vive em `lib/p2p/` dentro do monorepo `acerola-reader` e é consumido por dependência `path` local — não precisa clonar nada separadamente.
+A biblioteca mora em [acerola-labs/acerola-p2p](https://github.com/acerola-labs/acerola-p2p), com CI e versões próprias. O Android e o desktop a consomem por tag git (`tag = "vX.Y.Z"`) no `Cargo.toml`.
 
 </Callout>
 
@@ -22,8 +22,8 @@ O `CONTRIBUTING.md` original deste pacote foi escrito quando `acerola-p2p` era u
 Pré-requisitos: Rust stable (edição 2021) e [`cargo-make`](https://github.com/sagiegurari/cargo-make) (`cargo install cargo-make`). `cargo-nextest` é recomendado (`cargo install cargo-nextest`); o NDK do Android só é necessário para compilação cruzada mobile.
 
 ```bash
-# A partir da raiz do monorepo acerola-reader
-cd lib/p2p
+git clone https://github.com/acerola-labs/acerola-p2p.git
+cd acerola-p2p/p2p
 cargo make check
 ```
 
@@ -113,4 +113,4 @@ O Iroh opera sobre QUIC com TLS 1.3, então cada nó já prova criptograficament
 - Todo código precisa passar no Clippy sem avisos (`cargo make lint`).
 - Erros de infraestrutura e transporte usam `thiserror`, exportados como `P2pError`. Evite `.unwrap()`/`.expect()` em código de produção.
 
-Para a referência completa da API (builder, blobs, handlers, guards) com exemplos de código, veja o [README do pacote no GitHub](https://github.com/acerola-labs/acerola-reader/blob/main/lib/p2p/README.md).
+Para a referência completa da API (builder, blobs, handlers, guards) com exemplos de código, veja o [README do pacote no GitHub](https://github.com/acerola-labs/acerola-p2p/blob/main/p2p/README.md).

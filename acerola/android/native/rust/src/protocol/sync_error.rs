@@ -37,7 +37,7 @@ pub(crate) const PEER_COMIC_NOT_FOUND_REASON: &str = "peer does not have this co
 /// Classifies a `P2pError` (not its text) into a `SyncErrorCode`. Only reliable because each
 /// protocol's `ChapterTransfer`/blob-fetch stopped flattening `ConnectionError` into
 /// `StreamFailed(err.to_string())` — the error that reaches here is already the real variant that
-/// `lib/p2p` classified at the source (`classify_connection_error`/`classify_get_error`, crate
+/// `acerola-p2p` classified at the source (`classify_connection_error`/`classify_get_error`, crate
 /// `acerola-p2p`), not text to guess via substring matching. `Busy` is the exception: it is not
 /// a `ConnectionError` variant (it is an app protocol concept, not a transport one) —
 /// each `run_and_report*`/guard builds that text inline with the peer id interpolated, so the

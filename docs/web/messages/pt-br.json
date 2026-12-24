@@ -120,12 +120,12 @@
 				"desc": "Serviço de acesso remoto sem abrir portas, deployável em VPS."
 			},
 			"p2p": {
-				"title": "lib/p2p",
+				"title": "acerola-p2p",
 				"desc": "Biblioteca P2P compartilhada em Rust, sobre iroh/QUIC."
 			},
 			"relayLib": {
-				"title": "lib/relay",
-				"desc": "Código do relay iroh vendorizado, base para o serviço de relay."
+				"title": "acerola-relay",
+				"desc": "Código do relay, feito em cima do iroh, em repositório próprio."
 			}
 		},
 		"architecture": {

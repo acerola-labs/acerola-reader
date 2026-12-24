@@ -10,23 +10,22 @@ order: 1
 	import Card from '#lib/mdsvex/card.svelte';
 </script>
 
-O Acerola é um **monorepo**: cada plataforma vive isolada, com sua própria stack, e nenhuma depende diretamente de outra. Todas consomem as bibliotecas compartilhadas em `lib/` via dependência de caminho local — uma mudança em `lib/p2p/` já reflete direto nos consumidores.
+O Acerola é um **monorepo**: cada plataforma vive isolada, com sua própria stack, e nenhuma depende diretamente de outra. O Android e o desktop consomem a biblioteca [acerola-p2p](https://github.com/acerola-labs/acerola-p2p), que tem repositório próprio, por tag git no `Cargo.toml`.
 
 <CardGrid>
 	<Card title="acerola/android">Kotlin + Jetpack Compose</Card>
 	<Card title="acerola/desktop">Rust + Tauri + Svelte 5</Card>
-	<Card title="acerola/relay">Serviço de acesso remoto (Rust) — ainda não iniciado</Card>
-	<Card title="lib/p2p">Biblioteca P2P compartilhada (iroh / QUIC)</Card>
-	<Card title="lib/relay">Código do relay iroh vendorizado</Card>
+	<Card title="acerola-p2p">Biblioteca P2P compartilhada (iroh / QUIC), em repositório próprio</Card>
+	<Card title="acerola-relay">Relay de acesso remoto, feito em cima do iroh, em repositório próprio</Card>
 </CardGrid>
 
 ## Como as peças se conectam
 
-`acerola/android/` e `acerola/desktop/` nunca se enxergam diretamente — cada um implementa sua própria FFI/binding para consumir `lib/p2p/`. Toda comunicação entre dispositivos é P2P direta (LAN via mDNS) ou via relay quando fora da mesma rede.
+`acerola/android/` e `acerola/desktop/` nunca se enxergam diretamente — cada um implementa sua própria FFI/binding para consumir o `acerola-p2p`. Toda comunicação entre dispositivos é P2P direta (LAN via mDNS) ou via relay quando fora da mesma rede.
 
 ```mermaid
 flowchart LR
-    Android["Android"] --> P2P["lib/p2p<br/>biblioteca compartilhada"]
+    Android["Android"] --> P2P["acerola-p2p<br/>biblioteca compartilhada"]
     Desktop["Desktop"] --> P2P
     P2P --> Relay["Relay<br/>acesso remoto, sem abrir portas"]
 ```

@@ -393,7 +393,7 @@ mod tests {
 
     /// Core regression of this change: `restart()` must (1) really shut down the old node
     /// (`AcerolaP2p::shutdown`, not just drop the command channel — see the fix in
-    /// `lib/p2p`), (2) call the rebuild closure provided by `bios::network::setup_network`
+    /// `acerola-p2p`), (2) call the rebuild closure provided by `bios::network::setup_network`
     /// exactly once, and (3) make any following call (`local_id()`) reflect the NEW node,
     /// not the old one. Two real Iroh nodes (without `.storage(...)`, always a new identity)
     /// make "the id changed" direct proof that the swap really happened.
@@ -579,7 +579,7 @@ mod tests {
         /// Sad path: a paired peer may have left the network between sessions (closed the app,
         /// lost connection) — that must not make `restart()` fail nor prevent reconnecting to
         /// ANOTHER paired peer that is still reachable. `reconnect_known_peers` is best-effort by
-        /// design (see the docs in `lib/p2p`), but only an integration-level test (real storage +
+        /// design (see the docs in `acerola-p2p`), but only an integration-level test (real storage +
         /// two real peers, one of them shut down) proves the composition of both sides does not break
         /// that contract.
         #[tokio::test]

@@ -4046,7 +4046,7 @@ public interface P2pNodeInterface {
      * default `Build.MODEL`) — applies from the next handshake on, without restarting the
      * app, since `AcerolaP2p::set_local_device_name` writes to the same shared `DeviceInfo`
      * read by the handshake handlers on every identity exchange (see
-     * `lib/p2p/src/api/acerola_p2p.rs`). Persistence across restarts is the responsibility of the
+     * `acerola-p2p/p2p/src/api/acerola_p2p.rs`). Persistence across restarts is the responsibility of the
      * Kotlin side (DataStore), which re-reads the saved nickname to pass as `device_name` to the
      * next `P2PNode::new`.
      */
@@ -4426,7 +4426,7 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * default `Build.MODEL`) — applies from the next handshake on, without restarting the
      * app, since `AcerolaP2p::set_local_device_name` writes to the same shared `DeviceInfo`
      * read by the handshake handlers on every identity exchange (see
-     * `lib/p2p/src/api/acerola_p2p.rs`). Persistence across restarts is the responsibility of the
+     * `acerola-p2p/p2p/src/api/acerola_p2p.rs`). Persistence across restarts is the responsibility of the
      * Kotlin side (DataStore), which re-reads the saved nickname to pass as `device_name` to the
      * next `P2PNode::new`.
      */override fun `setLocalDeviceName`(`name`: kotlin.String)

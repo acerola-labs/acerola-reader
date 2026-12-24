@@ -5,9 +5,6 @@
 		"scopes": {
 			"android": "acerola/android/",
 			"desktop": "acerola/desktop/",
-			"relay": "acerola/relay/",
-			"p2p": "lib/p2p/",
-			"iroh": "lib/relay/ (código vendorizado do iroh)",
 			"web": "docs/web/ (portal web e documentação)",
 			"docs": "docs/ e os .md da raiz",
 			"monorepo": "scripts/, lefthook.yml, makefile.toml e os arquivos de configuração da raiz",

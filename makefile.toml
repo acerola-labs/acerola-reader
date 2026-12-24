@@ -55,24 +55,12 @@ pkg = pkg.replace(/^(\s*)"version":\s*".*"/m, `$1"version": "${process.env.VERSI
 fs.writeFileSync(pkgPath, pkg);
 '''
 
-[tasks.bump-p2p]
-description = "Atualiza a versão do P2P (Cargo.toml) a partir da env var VERSION"
-script_runner = "node"
-script_extension = "js"
-script = '''
-const fs = require("fs");
-const path = "lib/p2p/Cargo.toml";
-let content = fs.readFileSync(path, "utf8");
-content = content.replace(/^version = ".*"/m, `version = "${process.env.VERSION}"`);
-fs.writeFileSync(path, content);
-'''
-
 [tasks.clean]
 clear = true
-description = "Remove o target/ de todos os crates Rust do monorepo (lib/p2p, lib/relay, desktop, android)"
+description = "Remove o target/ de todos os crates Rust do monorepo (desktop, android)"
 script_runner = "@duckscript"
 script = '''
-paths = array lib/p2p/target lib/relay/target acerola/desktop/src-tauri/target acerola/android/native/rust/target
+paths = array acerola/desktop/src-tauri/target acerola/android/native/rust/target
 
 for path in ${paths}
     exists = is_path_exists ${path}
