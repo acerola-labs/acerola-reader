@@ -1,4 +1,4 @@
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
 use crate::{
     cmd::events::history::ReadingHistoryPayload,
@@ -26,7 +26,7 @@ impl ReadingHistoryRepository {
         let cols = ReadingHistory::columns().join(", ");
         let table = ReadingHistory::table_name();
 
-        let result = sqlx::query_as::<_, ReadingHistory>(&format!(
+        let result = sqlx::query_as::<_, ReadingHistory>(AssertSqlSafe(format!(
             "INSERT INTO {} ({})
              VALUES (?, ?, ?, ?, ?)
              ON CONFLICT(comic_directory_id) DO UPDATE SET
@@ -36,7 +36,7 @@ impl ReadingHistoryRepository {
                  updated_at = excluded.updated_at
              RETURNING *",
             table, cols
-        ))
+        )))
         .bind(history.comic_directory_id)
         .bind(history.chapter_archive_id)
         .bind(history.last_page)
@@ -55,10 +55,10 @@ impl ReadingHistoryRepository {
         let cols = ReadingHistory::columns().join(", ");
         let table = ReadingHistory::table_name();
 
-        let result = sqlx::query_as::<_, ReadingHistory>(&format!(
+        let result = sqlx::query_as::<_, ReadingHistory>(AssertSqlSafe(format!(
             "SELECT {} FROM {} WHERE comic_directory_id = ?",
             cols, table
-        ))
+        )))
         .bind(comic_directory_id)
         .fetch_optional(&self.pool)
         .await?;
@@ -71,10 +71,10 @@ impl ReadingHistoryRepository {
         let cols = ReadingHistory::columns().join(", ");
         let table = ReadingHistory::table_name();
 
-        let result = sqlx::query_as::<_, ReadingHistory>(&format!(
+        let result = sqlx::query_as::<_, ReadingHistory>(AssertSqlSafe(format!(
             "SELECT {} FROM {} ORDER BY updated_at DESC",
             cols, table
-        ))
+        )))
         .fetch_all(&self.pool)
         .await?;
 
@@ -143,7 +143,7 @@ impl ReadingHistoryRepository {
     /// Deletes the whole reading history.
     pub async fn delete_all(&self) -> Result<(), DbError> {
         let table = ReadingHistory::table_name();
-        sqlx::query(&format!("DELETE FROM {}", table)).execute(&self.pool).await?;
+        sqlx::query(AssertSqlSafe(format!("DELETE FROM {}", table))).execute(&self.pool).await?;
         Ok(())
     }
 
@@ -152,7 +152,7 @@ impl ReadingHistoryRepository {
     /// `VolumeRepository::delete_by_comic`). No-op if there is no history.
     pub async fn delete_by_comic_id(&self, comic_directory_id: i64) -> Result<(), DbError> {
         let table = ReadingHistory::table_name();
-        sqlx::query(&format!("DELETE FROM {} WHERE comic_directory_id = ?", table))
+        sqlx::query(AssertSqlSafe(format!("DELETE FROM {} WHERE comic_directory_id = ?", table)))
             .bind(comic_directory_id)
             .execute(&self.pool)
             .await?;

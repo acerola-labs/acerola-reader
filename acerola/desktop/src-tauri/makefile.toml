@@ -48,6 +48,8 @@ workspace = false
 # ==========================================
 # Testing
 # ==========================================
+# On Windows the test binary needs the Common Controls v6 manifest to start. tauri-build 2.8
+# embeds it in every target, so no linker flag here: a second manifest is a duplicate resource.
 
 [tasks.test]
 args = ["nextest", "run"]
@@ -57,7 +59,6 @@ workspace = false
 
 [tasks.test.windows]
 dependencies = ["copy-pdfium-dll"]
-env = {RUSTFLAGS = "-C link-arg=/MANIFEST:EMBED -C link-arg=/MANIFESTINPUT:${CARGO_MAKE_WORKING_DIRECTORY}/.config/windows/windows-app-manifest.xml"}
 
 [tasks.copy-pdfium-dll]
 script = '''
@@ -73,17 +74,11 @@ command = "cargo"
 description = "Run all tests using nextest with verbose output"
 workspace = false
 
-[tasks.test-verbose.windows]
-env = {RUSTFLAGS = "-C link-arg=/MANIFEST:EMBED -C link-arg=/MANIFESTINPUT:${CARGO_MAKE_WORKING_DIRECTORY}/.config/windows/windows-app-manifest.xml"}
-
 [tasks.test-ci]
 args = ["nextest", "run", "--profile", "ci"]
 command = "cargo"
 description = "Run tests in CI profile (longer timeouts, no fail-fast)"
 workspace = false
-
-[tasks.test-ci.windows]
-env = {RUSTFLAGS = "-C link-arg=/MANIFEST:EMBED -C link-arg=/MANIFESTINPUT:${CARGO_MAKE_WORKING_DIRECTORY}/.config/windows/windows-app-manifest.xml"}
 
 # ==========================================
 # Coverage & Mutation Testing
@@ -97,7 +92,6 @@ workspace = false
 
 [tasks.coverage.windows]
 dependencies = ["copy-pdfium-dll"]
-env = {RUSTFLAGS = "-C link-arg=/MANIFEST:EMBED -C link-arg=/MANIFESTINPUT:${CARGO_MAKE_WORKING_DIRECTORY}/.config/windows/windows-app-manifest.xml"}
 
 [tasks.mutants]
 # Scope limited to the guards/allowlist layer (security and filesystem permission
@@ -118,7 +112,6 @@ workspace = false
 
 [tasks.mutants.windows]
 dependencies = ["copy-pdfium-dll"]
-env = {RUSTFLAGS = "-C link-arg=/MANIFEST:EMBED -C link-arg=/MANIFESTINPUT:${CARGO_MAKE_WORKING_DIRECTORY}/.config/windows/windows-app-manifest.xml"}
 
 # ==========================================
 # Continuous Integration and Deploy

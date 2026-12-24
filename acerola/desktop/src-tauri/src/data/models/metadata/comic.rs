@@ -26,8 +26,8 @@ impl Entity for ComicMetadata {
 
 impl Bindable for ComicMetadata {
     fn bind_insert<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(self.id)
             .bind(&self.title)
@@ -40,8 +40,8 @@ impl Bindable for ComicMetadata {
     }
 
     fn bind_update<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(&self.title)
             .bind(&self.description)

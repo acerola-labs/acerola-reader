@@ -49,7 +49,7 @@
 
 <nav class="flex flex-col gap-6 text-sm">
 	{#each groups as group (group.section)}
-		{@const SectionIcon = SECTION_ICONS[group.section]}
+		{const SectionIcon = $derived(SECTION_ICONS[group.section])}
 		<div>
 			<p
 				class="mb-2 flex items-center gap-2 px-3 text-xs font-semibold text-muted-foreground"
@@ -61,8 +61,8 @@
 			</p>
 			<ul class="flex flex-col gap-0.5">
 				{#each group.docs as doc (doc.slug)}
-					{@const DocIcon = DOC_ICONS[doc.slug] ?? BookOpenIcon}
-					{@const isActive = doc.slug === activeSlug}
+					{const DocIcon = $derived(DOC_ICONS[doc.slug] ?? BookOpenIcon)}
+					{const isActive = $derived(doc.slug === activeSlug)}
 					<li>
 						<a
 							href={localizeHref(`/docs/${doc.slug}`)}

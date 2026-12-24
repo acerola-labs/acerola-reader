@@ -138,17 +138,20 @@
 					<button
 						type="button"
 						class="ac-btn ac-btn--primary ac-btn--lg"
-						onclick={events.onRetry}>{m['error.actions.retry']()}</button
+						onclick={events.onRetry}
 					>
-					<a class="ac-btn ac-btn--lg" href={data.homeHref}>{m['error.actions.home']()}</a
-					>
+						{m['error.actions.retry']()}
+					</button>
+					<a class="ac-btn ac-btn--lg" href={data.homeHref}>
+						{m['error.actions.home']()}
+					</a>
 				{:else}
-					<a class="ac-btn ac-btn--primary ac-btn--lg" href={data.homeHref}
-						>{m['error.actions.home']()}</a
-					>
-					<button type="button" class="ac-btn ac-btn--lg" onclick={events.onBack}
-						>{m['error.actions.back']()}</button
-					>
+					<a class="ac-btn ac-btn--primary ac-btn--lg" href={data.homeHref}>
+						{m['error.actions.home']()}
+					</a>
+					<button type="button" class="ac-btn ac-btn--lg" onclick={events.onBack}>
+						{m['error.actions.back']()}
+					</button>
 				{/if}
 			</div>
 		</div>
@@ -158,9 +161,9 @@
 			{#if digits.length}
 				<p class="ac-error__code">
 					{#each digits as digit, i (i)}
-						<span class="ac-error__digit" style:--tilt="{digit.tilt}deg"
-							>{digit.char}</span
-						>
+						<span class="ac-error__digit" style:--tilt="{digit.tilt}deg">
+							{digit.char}
+						</span>
 					{/each}
 				</p>
 			{/if}

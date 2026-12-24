@@ -20,6 +20,7 @@ use crate::{
     },
     infra::{
         error::{ComicError, DbError},
+        hash::sha256_hex,
         sync::messages::{
             ComicSummaryEntry, FileChapterInfo, FileComicInfo, FileExtraInfo, FileManifest,
             EXTRA_KIND_BANNER, EXTRA_KIND_COMIC_INFO, EXTRA_KIND_COVER,
@@ -38,11 +39,6 @@ fn sanitize_folder_name(name: &str) -> String {
         .collect::<String>()
         .trim()
         .to_string()
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    format!("{:x}", Sha256::digest(bytes))
 }
 
 /// Restricts a manifest (already scoped to ONE comic, via `build_manifest_for_comic`) to the

@@ -77,7 +77,7 @@ A biblioteca desacopla rede da lógica de aplicação: o Iroh QUIC é o transpor
 
 ## Ciclo de conexão e handshake
 
-O handshake base (`acerola/handshake/1`) é pontual (*one-shot*): roda uma única vez na conexão inicial para trocar metadados do dispositivo e registrar o peer. Protocolos de aplicação customizados trafegam depois em streams bidirecionais dedicados, sob seus próprios ALPNs.
+O handshake base (`acerola/handshake/1`) é pontual (_one-shot_): roda uma única vez na conexão inicial para trocar metadados do dispositivo e registrar o peer. Protocolos de aplicação customizados trafegam depois em streams bidirecionais dedicados, sob seus próprios ALPNs.
 
 ```mermaid
 sequenceDiagram

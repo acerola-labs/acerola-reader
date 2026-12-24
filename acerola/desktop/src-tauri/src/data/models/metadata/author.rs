@@ -25,14 +25,14 @@ impl Entity for AuthorMetadata {
 
 impl Bindable for AuthorMetadata {
     fn bind_insert<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query.bind(self.id).bind(&self.name).bind(&self.r#type).bind(self.comic_metadata_fk)
     }
 
     fn bind_update<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query.bind(&self.name).bind(&self.r#type).bind(self.comic_metadata_fk).bind(self.id)
     }
 }

@@ -38,7 +38,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24.20.0
+          node-version: 24.24.0
 
       - name: Design
         run: node scripts/design/check-design.mjs
@@ -134,7 +134,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24.20.0
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: acerola/desktop/package-lock.json
 
@@ -157,7 +157,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24.20.0
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: acerola/desktop/package-lock.json
 
@@ -180,7 +180,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24.20.0
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: acerola/desktop/package-lock.json
 
@@ -210,7 +210,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24.20.0
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: acerola/desktop/package-lock.json
 
@@ -244,7 +244,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24.20.0
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: acerola/desktop/package-lock.json
 
@@ -278,7 +278,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 24.20.0
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: acerola/desktop/package-lock.json
 

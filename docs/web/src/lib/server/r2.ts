@@ -1,14 +1,14 @@
 import { AwsClient } from 'aws4fetch';
-import { env } from '$env/dynamic/private';
+import { R2_ACCESS_KEY_ID, R2_BUCKET, R2_ENDPOINT, R2_SECRET_ACCESS_KEY } from '$app/env/private';
 import type { ApkBucket } from '#lib/server/apk-bucket.ts';
 
 // The R2 bucket through its S3-compatible API: the site runs as a Node server, so the
 // Worker binding is gone. The credentials come from an R2 API token scoped to this bucket, read
 // at runtime — without them the APK routes behave as if no bucket were configured.
 export function getApkBucket(): ApkBucket | undefined {
-	const { R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = env;
 	if (!R2_ENDPOINT || !R2_BUCKET || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY) return undefined;
 
+	const endpoint = R2_ENDPOINT.replace(/\/$/, '');
 	const client = new AwsClient({
 		accessKeyId: R2_ACCESS_KEY_ID,
 		secretAccessKey: R2_SECRET_ACCESS_KEY,
@@ -18,7 +18,7 @@ export function getApkBucket(): ApkBucket | undefined {
 
 	return {
 		async list({ prefix }) {
-			const url = new URL(`${R2_ENDPOINT.replace(/\/$/, '')}/${R2_BUCKET}`);
+			const url = new URL(`${endpoint}/${R2_BUCKET}`);
 			url.searchParams.set('list-type', '2');
 			url.searchParams.set('prefix', prefix);
 

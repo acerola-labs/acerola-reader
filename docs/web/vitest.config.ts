@@ -1,18 +1,18 @@
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { mdsvex } from 'mdsvex';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import { playwright } from '@vitest/browser-playwright';
-import { fileURLToPath } from 'node:url';
 import path from 'path';
 import { defineConfig } from 'vitest/config';
 import svg from '@poppanator/sveltekit-svg';
-
-const dirname =
-	typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
+import { markdown } from './mdsvex.config.ts';
+import { kit } from './sveltekit.config.ts';
 
 export default defineConfig({
 	plugins: [
-		sveltekit(),
+		mdsvex(markdown),
+		sveltekit(kit),
 		svg({
 			includePaths: ['./src/lib/assets/'],
 			svgoOptions: {
@@ -43,7 +43,7 @@ export default defineConfig({
 				extends: true,
 				plugins: [
 					storybookTest({
-						configDir: path.join(dirname, '.storybook')
+						configDir: path.join(import.meta.dirname, '.storybook')
 					})
 				],
 				test: {

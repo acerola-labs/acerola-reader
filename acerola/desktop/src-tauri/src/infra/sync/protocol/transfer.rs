@@ -16,6 +16,7 @@ use crate::{
     core::services::{metadata::MetadataService, sync::file_sync::FileSyncService},
     infra::{
         error::RpcError,
+        hash::sha256_hex,
         sync::{
             blob_context::BlobContext,
             framing::{framed_writer, read_json, write_json, FramedReader, FramedWriter},
@@ -488,8 +489,7 @@ async fn receive_one_chapter(
     }
 
     let (bytes, computed_checksum) = match tokio::task::spawn_blocking(move || {
-        use sha2::{Digest, Sha256};
-        let hash = format!("{:x}", Sha256::digest(&bytes));
+        let hash = sha256_hex(&bytes);
         (bytes, hash)
     })
     .await
@@ -848,10 +848,7 @@ pub async fn receive_extras(
             .await
             .map_err(|err| P2pError::StreamFailed(err.to_string()))?;
 
-        let computed_checksum = {
-            use sha2::{Digest, Sha256};
-            format!("{:x}", Sha256::digest(&bytes))
-        };
+        let computed_checksum = sha256_hex(&bytes);
 
         if let Some(expected) = &header.checksum {
             if expected != &computed_checksum {
@@ -979,8 +976,7 @@ impl InMemoryChapterTransfer {
 #[async_trait]
 impl ChapterTransfer for InMemoryChapterTransfer {
     async fn publish(&self, bytes: Vec<u8>) -> Result<String, P2pError> {
-        use sha2::{Digest, Sha256};
-        let hash = format!("{:x}", Sha256::digest(&bytes));
+        let hash = sha256_hex(&bytes);
         self.blobs.lock().unwrap().insert(hash.clone(), bytes);
         Ok(hash)
     }
@@ -1057,5 +1053,22 @@ mod concurrency_tests {
             0,
             "0 -> should never happen in practice, but must not overflow (saturating_sub)"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A peer that drops in the middle of a blob arrives as `PeerDisconnected` since acerola-p2p
+    /// 1.1.2 — the user must read "connection lost", not a generic failure.
+    #[test]
+    fn peer_disconnected_is_reported_as_connection_lost() {
+        let error = P2pError::PeerDisconnected("stream reset by peer".into());
+
+        let code = classify_sync_error(&error);
+
+        assert_eq!(code, Some(SyncErrorCode::ConnectionLost));
+        assert_eq!(serde_json::to_value(code).unwrap(), "connection_lost");
     }
 }
