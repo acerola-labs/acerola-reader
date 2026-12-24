@@ -427,10 +427,10 @@
 
 		<div class="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-6">
 			{#each visibleComics as comic (comic.relations.directoryId)}
-				{@const cover = resolveCover(comic.artwork)}
-				{@const bookmarkColor = comic.bookmark?.color}
-				{@const bookmarkName = comic.bookmark?.name}
-				{@const isSelected = selection.isSelected(comic.relations.directoryId)}
+				{const cover = $derived(resolveCover(comic.artwork))}
+				{const bookmarkColor = $derived(comic.bookmark?.color)}
+				{const bookmarkName = $derived(comic.bookmark?.name)}
+				{const isSelected = $derived(selection.isSelected(comic.relations.directoryId))}
 				<AcerolaCardImage
 					data={{
 						title: comic.metadata.title || comic.filesystem.folderName,

@@ -86,8 +86,8 @@ if (typeof window !== 'undefined') {
 	});
 }
 
-// Mock SvelteKit $app/environment — browser = true for component tests
-vi.mock('$app/environment', async () => await import('./mocks/app-environment.ts'));
+// Mock SvelteKit $app/env — browser = true for component tests
+vi.mock('$app/env', async () => await import('./mocks/app-env.ts'));
 vi.mock('$app/state', async () => await import('./mocks/app-state.ts'));
 
 // Mock Tauri window — getCurrentWindow does not exist in jsdom

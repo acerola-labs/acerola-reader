@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaHeroButton from './acerola-hero-button.svelte';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import PlayIcon from '@lucide/svelte/icons/play';

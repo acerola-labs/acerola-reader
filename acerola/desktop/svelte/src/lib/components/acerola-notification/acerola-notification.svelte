@@ -151,7 +151,7 @@
 						</div>
 					{:else}
 						{#each notifications as notify (notify.id)}
-							{@const Icon = variantIcon[notify.variant]}
+							{const Icon = $derived(variantIcon[notify.variant])}
 
 							<div
 								animate:flip={{ duration: 200 }}

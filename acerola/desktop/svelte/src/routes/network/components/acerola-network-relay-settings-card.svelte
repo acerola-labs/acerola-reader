@@ -19,6 +19,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { untrack } from 'svelte';
 	import { slide } from 'svelte/transition';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -219,12 +220,12 @@
 
 		{#if customExpanded}
 			<div transition:slide={{ duration: 200 }} class="grid gap-2">
-				<div class="grid gap-2" use:autoAnimateList>
+				<div class="grid gap-2" {@attach fromAction(autoAnimateList, () => undefined)}>
 					{#each safeData.customRelayUrls as url (url)}
 						<div class="flex items-center gap-3 rounded-full bg-card py-1 pr-1 pl-4">
-							<span class="min-w-0 flex-1 truncate text-sm text-foreground"
-								>{url}</span
-							>
+							<span class="min-w-0 flex-1 truncate text-sm text-foreground">
+								{url}
+							</span>
 							<AcerolaButtonIcon
 								events={{ onClick: () => removeCustomUrl(url) }}
 								ui={{

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { onMount } from 'svelte';
 	import AcerolaButton from '#lib/components/acerola-button/acerola-button.svelte';
 	import AcerolaButtonIcon from '#lib/components/acerola-button/acerola-button-icon.svelte';
@@ -83,7 +84,7 @@
 </form>
 
 <!-- Existing bookmarks: one list row each. -->
-<div class="grid gap-2" use:autoAnimateList>
+<div class="grid gap-2" {@attach fromAction(autoAnimateList, () => undefined)}>
 	{#if bookmarkStore.bookmarks.length === 0}
 		<AcerolaEmptyState
 			data={{ title: m['pages.config.bookmarks.empty'](), icon: BookmarkIcon }}

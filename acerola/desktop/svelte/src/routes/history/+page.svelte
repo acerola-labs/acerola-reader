@@ -235,8 +235,8 @@
 							</p>
 						{:else}
 							{#each uniquePeers as peer (peer.peerId)}
-								{@const addrs = peers.getKnownAddr(peer.peerId)}
-								{@const syncing = sync.isSyncing(peer.peerId, 'history')}
+								{const addrs = $derived(peers.getKnownAddr(peer.peerId))}
+								{const syncing = $derived(sync.isSyncing(peer.peerId, 'history'))}
 								<button
 									type="button"
 									class="flex items-center gap-3 rounded-tile p-3 text-left text-sm transition-colors duration-200 ease-brand hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
@@ -328,8 +328,8 @@
 			</div>
 		</div>
 	{:else if history.items.length > 0}
-		{@const heroItem = history.items[0]}
-		{@const heroCover = resolveArtworkPath(heroItem.comicCover)}
+		{const heroItem = $derived(history.items[0])}
+		{const heroCover = $derived(resolveArtworkPath(heroItem.comicCover))}
 
 		<div class="flex-1 overflow-auto pb-8">
 			<div class="relative mb-8 h-100 w-full shrink-0 overflow-hidden rounded-b-tile">
@@ -384,17 +384,17 @@
 
 						<div class="flex items-center gap-2 text-lg font-semibold text-on-scrim">
 							<BookOpen size={20} />
-							<span
-								>{m['pages.history.chapterLabel']({
+							<span>
+								{m['pages.history.chapterLabel']({
 									chapter: heroItem.chapterName
-								})}</span
-							>
+								})}
+							</span>
 							<span class="mx-2 opacity-50">•</span>
-							<span
-								>{m['pages.history.pageLabel']({
+							<span>
+								{m['pages.history.pageLabel']({
 									page: heroItem.lastPage + 1
-								})}</span
-							>
+								})}
+							</span>
 						</div>
 
 						<AcerolaButton
@@ -417,9 +417,11 @@
 					</h3>
 					<div class="grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-6">
 						{#each history.items.slice(1) as item (item.comicDirectoryId)}
-							{@const cover = resolveArtworkPath(item.comicCover) || undefined}
-							{@const comicBookmark = bookmarkStore.getBookmarkForComic(
-								item.comicDirectoryId
+							{const cover = $derived(
+								resolveArtworkPath(item.comicCover) || undefined
+							)}
+							{const comicBookmark = $derived(
+								bookmarkStore.getBookmarkForComic(item.comicDirectoryId)
 							)}
 							<AcerolaCardImage
 								data={{

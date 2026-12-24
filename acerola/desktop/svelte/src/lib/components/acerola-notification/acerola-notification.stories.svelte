@@ -1,5 +1,6 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { fromAction } from 'svelte/attachments';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaNotification, { notificationStore } from './acerola-notification.svelte';
 
 	const { Story } = defineMeta({
@@ -36,14 +37,14 @@
 
 <Story name="With Notifications" asChild>
 	{#snippet children()}
-		<div use:seedNotifications class="hidden"></div>
+		<div {@attach fromAction(seedNotifications)} class="hidden"></div>
 		<AcerolaNotification />
 	{/snippet}
 </Story>
 
 <Story name="With Action" asChild>
 	{#snippet children()}
-		<div use:seedActionNotification class="hidden"></div>
+		<div {@attach fromAction(seedActionNotification)} class="hidden"></div>
 		<AcerolaNotification />
 	{/snippet}
 </Story>

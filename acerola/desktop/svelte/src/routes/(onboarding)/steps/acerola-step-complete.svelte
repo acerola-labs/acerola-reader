@@ -6,7 +6,7 @@
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 
-	let { onPrev, onComplete } = $props<{ onPrev: () => void; onComplete: () => void }>();
+	let { onPrev, onComplete }: { onPrev: () => void; onComplete: () => void } = $props();
 
 	const checklist = $derived([
 		m['onboarding.complete.checklistItem1'](),

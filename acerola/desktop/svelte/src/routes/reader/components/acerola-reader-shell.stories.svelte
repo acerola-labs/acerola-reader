@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaReaderShell from './acerola-reader-shell.svelte';
 
 	const { Story } = defineMeta({

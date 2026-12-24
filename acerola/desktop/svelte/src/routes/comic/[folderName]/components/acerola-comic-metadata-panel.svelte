@@ -84,12 +84,14 @@
 				<div class="flex flex-wrap justify-center gap-2">
 					<span
 						class="rounded-full bg-surface px-4 py-1.5 text-[11px] font-bold text-foreground"
-						>{data.status}</span
 					>
+						{data.status}
+					</span>
 					<span
 						class="rounded-full bg-surface px-4 py-1.5 text-[11px] font-bold text-foreground"
-						>{data.source}</span
 					>
+						{data.source}
+					</span>
 				</div>
 			</div>
 
@@ -98,11 +100,11 @@
 					<h3 class="text-sm font-black tracking-tight text-foreground">
 						{m['pages.comic.metadata.synopsis']()}
 					</h3>
-					<span class="text-xs font-semibold text-muted-foreground tabular-nums"
-						>{m['pages.comic.metadata.chapters.count']({
+					<span class="text-xs font-semibold text-muted-foreground tabular-nums">
+						{m['pages.comic.metadata.chapters.count']({
 							count: data.chaptersCount
-						})}</span
-					>
+						})}
+					</span>
 				</div>
 				<p class="line-clamp-6 text-sm leading-relaxed text-muted-foreground">
 					{data.description}

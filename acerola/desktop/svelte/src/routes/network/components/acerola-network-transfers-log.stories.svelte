@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaNetworkTransfersLog from './acerola-network-transfers-log.svelte';
 	import type { TransferLogEntry } from '#lib/hooks/store/use-network-sync.svelte.ts';
 

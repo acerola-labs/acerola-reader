@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaComicHeroBanner from './acerola-comic-hero-banner.svelte';
 
 	const { Story } = defineMeta({

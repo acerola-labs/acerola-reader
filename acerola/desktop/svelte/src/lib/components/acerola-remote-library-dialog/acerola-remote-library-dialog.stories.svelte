@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaRemoteLibraryDialog from './acerola-remote-library-dialog.svelte';
 	import type { ComicSummary } from '#lib/contracts/network/network.payloads.ts';
 

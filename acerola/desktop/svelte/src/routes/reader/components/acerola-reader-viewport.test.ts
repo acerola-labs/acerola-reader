@@ -102,7 +102,7 @@ describe('AcerolaReaderViewport', () => {
 
 	it('applies zoom style on inner layer', () => {
 		const zoomController = zoom({
-			zoomLayerStyle: 'transform: translate3d(10px, 20px, 0) scale(1.5);'
+			zoomLayerStyle: 'transform: translate3d(10px, 20px, 0px) scale(1.5);'
 		});
 		const { container } = render(AcerolaReaderViewport, {
 			props: props('vertical', zoomController)
@@ -110,7 +110,7 @@ describe('AcerolaReaderViewport', () => {
 
 		expect(container.querySelector('main > div')).toHaveAttribute(
 			'style',
-			'transform: translate3d(10px, 20px, 0) scale(1.5);'
+			'transform: translate3d(10px, 20px, 0px) scale(1.5);'
 		);
 	});
 
