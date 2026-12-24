@@ -4,7 +4,8 @@ version = 4
 
 [[package]]
 name = "acerola-p2p"
-version = "1.1.0"
+version = "1.1.1"
+source = "git+https://github.com/acerola-labs/acerola-p2p?tag=v1.1.1#f20aac05c5a5f14f8d7589a66d323916101c23c6"
 dependencies = [
  "async-trait",
  "blake3",
