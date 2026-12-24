@@ -66,7 +66,7 @@ impl ChapterTransfer for BlobChapterTransfer {
         // that used to be here, `?` propagates the real variant (`Timeout`,
         // `PeerDisconnected`, etc.) straight to the caller. Re-wrapping everything in `StreamFailed`
         // flattened this classification, already fixed at the source (see `classify_get_error` in
-        // `lib/p2p/src/infra/error/iroh_blobs.rs`), back into raw text, forcing whoever
+        // `acerola-p2p/p2p/src/infra/error/iroh_blobs.rs`), back into raw text, forcing whoever
         // consumed this error to guess the cause by substring matching on `to_string()`.
         let hash = store.put(bytes).await?;
         Ok(hash.to_string())
@@ -166,7 +166,7 @@ pub(super) enum SyncErrorCode {
 /// Paraglide (`SYNC_ERROR_MESSAGES` in `use-network-sync.svelte.ts`). This is only reliably
 /// possible because `ChapterTransfer::publish`/`fetch_reader` (`BlobChapterTransfer`, right
 /// above) stopped flattening `ConnectionError` into `StreamFailed(err.to_string())` — the error that
-/// reaches here is already the real variant `lib/p2p` classified at the source
+/// reaches here is already the real variant `acerola-p2p` classified at the source
 /// (`classify_connection_error`/`classify_get_error`, see `infra/error/{iroh,iroh_blobs}.rs` in the
 /// `acerola-p2p` crate), not text to guess via substring matching. `Busy` remains the
 /// exception: it is not a `ConnectionError` variant (it is a concept of this sync protocol, not
