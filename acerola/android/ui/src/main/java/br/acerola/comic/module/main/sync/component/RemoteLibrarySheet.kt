@@ -47,7 +47,7 @@ import br.acerola.comic.error.message.SyncProtocolError
 import br.acerola.comic.module.main.Main
 import br.acerola.comic.service.network.ComicSummary
 import br.acerola.comic.ui.R
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 /**
  * Lists a peer's library (name + chapter count only, via `acerola/browse-library/1`) and lets

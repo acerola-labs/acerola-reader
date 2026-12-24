@@ -1,15 +1,16 @@
 package br.acerola.comic.coil
 
-import android.graphics.drawable.BitmapDrawable
-import android.net.Uri
 import br.acerola.comic.service.reader.ReaderProcessor
-import coil.ImageLoader
-import coil.decode.DataSource
-import coil.fetch.DrawableResult
-import coil.fetch.FetchResult
-import coil.fetch.Fetcher
-import coil.fetch.Fetcher.Factory
-import coil.request.Options
+import coil3.ImageLoader
+import coil3.Uri
+import coil3.asImage
+import coil3.decode.DataSource
+import coil3.fetch.FetchResult
+import coil3.fetch.Fetcher
+import coil3.fetch.Fetcher.Factory
+import coil3.fetch.ImageFetchResult
+import coil3.pathSegments
+import coil3.request.Options
 
 /**
  * Custom Coil fetcher that intercepts our reader's local image requests.
@@ -46,8 +47,8 @@ class PageFetcher(
         return result.fold(
             ifLeft = { null },
             ifRight = { bitmap ->
-                DrawableResult(
-                    drawable = BitmapDrawable(null, bitmap),
+                ImageFetchResult(
+                    image = bitmap.asImage(),
                     isSampled = false,
                     dataSource = DataSource.MEMORY,
                 )
@@ -73,7 +74,7 @@ class PageFetcherFactory(
         imageLoader: ImageLoader,
     ): Fetcher? {
         // Ignores requests that do not belong to our reader
-        if (data.scheme != "acerola" || data.host != "page") return null
+        if (data.scheme != "acerola" || data.authority != "page") return null
 
         val segments = data.pathSegments
         if (segments.size < 3) return null

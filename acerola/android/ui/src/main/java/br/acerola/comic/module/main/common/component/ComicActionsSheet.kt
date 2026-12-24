@@ -67,8 +67,8 @@ import br.acerola.comic.module.main.sync.state.PairedPeer
 import br.acerola.comic.pattern.metadata.ComicStatus
 import br.acerola.comic.service.SyncDirection
 import br.acerola.comic.ui.R
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 
 @Composable
 fun Main.Common.Component.ComicActionsSheet(

@@ -2,7 +2,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
@@ -10,7 +9,9 @@ plugins {
 
 android {
     namespace = "br.acerola.comic.ui"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         minSdk = 26
@@ -39,6 +40,7 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":infra"))
     implementation(libs.haze)
+    implementation(libs.haze.blur)
     implementation(libs.androidx.compose.foundation)
 
     implementation(libs.androidx.core.ktx)
