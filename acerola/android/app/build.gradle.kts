@@ -93,6 +93,8 @@ dependencies {
     // --- DI ---
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)
+    // Hilt 2.61 ships a metadata reader that stops at Kotlin 2.4; drop this once Hilt supports 2.5.
+    ksp(libs.kotlin.metadata.jvm)
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.hilt.work)
 
