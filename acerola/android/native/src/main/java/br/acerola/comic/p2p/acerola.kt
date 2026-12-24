@@ -30,8 +30,6 @@ import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
-import android.os.Build
-import androidx.annotation.RequiresApi
 import java.util.concurrent.atomic.AtomicBoolean
 
 // This is a helper for safely working with byte buffers returned from the Rust code.
@@ -61,7 +59,7 @@ open class RustBuffer : Structure() {
     companion object {
         internal fun alloc(size: ULong = 0UL) = uniffiRustCall() { status ->
             // Note: need to convert the size to a `Long` value to make this work with JVM.
-            UniffiLib.INSTANCE.ffi_acerola_rustbuffer_alloc(size.toLong(), status)
+            UniffiLib.ffi_acerola_rustbuffer_alloc(size.toLong(), status)
         }.also {
             if(it.data == null) {
                throw RuntimeException("RustBuffer.alloc() returned null data pointer (size=${size})")
@@ -77,49 +75,15 @@ open class RustBuffer : Structure() {
         }
 
         internal fun free(buf: RustBuffer.ByValue) = uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.ffi_acerola_rustbuffer_free(buf, status)
+            UniffiLib.ffi_acerola_rustbuffer_free(buf, status)
         }
     }
 
     @Suppress("TooGenericExceptionThrown")
     fun asByteBuffer() =
-        this.data?.getByteBuffer(0, this.len.toLong())?.also {
+        this.data?.getByteBuffer(0, this.len)?.also {
             it.order(ByteOrder.BIG_ENDIAN)
         }
-}
-
-/**
- * The equivalent of the `*mut RustBuffer` type.
- * Required for callbacks taking in an out pointer.
- *
- * Size is the sum of all values in the struct.
- *
- * @suppress
- */
-class RustBufferByReference : ByReference(16) {
-    /**
-     * Set the pointed-to `RustBuffer` to the given value.
-     */
-    fun setValue(value: RustBuffer.ByValue) {
-        // NOTE: The offsets are as they are in the C-like struct.
-        val pointer = getPointer()
-        pointer.setLong(0, value.capacity)
-        pointer.setLong(8, value.len)
-        pointer.setPointer(16, value.data)
-    }
-
-    /**
-     * Get a `RustBuffer.ByValue` from this reference.
-     */
-    fun getValue(): RustBuffer.ByValue {
-        val pointer = getPointer()
-        val value = RustBuffer.ByValue()
-        value.writeField("capacity", pointer.getLong(0))
-        value.writeField("len", pointer.getLong(8))
-        value.writeField("data", pointer.getLong(16))
-
-        return value
-    }
 }
 
 // This is a helper for safely passing byte references into the rust code.
@@ -134,6 +98,53 @@ internal open class ForeignBytes : Structure() {
     @JvmField var data: Pointer? = null
 
     class ByValue : ForeignBytes(), Structure.ByValue
+}
+
+// Converter for `&[u8]` / `[ByRef] bytes` AND `&mut [u8]` / `[ByMutRef] bytes`
+// arguments.
+//
+// Both take the identical zero-copy path: a direct `ByteBuffer`'s native
+// address is handed to Rust as a borrow for the duration of the (synchronous)
+// call. For `&mut [u8]` arguments Rust may WRITE through this pointer, and the
+// writes land directly in the caller's `ByteBuffer` — there is no read-only
+// direct-buffer distinction at the JNA layer, so callers that pass a buffer
+// they expect to stay unmodified must not use a `&mut [u8]` function.
+//
+// Only `lower` is valid — zero-copy byte buffers only flow foreign -> Rust,
+// and only in argument position. `lift`, `read`, `write`, and
+// `allocationSize` have no sound implementation here and all panic at
+// runtime. The `FfiConverter` interface is implemented so that the
+// compiler enforces the full method set (rather than relying on eyeball).
+//
+// The provided `ByteBuffer` MUST be direct — only direct buffers have a
+// stable native address that JNA can expose via `getDirectBufferPointer`.
+// Rust borrows [position, limit); position and limit are not changed.
+// The returned `ForeignBytes.ByValue` is only valid for the duration of
+// the FFI call; the Rust side treats it as a borrow.
+internal object FfiConverterByRefBytes : FfiConverter<java.nio.ByteBuffer, ForeignBytes.ByValue> {
+    override fun lower(value: java.nio.ByteBuffer): ForeignBytes.ByValue {
+        require(value.isDirect) { "UniFFI zero-copy &[u8] requires a direct ByteBuffer. Use ByteBuffer.allocateDirect()." }
+        val remaining = value.remaining()
+        val fb = ForeignBytes.ByValue()
+        fb.len = remaining
+        // Zero-length direct buffers: skip getDirectBufferPointer (platform-variable behavior)
+        // and pass null. The Rust side treats (null, 0) as &[].
+        // getDirectBufferPointer ignores position(), so offset the pointer by it.
+        fb.data = if (remaining == 0) null else com.sun.jna.Native.getDirectBufferPointer(value)?.share(value.position().toLong())
+        return fb
+    }
+
+    override fun lift(value: ForeignBytes.ByValue): java.nio.ByteBuffer =
+        error("ByRef bytes cannot be lifted: zero-copy &[u8] only flows foreign->Rust")
+
+    override fun read(buf: java.nio.ByteBuffer): java.nio.ByteBuffer =
+        error("ByRef bytes cannot be read from a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+
+    override fun write(value: java.nio.ByteBuffer, buf: java.nio.ByteBuffer): Unit =
+        error("ByRef bytes cannot be written to a buffer: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
+
+    override fun allocationSize(value: java.nio.ByteBuffer): ULong =
+        error("ByRef bytes have no RustBuffer allocation size: zero-copy &[u8] is only supported in argument position, not nested in records/options/etc.")
 }
 /**
  * The FfiConverter interface handles converter types to and from the FFI
@@ -261,23 +272,71 @@ interface UniffiRustCallStatusErrorHandler<E> {
     fun lift(error_buf: RustBuffer.ByValue): E;
 }
 
+/**
+ * Reusable native memory for the `RustCallStatus` out-parameter of Kotlin -> Rust calls.
+ *
+ * Every FFI function that can fail takes a pointer to a `RustCallStatus`, which Rust writes to
+ * only when the call fails. Passing a `UniffiRustCallStatus` JNA `Structure` for it means
+ * allocating the Structure (and its nested `RustBuffer` and native `Memory`) on every call, and
+ * JNA copying it to and from native memory by reflection before and after the call. That costs
+ * far more than the call itself. Instead, FFI functions take the status as a plain `Pointer` to
+ * this buffer, and a `Structure` is only built when Rust reports an error.
+ *
+ * Rust expects the caller to have set the status to success before the call, and leaves it alone
+ * when the call succeeds. One buffer per thread is enough, even when a call re-enters Rust from a
+ * callback interface on the same thread, as long as whoever reads a failure also resets the
+ * buffer (`takeFailure`). The buffer is then all zeros at every moment except between Rust
+ * writing a failure and the caller reading it, so an inner call's failure can't become the
+ * result of the call it's nested in, and a successful call reads the zeros Rust left untouched.
+ *
+ * Thread safety: each thread has its own buffer (a `ThreadLocal`), and Rust only writes to the
+ * status during the call, on the calling thread, so a buffer is never shared between threads.
+ *
+ * @suppress
+ */
+internal object UniffiRustCallStatusBuffer {
+    private val size: Int = UniffiRustCallStatus().size()
+
+    // Not `ThreadLocal.withInitial`, which needs Android API level 26.
+    private val buffer = object : ThreadLocal<com.sun.jna.Memory>() {
+        override fun initialValue() = com.sun.jna.Memory(size.toLong()).also { it.clear() }
+    }
+
+    // get() is nullable on some platforms (Android) and not on others (JDK).
+    // `!!` ensures it works in both environments.
+    // `get()` never returns a null value since we implement `initialValue()`.
+    fun get(): Pointer = buffer.get()!!
+
+    /** Copy a failed call's status out for the error handlers and reset the buffer to success. */
+    fun takeFailure(buffer: Pointer): UniffiRustCallStatus {
+        val status = UniffiRustCallStatus()
+        status.pointer.write(0, buffer.getByteArray(0, size), 0, size)
+        status.read()
+        buffer.setByte(0, UNIFFI_CALL_SUCCESS)
+        return status
+    }
+}
+
 // Helpers for calling Rust
 // In practice we usually need to be synchronized to call this safely, so it doesn't
 // synchronize itself
 
 // Call a rust function that returns a Result<>.  Pass in the Error class companion that corresponds to the Err
-private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (UniffiRustCallStatus) -> U): U {
-    var status = UniffiRustCallStatus()
+//
+// `callback` receives a pointer to the `RustCallStatus` to pass to the FFI function.
+private inline fun <U, E: kotlin.Exception> uniffiRustCallWithError(errorHandler: UniffiRustCallStatusErrorHandler<E>, callback: (Pointer) -> U): U {
+    val status = UniffiRustCallStatusBuffer.get()
     val return_value = callback(status)
-    uniffiCheckCallStatus(errorHandler, status)
+    // `code` is the first field, a single byte.
+    if (status.getByte(0) != UNIFFI_CALL_SUCCESS) {
+        uniffiHandleCallError(errorHandler, UniffiRustCallStatusBuffer.takeFailure(status))
+    }
     return return_value
 }
 
-// Check UniffiRustCallStatus and throw an error if the call wasn't successful
-private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus) {
-    if (status.isSuccess()) {
-        return
-    } else if (status.isError()) {
+// Throw the exception for a failed call's UniffiRustCallStatus
+private fun<E: kotlin.Exception> uniffiHandleCallError(errorHandler: UniffiRustCallStatusErrorHandler<E>, status: UniffiRustCallStatus): Nothing {
+    if (status.isError()) {
         throw errorHandler.lift(status.error_buf)
     } else if (status.isPanic()) {
         // when the rust code sees a panic, it tries to construct a rustbuffer
@@ -289,7 +348,7 @@ private fun<E: kotlin.Exception> uniffiCheckCallStatus(errorHandler: UniffiRustC
             throw InternalException("Rust panic")
         }
     } else {
-        throw InternalException("Unknown rust call status: $status.code")
+        throw InternalException("Unknown rust call status: ${status.code}")
     }
 }
 
@@ -306,7 +365,7 @@ object UniffiNullRustCallStatusErrorHandler: UniffiRustCallStatusErrorHandler<In
 }
 
 // Call a rust function that returns a plain value
-private inline fun <U> uniffiRustCall(callback: (UniffiRustCallStatus) -> U): U {
+private inline fun <U> uniffiRustCall(callback: (Pointer) -> U): U {
     return uniffiRustCallWithError(UniffiNullRustCallStatusErrorHandler, callback)
 }
 
@@ -317,9 +376,10 @@ internal inline fun<T> uniffiTraitInterfaceCall(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
+        val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
         callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
-        callStatus.error_buf = FfiConverterString.lower(e.toString())
+        callStatus.error_buf = FfiConverterString.lower(err)
     }
 }
 
@@ -331,31 +391,44 @@ internal inline fun<T, reified E: Throwable> uniffiTraitInterfaceCallWithError(
 ) {
     try {
         writeReturn(makeCall())
-    } catch(e: kotlin.Exception) {
+    } catch(e: kotlin.Throwable) {
         if (e is E) {
             callStatus.code = UNIFFI_CALL_ERROR
             callStatus.error_buf = lowerError(e)
         } else {
+            val err = try { e.stackTraceToString() } catch(_: Throwable) { "" }
             callStatus.code = UNIFFI_CALL_UNEXPECTED_ERROR
-            callStatus.error_buf = FfiConverterString.lower(e.toString())
+            callStatus.error_buf = FfiConverterString.lower(err)
         }
     }
 }
+// Initial value and increment amount for handles. 
+// These ensure that Kotlin-generated handles always have the lowest bit set
+private const val UNIFFI_HANDLEMAP_INITIAL = 1.toLong()
+private const val UNIFFI_HANDLEMAP_DELTA = 2.toLong()
+
 // Map handles to objects
 //
 // This is used pass an opaque 64-bit handle representing a foreign object to the Rust code.
 internal class UniffiHandleMap<T: Any> {
     private val map = ConcurrentHashMap<Long, T>()
-    private val counter = java.util.concurrent.atomic.AtomicLong(0)
+    // Start 
+    private val counter = java.util.concurrent.atomic.AtomicLong(UNIFFI_HANDLEMAP_INITIAL)
 
     val size: Int
         get() = map.size
 
     // Insert a new object into the handle map and get a handle for it
     fun insert(obj: T): Long {
-        val handle = counter.getAndAdd(1)
+        val handle = counter.getAndAdd(UNIFFI_HANDLEMAP_DELTA)
         map.put(handle, obj)
         return handle
+    }
+
+    // Clone a handle, creating a new one
+    fun clone(handle: Long): Long {
+        val obj = map.get(handle) ?: throw InternalException("UniffiHandleMap.clone: Invalid handle")
+        return insert(obj)
     }
 
     // Get an object from the handle map
@@ -380,281 +453,263 @@ private fun findLibraryName(componentName: String): String {
     return "acerola"
 }
 
-private inline fun <reified Lib : Library> loadIndirect(
-    componentName: String
-): Lib {
-    return Native.load<Lib>(findLibraryName(componentName), Lib::class.java)
-}
-
 // Define FFI callback types
 internal interface UniffiRustFutureContinuationCallback : com.sun.jna.Callback {
     fun callback(`data`: Long,`pollResult`: Byte,)
 }
-internal interface UniffiForeignFutureFree : com.sun.jna.Callback {
+internal interface UniffiForeignFutureDroppedCallback : com.sun.jna.Callback {
     fun callback(`handle`: Long,)
 }
 internal interface UniffiCallbackInterfaceFree : com.sun.jna.Callback {
     fun callback(`handle`: Long,)
 }
+internal interface UniffiCallbackInterfaceClone : com.sun.jna.Callback {
+    fun callback(`handle`: Long,)
+    : Long
+}
 @Structure.FieldOrder("handle", "free")
-internal open class UniffiForeignFuture(
+internal open class UniffiForeignFutureDroppedCallbackStruct(
     @JvmField internal var `handle`: Long = 0.toLong(),
-    @JvmField internal var `free`: UniffiForeignFutureFree? = null,
+    @JvmField internal var `free`: UniffiForeignFutureDroppedCallback? = null,
 ) : Structure() {
     class UniffiByValue(
         `handle`: Long = 0.toLong(),
-        `free`: UniffiForeignFutureFree? = null,
-    ): UniffiForeignFuture(`handle`,`free`,), Structure.ByValue
+        `free`: UniffiForeignFutureDroppedCallback? = null,
+    ): UniffiForeignFutureDroppedCallbackStruct(`handle`,`free`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFuture) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureDroppedCallbackStruct) {
         `handle` = other.`handle`
         `free` = other.`free`
     }
 
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU8(
+internal open class UniffiForeignFutureResultU8(
     @JvmField internal var `returnValue`: Byte = 0.toByte(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Byte = 0.toByte(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU8(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU8(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU8) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU8) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU8 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU8.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU8.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI8(
+internal open class UniffiForeignFutureResultI8(
     @JvmField internal var `returnValue`: Byte = 0.toByte(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Byte = 0.toByte(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI8(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI8(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI8) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI8) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI8 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI8.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI8.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU16(
+internal open class UniffiForeignFutureResultU16(
     @JvmField internal var `returnValue`: Short = 0.toShort(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Short = 0.toShort(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU16(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU16(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU16) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU16) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU16 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU16.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU16.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI16(
+internal open class UniffiForeignFutureResultI16(
     @JvmField internal var `returnValue`: Short = 0.toShort(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Short = 0.toShort(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI16(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI16(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI16) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI16) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI16 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI16.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI16.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU32(
+internal open class UniffiForeignFutureResultU32(
     @JvmField internal var `returnValue`: Int = 0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Int = 0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI32(
+internal open class UniffiForeignFutureResultI32(
     @JvmField internal var `returnValue`: Int = 0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Int = 0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructU64(
+internal open class UniffiForeignFutureResultU64(
     @JvmField internal var `returnValue`: Long = 0.toLong(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Long = 0.toLong(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructU64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultU64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructU64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultU64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteU64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructU64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultU64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructI64(
+internal open class UniffiForeignFutureResultI64(
     @JvmField internal var `returnValue`: Long = 0.toLong(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Long = 0.toLong(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructI64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultI64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructI64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultI64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteI64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructI64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultI64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructF32(
+internal open class UniffiForeignFutureResultF32(
     @JvmField internal var `returnValue`: Float = 0.0f,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Float = 0.0f,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructF32(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultF32(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructF32) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultF32) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteF32 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructF32.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultF32.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructF64(
+internal open class UniffiForeignFutureResultF64(
     @JvmField internal var `returnValue`: Double = 0.0,
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: Double = 0.0,
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructF64(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultF64(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructF64) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultF64) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteF64 : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructF64.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultF64.UniffiByValue,)
 }
 @Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructPointer(
-    @JvmField internal var `returnValue`: Pointer = Pointer.NULL,
-    @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-) : Structure() {
-    class UniffiByValue(
-        `returnValue`: Pointer = Pointer.NULL,
-        `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructPointer(`returnValue`,`callStatus`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructPointer) {
-        `returnValue` = other.`returnValue`
-        `callStatus` = other.`callStatus`
-    }
-
-}
-internal interface UniffiForeignFutureCompletePointer : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructPointer.UniffiByValue,)
-}
-@Structure.FieldOrder("returnValue", "callStatus")
-internal open class UniffiForeignFutureStructRustBuffer(
+internal open class UniffiForeignFutureResultRustBuffer(
     @JvmField internal var `returnValue`: RustBuffer.ByValue = RustBuffer.ByValue(),
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `returnValue`: RustBuffer.ByValue = RustBuffer.ByValue(),
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructRustBuffer(`returnValue`,`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultRustBuffer(`returnValue`,`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructRustBuffer) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultRustBuffer) {
         `returnValue` = other.`returnValue`
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteRustBuffer : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructRustBuffer.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultRustBuffer.UniffiByValue,)
 }
 @Structure.FieldOrder("callStatus")
-internal open class UniffiForeignFutureStructVoid(
+internal open class UniffiForeignFutureResultVoid(
     @JvmField internal var `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
 ) : Structure() {
     class UniffiByValue(
         `callStatus`: UniffiRustCallStatus.ByValue = UniffiRustCallStatus.ByValue(),
-    ): UniffiForeignFutureStructVoid(`callStatus`,), Structure.ByValue
+    ): UniffiForeignFutureResultVoid(`callStatus`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiForeignFutureStructVoid) {
+   internal fun uniffiSetValue(other: UniffiForeignFutureResultVoid) {
         `callStatus` = other.`callStatus`
     }
 
 }
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
-    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureStructVoid.UniffiByValue,)
+    fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
+}
+internal interface UniffiCallbackInterfaceP2pCallbackMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`event`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceCoverBrowseProviderMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`comicName`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
@@ -728,9 +783,6 @@ internal interface UniffiCallbackInterfaceHistorySyncProviderMethod6 : com.sun.j
 internal interface UniffiCallbackInterfaceHistorySyncProviderMethod7 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`entry`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceP2pCallbackMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`event`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
 internal interface UniffiCallbackInterfaceSecureBlobStoreMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
@@ -740,27 +792,51 @@ internal interface UniffiCallbackInterfaceSecureBlobStoreMethod1 : com.sun.jna.C
 internal interface UniffiCallbackInterfaceSecureBlobStoreMethod2 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("getLocalCover", "saveRemoteCover", "uniffiFree")
-internal open class UniffiVTableCallbackInterfaceCoverBrowseProvider(
-    @JvmField internal var `getLocalCover`: UniffiCallbackInterfaceCoverBrowseProviderMethod0? = null,
-    @JvmField internal var `saveRemoteCover`: UniffiCallbackInterfaceCoverBrowseProviderMethod1? = null,
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onEvent")
+internal open class UniffiVTableCallbackInterfaceP2pCallback(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `onEvent`: UniffiCallbackInterfaceP2pCallbackMethod0? = null,
 ) : Structure() {
     class UniffiByValue(
-        `getLocalCover`: UniffiCallbackInterfaceCoverBrowseProviderMethod0? = null,
-        `saveRemoteCover`: UniffiCallbackInterfaceCoverBrowseProviderMethod1? = null,
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceCoverBrowseProvider(`getLocalCover`,`saveRemoteCover`,`uniffiFree`,), Structure.ByValue
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `onEvent`: UniffiCallbackInterfaceP2pCallbackMethod0? = null,
+    ): UniffiVTableCallbackInterfaceP2pCallback(`uniffiFree`,`uniffiClone`,`onEvent`,), Structure.ByValue
 
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceCoverBrowseProvider) {
-        `getLocalCover` = other.`getLocalCover`
-        `saveRemoteCover` = other.`saveRemoteCover`
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceP2pCallback) {
         `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `onEvent` = other.`onEvent`
     }
 
 }
-@Structure.FieldOrder("getFileManifest", "getLibrarySummary", "openChapterForRead", "readChapterChunk", "closeReadHandle", "beginChapterWrite", "writeChapterChunk", "finalizeChapterWrite", "abortChapterWrite", "getExtrasManifest", "openExtraForRead", "beginExtraWrite", "finalizeExtraWrite", "abortExtraWrite", "uniffiFree")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "getLocalCover", "saveRemoteCover")
+internal open class UniffiVTableCallbackInterfaceCoverBrowseProvider(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `getLocalCover`: UniffiCallbackInterfaceCoverBrowseProviderMethod0? = null,
+    @JvmField internal var `saveRemoteCover`: UniffiCallbackInterfaceCoverBrowseProviderMethod1? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `getLocalCover`: UniffiCallbackInterfaceCoverBrowseProviderMethod0? = null,
+        `saveRemoteCover`: UniffiCallbackInterfaceCoverBrowseProviderMethod1? = null,
+    ): UniffiVTableCallbackInterfaceCoverBrowseProvider(`uniffiFree`,`uniffiClone`,`getLocalCover`,`saveRemoteCover`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceCoverBrowseProvider) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `getLocalCover` = other.`getLocalCover`
+        `saveRemoteCover` = other.`saveRemoteCover`
+    }
+
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "getFileManifest", "getLibrarySummary", "openChapterForRead", "readChapterChunk", "closeReadHandle", "beginChapterWrite", "writeChapterChunk", "finalizeChapterWrite", "abortChapterWrite", "getExtrasManifest", "openExtraForRead", "beginExtraWrite", "finalizeExtraWrite", "abortExtraWrite")
 internal open class UniffiVTableCallbackInterfaceFileSyncProvider(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `getFileManifest`: UniffiCallbackInterfaceFileSyncProviderMethod0? = null,
     @JvmField internal var `getLibrarySummary`: UniffiCallbackInterfaceFileSyncProviderMethod1? = null,
     @JvmField internal var `openChapterForRead`: UniffiCallbackInterfaceFileSyncProviderMethod2? = null,
@@ -775,9 +851,10 @@ internal open class UniffiVTableCallbackInterfaceFileSyncProvider(
     @JvmField internal var `beginExtraWrite`: UniffiCallbackInterfaceFileSyncProviderMethod11? = null,
     @JvmField internal var `finalizeExtraWrite`: UniffiCallbackInterfaceFileSyncProviderMethod12? = null,
     @JvmField internal var `abortExtraWrite`: UniffiCallbackInterfaceFileSyncProviderMethod13? = null,
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
 ) : Structure() {
     class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `getFileManifest`: UniffiCallbackInterfaceFileSyncProviderMethod0? = null,
         `getLibrarySummary`: UniffiCallbackInterfaceFileSyncProviderMethod1? = null,
         `openChapterForRead`: UniffiCallbackInterfaceFileSyncProviderMethod2? = null,
@@ -792,10 +869,11 @@ internal open class UniffiVTableCallbackInterfaceFileSyncProvider(
         `beginExtraWrite`: UniffiCallbackInterfaceFileSyncProviderMethod11? = null,
         `finalizeExtraWrite`: UniffiCallbackInterfaceFileSyncProviderMethod12? = null,
         `abortExtraWrite`: UniffiCallbackInterfaceFileSyncProviderMethod13? = null,
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceFileSyncProvider(`getFileManifest`,`getLibrarySummary`,`openChapterForRead`,`readChapterChunk`,`closeReadHandle`,`beginChapterWrite`,`writeChapterChunk`,`finalizeChapterWrite`,`abortChapterWrite`,`getExtrasManifest`,`openExtraForRead`,`beginExtraWrite`,`finalizeExtraWrite`,`abortExtraWrite`,`uniffiFree`,), Structure.ByValue
+    ): UniffiVTableCallbackInterfaceFileSyncProvider(`uniffiFree`,`uniffiClone`,`getFileManifest`,`getLibrarySummary`,`openChapterForRead`,`readChapterChunk`,`closeReadHandle`,`beginChapterWrite`,`writeChapterChunk`,`finalizeChapterWrite`,`abortChapterWrite`,`getExtrasManifest`,`openExtraForRead`,`beginExtraWrite`,`finalizeExtraWrite`,`abortExtraWrite`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceFileSyncProvider) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
         `getFileManifest` = other.`getFileManifest`
         `getLibrarySummary` = other.`getLibrarySummary`
         `openChapterForRead` = other.`openChapterForRead`
@@ -810,12 +888,13 @@ internal open class UniffiVTableCallbackInterfaceFileSyncProvider(
         `beginExtraWrite` = other.`beginExtraWrite`
         `finalizeExtraWrite` = other.`finalizeExtraWrite`
         `abortExtraWrite` = other.`abortExtraWrite`
-        `uniffiFree` = other.`uniffiFree`
     }
 
 }
-@Structure.FieldOrder("getReadingProgress", "getChaptersRead", "getReadingProgressForComic", "getReadingProgressForChapters", "getChaptersReadForChapters", "comicExists", "applyReadingProgress", "applyChapterRead", "uniffiFree")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "getReadingProgress", "getChaptersRead", "getReadingProgressForComic", "getReadingProgressForChapters", "getChaptersReadForChapters", "comicExists", "applyReadingProgress", "applyChapterRead")
 internal open class UniffiVTableCallbackInterfaceHistorySyncProvider(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `getReadingProgress`: UniffiCallbackInterfaceHistorySyncProviderMethod0? = null,
     @JvmField internal var `getChaptersRead`: UniffiCallbackInterfaceHistorySyncProviderMethod1? = null,
     @JvmField internal var `getReadingProgressForComic`: UniffiCallbackInterfaceHistorySyncProviderMethod2? = null,
@@ -824,9 +903,10 @@ internal open class UniffiVTableCallbackInterfaceHistorySyncProvider(
     @JvmField internal var `comicExists`: UniffiCallbackInterfaceHistorySyncProviderMethod5? = null,
     @JvmField internal var `applyReadingProgress`: UniffiCallbackInterfaceHistorySyncProviderMethod6? = null,
     @JvmField internal var `applyChapterRead`: UniffiCallbackInterfaceHistorySyncProviderMethod7? = null,
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
 ) : Structure() {
     class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `getReadingProgress`: UniffiCallbackInterfaceHistorySyncProviderMethod0? = null,
         `getChaptersRead`: UniffiCallbackInterfaceHistorySyncProviderMethod1? = null,
         `getReadingProgressForComic`: UniffiCallbackInterfaceHistorySyncProviderMethod2? = null,
@@ -835,10 +915,11 @@ internal open class UniffiVTableCallbackInterfaceHistorySyncProvider(
         `comicExists`: UniffiCallbackInterfaceHistorySyncProviderMethod5? = null,
         `applyReadingProgress`: UniffiCallbackInterfaceHistorySyncProviderMethod6? = null,
         `applyChapterRead`: UniffiCallbackInterfaceHistorySyncProviderMethod7? = null,
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceHistorySyncProvider(`getReadingProgress`,`getChaptersRead`,`getReadingProgressForComic`,`getReadingProgressForChapters`,`getChaptersReadForChapters`,`comicExists`,`applyReadingProgress`,`applyChapterRead`,`uniffiFree`,), Structure.ByValue
+    ): UniffiVTableCallbackInterfaceHistorySyncProvider(`uniffiFree`,`uniffiClone`,`getReadingProgress`,`getChaptersRead`,`getReadingProgressForComic`,`getReadingProgressForChapters`,`getChaptersReadForChapters`,`comicExists`,`applyReadingProgress`,`applyChapterRead`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceHistorySyncProvider) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
         `getReadingProgress` = other.`getReadingProgress`
         `getChaptersRead` = other.`getChaptersRead`
         `getReadingProgressForComic` = other.`getReadingProgressForComic`
@@ -847,769 +928,605 @@ internal open class UniffiVTableCallbackInterfaceHistorySyncProvider(
         `comicExists` = other.`comicExists`
         `applyReadingProgress` = other.`applyReadingProgress`
         `applyChapterRead` = other.`applyChapterRead`
-        `uniffiFree` = other.`uniffiFree`
     }
 
 }
-@Structure.FieldOrder("onEvent", "uniffiFree")
-internal open class UniffiVTableCallbackInterfaceP2pCallback(
-    @JvmField internal var `onEvent`: UniffiCallbackInterfaceP2pCallbackMethod0? = null,
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-) : Structure() {
-    class UniffiByValue(
-        `onEvent`: UniffiCallbackInterfaceP2pCallbackMethod0? = null,
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceP2pCallback(`onEvent`,`uniffiFree`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceP2pCallback) {
-        `onEvent` = other.`onEvent`
-        `uniffiFree` = other.`uniffiFree`
-    }
-
-}
-@Structure.FieldOrder("saveBlob", "loadBlob", "clearBlob", "uniffiFree")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "saveBlob", "loadBlob", "clearBlob")
 internal open class UniffiVTableCallbackInterfaceSecureBlobStore(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `saveBlob`: UniffiCallbackInterfaceSecureBlobStoreMethod0? = null,
     @JvmField internal var `loadBlob`: UniffiCallbackInterfaceSecureBlobStoreMethod1? = null,
     @JvmField internal var `clearBlob`: UniffiCallbackInterfaceSecureBlobStoreMethod2? = null,
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
 ) : Structure() {
     class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
         `saveBlob`: UniffiCallbackInterfaceSecureBlobStoreMethod0? = null,
         `loadBlob`: UniffiCallbackInterfaceSecureBlobStoreMethod1? = null,
         `clearBlob`: UniffiCallbackInterfaceSecureBlobStoreMethod2? = null,
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    ): UniffiVTableCallbackInterfaceSecureBlobStore(`saveBlob`,`loadBlob`,`clearBlob`,`uniffiFree`,), Structure.ByValue
+    ): UniffiVTableCallbackInterfaceSecureBlobStore(`uniffiFree`,`uniffiClone`,`saveBlob`,`loadBlob`,`clearBlob`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceSecureBlobStore) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
         `saveBlob` = other.`saveBlob`
         `loadBlob` = other.`loadBlob`
         `clearBlob` = other.`clearBlob`
-        `uniffiFree` = other.`uniffiFree`
     }
 
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
-internal interface UniffiLib : Library {
-    companion object {
-        internal val INSTANCE: UniffiLib by lazy {
-            loadIndirect<UniffiLib>(componentName = "acerola")
-            .also { lib: UniffiLib ->
-                uniffiCheckContractApiVersion(lib)
-                uniffiCheckApiChecksums(lib)
-                uniffiCallbackInterfaceCoverBrowseProvider.register(lib)
-                uniffiCallbackInterfaceFileSyncProvider.register(lib)
-                uniffiCallbackInterfaceHistorySyncProvider.register(lib)
-                uniffiCallbackInterfaceP2PCallback.register(lib)
-                uniffiCallbackInterfaceSecureBlobStore.register(lib)
-                }
-        }
-        
-        // The Cleaner for the whole library
-        internal val CLEANER: UniffiCleaner by lazy {
-            UniffiCleaner.create()
-        }
+// For large crates we prevent `MethodTooLargeException` (see #2340)
+// N.B. the name of the extension is very misleading, since it is
+// rather `InterfaceTooLargeException`, caused by too many methods
+// in the interface for large crates.
+//
+// By splitting the otherwise huge interface into two parts
+// * UniffiLib (this)
+// * IntegrityCheckingUniffiLib
+// And all checksum methods are put into `IntegrityCheckingUniffiLib`
+// we allow for ~2x as many methods in the UniffiLib interface.
+//
+// Note: above all written when we used JNA's `loadIndirect` etc.
+// We now use JNA's "direct mapping" - unclear if same considerations apply exactly.
+internal object IntegrityCheckingUniffiLib {
+    init {
+        Native.register(IntegrityCheckingUniffiLib::class.java, findLibraryName(componentName = "acerola"))
+        uniffiCheckContractApiVersion(this)
+        uniffiCheckApiChecksums(this)
     }
 
-    fun uniffi_acerola_fn_clone_coverbrowseprovider(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_acerola_fn_free_coverbrowseprovider(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_init_callback_vtable_coverbrowseprovider(`vtable`: UniffiVTableCallbackInterfaceCoverBrowseProvider,
-    ): Unit
-    fun uniffi_acerola_fn_method_coverbrowseprovider_get_local_cover(`ptr`: Pointer,`comicName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_coverbrowseprovider_save_remote_cover(`ptr`: Pointer,`peerId`: RustBuffer.ByValue,`comicName`: RustBuffer.ByValue,`coverVersion`: Long,`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_clone_filesyncprovider(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_acerola_fn_free_filesyncprovider(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_init_callback_vtable_filesyncprovider(`vtable`: UniffiVTableCallbackInterfaceFileSyncProvider,
-    ): Unit
-    fun uniffi_acerola_fn_method_filesyncprovider_get_file_manifest(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_filesyncprovider_get_library_summary(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_filesyncprovider_open_chapter_for_read(`ptr`: Pointer,`comicName`: RustBuffer.ByValue,`chapter`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun uniffi_acerola_fn_method_filesyncprovider_read_chapter_chunk(`ptr`: Pointer,`handle`: Long,`chunkSize`: Int,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_filesyncprovider_close_read_handle(`ptr`: Pointer,`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_filesyncprovider_begin_chapter_write(`ptr`: Pointer,`comicName`: RustBuffer.ByValue,`chapter`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`expectedChecksum`: RustBuffer.ByValue,`sizeBytes`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun uniffi_acerola_fn_method_filesyncprovider_write_chapter_chunk(`ptr`: Pointer,`handle`: Long,`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_acerola_fn_method_filesyncprovider_finalize_chapter_write(`ptr`: Pointer,`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_acerola_fn_method_filesyncprovider_abort_chapter_write(`ptr`: Pointer,`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_filesyncprovider_get_extras_manifest(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_filesyncprovider_open_extra_for_read(`ptr`: Pointer,`comicName`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun uniffi_acerola_fn_method_filesyncprovider_begin_extra_write(`ptr`: Pointer,`comicName`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`expectedChecksum`: RustBuffer.ByValue,`sizeBytes`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun uniffi_acerola_fn_method_filesyncprovider_finalize_extra_write(`ptr`: Pointer,`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_acerola_fn_method_filesyncprovider_abort_extra_write(`ptr`: Pointer,`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_clone_historysyncprovider(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_acerola_fn_free_historysyncprovider(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_init_callback_vtable_historysyncprovider(`vtable`: UniffiVTableCallbackInterfaceHistorySyncProvider,
-    ): Unit
-    fun uniffi_acerola_fn_method_historysyncprovider_get_reading_progress(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_historysyncprovider_get_chapters_read(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_historysyncprovider_get_reading_progress_for_comic(`ptr`: Pointer,`comicName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_historysyncprovider_get_reading_progress_for_chapters(`ptr`: Pointer,`comicName`: RustBuffer.ByValue,`chapterSorts`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_historysyncprovider_get_chapters_read_for_chapters(`ptr`: Pointer,`comicName`: RustBuffer.ByValue,`chapterSorts`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_historysyncprovider_comic_exists(`ptr`: Pointer,`comicName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_acerola_fn_method_historysyncprovider_apply_reading_progress(`ptr`: Pointer,`entry`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_acerola_fn_method_historysyncprovider_apply_chapter_read(`ptr`: Pointer,`entry`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_acerola_fn_clone_p2pcallback(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_acerola_fn_free_p2pcallback(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_init_callback_vtable_p2pcallback(`vtable`: UniffiVTableCallbackInterfaceP2pCallback,
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pcallback_on_event(`ptr`: Pointer,`event`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_clone_p2pnode(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_acerola_fn_free_p2pnode(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_constructor_p2pnode_new(`callback`: Pointer,`legacyDataDir`: RustBuffer.ByValue,`blobsDir`: RustBuffer.ByValue,`relaySettings`: RustBuffer.ByValue,`deviceName`: RustBuffer.ByValue,`deviceVersion`: RustBuffer.ByValue,`secureStore`: Pointer,`historyProvider`: Pointer,`fileProvider`: Pointer,`coverProvider`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_acerola_fn_method_p2pnode_apply_relay_settings(`ptr`: Pointer,`relaySettings`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_browse_cover(`ptr`: Pointer,`peerAddr`: RustBuffer.ByValue,`comicName`: RustBuffer.ByValue,`knownVersion`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_browse_library(`ptr`: Pointer,`peerAddr`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_clear_iroh_services_ticket(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_connect(`ptr`: Pointer,`peerAddr`: RustBuffer.ByValue,`alpn`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_get_connected_peers(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_p2pnode_get_connected_peers_with_info(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_p2pnode_get_local_addr(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_p2pnode_get_local_id(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_p2pnode_get_mode(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_p2pnode_get_paired_peers(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_p2pnode_has_iroh_services_ticket(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun uniffi_acerola_fn_method_p2pnode_notify_network_change(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_remove_paired_peer(`ptr`: Pointer,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_restart(`ptr`: Pointer,`relaySettings`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_set_iroh_services_ticket(`ptr`: Pointer,`ticket`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_set_local_device_name(`ptr`: Pointer,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_shutdown(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_switch_to_local(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_switch_to_relay(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_sync_comic(`ptr`: Pointer,`peerAddr`: RustBuffer.ByValue,`comicName`: RustBuffer.ByValue,`direction`: RustBuffer.ByValue,`chapters`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_p2pnode_sync_history_entry(`ptr`: Pointer,`peerAddr`: RustBuffer.ByValue,`comicName`: RustBuffer.ByValue,`chapterSorts`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_clone_secureblobstore(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun uniffi_acerola_fn_free_secureblobstore(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_init_callback_vtable_secureblobstore(`vtable`: UniffiVTableCallbackInterfaceSecureBlobStore,
-    ): Unit
-    fun uniffi_acerola_fn_method_secureblobstore_save_blob(`ptr`: Pointer,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_fn_method_secureblobstore_load_blob(`ptr`: Pointer,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun uniffi_acerola_fn_method_secureblobstore_clear_blob(`ptr`: Pointer,`key`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun ffi_acerola_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_acerola_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_acerola_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun ffi_acerola_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_acerola_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_u8(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_u8(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun ffi_acerola_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_i8(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_i8(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    fun ffi_acerola_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_u16(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_u16(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun ffi_acerola_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_i16(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_i16(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    fun ffi_acerola_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_u32(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_u32(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    internal fun ensureInitialized() = Unit
+    external fun uniffi_acerola_checksum_method_p2pcallback_on_event(
     ): Int
-    fun ffi_acerola_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_i32(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_i32(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_acerola_checksum_method_p2pnode_apply_relay_settings(
     ): Int
-    fun ffi_acerola_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_u64(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_u64(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun ffi_acerola_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_i64(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_i64(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    fun ffi_acerola_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_f32(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_f32(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Float
-    fun ffi_acerola_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_f64(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_f64(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Double
-    fun ffi_acerola_rust_future_poll_pointer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_pointer(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_pointer(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_pointer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Pointer
-    fun ffi_acerola_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_rust_buffer(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_rust_buffer(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    fun ffi_acerola_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_cancel_void(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_free_void(`handle`: Long,
-    ): Unit
-    fun ffi_acerola_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    fun uniffi_acerola_checksum_method_coverbrowseprovider_get_local_cover(
-    ): Short
-    fun uniffi_acerola_checksum_method_coverbrowseprovider_save_remote_cover(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_get_file_manifest(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_get_library_summary(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_open_chapter_for_read(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_read_chapter_chunk(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_close_read_handle(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_begin_chapter_write(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_write_chapter_chunk(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_finalize_chapter_write(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_abort_chapter_write(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_get_extras_manifest(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_open_extra_for_read(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_begin_extra_write(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_finalize_extra_write(
-    ): Short
-    fun uniffi_acerola_checksum_method_filesyncprovider_abort_extra_write(
-    ): Short
-    fun uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress(
-    ): Short
-    fun uniffi_acerola_checksum_method_historysyncprovider_get_chapters_read(
-    ): Short
-    fun uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress_for_comic(
-    ): Short
-    fun uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress_for_chapters(
-    ): Short
-    fun uniffi_acerola_checksum_method_historysyncprovider_get_chapters_read_for_chapters(
-    ): Short
-    fun uniffi_acerola_checksum_method_historysyncprovider_comic_exists(
-    ): Short
-    fun uniffi_acerola_checksum_method_historysyncprovider_apply_reading_progress(
-    ): Short
-    fun uniffi_acerola_checksum_method_historysyncprovider_apply_chapter_read(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pcallback_on_event(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_apply_relay_settings(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_browse_cover(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_browse_library(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_clear_iroh_services_ticket(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_connect(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_get_connected_peers(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_get_connected_peers_with_info(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_get_local_addr(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_get_local_id(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_get_mode(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_get_paired_peers(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_has_iroh_services_ticket(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_notify_network_change(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_remove_paired_peer(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_restart(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_set_iroh_services_ticket(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_set_local_device_name(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_shutdown(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_switch_to_local(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_switch_to_relay(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_sync_comic(
-    ): Short
-    fun uniffi_acerola_checksum_method_p2pnode_sync_history_entry(
-    ): Short
-    fun uniffi_acerola_checksum_method_secureblobstore_save_blob(
-    ): Short
-    fun uniffi_acerola_checksum_method_secureblobstore_load_blob(
-    ): Short
-    fun uniffi_acerola_checksum_method_secureblobstore_clear_blob(
-    ): Short
-    fun uniffi_acerola_checksum_constructor_p2pnode_new(
-    ): Short
-    fun ffi_acerola_uniffi_contract_version(
+    external fun uniffi_acerola_checksum_method_p2pnode_browse_cover(
     ): Int
-    
+    external fun uniffi_acerola_checksum_method_p2pnode_browse_library(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_clear_iroh_services_ticket(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_connect(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_get_connected_peers(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_get_connected_peers_with_info(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_get_local_addr(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_get_local_id(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_get_mode(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_get_paired_peers(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_has_iroh_services_ticket(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_notify_network_change(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_remove_paired_peer(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_restart(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_set_iroh_services_ticket(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_set_local_device_name(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_shutdown(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_switch_to_local(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_switch_to_relay(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_sync_comic(
+    ): Int
+    external fun uniffi_acerola_checksum_method_p2pnode_sync_history_entry(
+    ): Int
+    external fun uniffi_acerola_checksum_method_coverbrowseprovider_get_local_cover(
+    ): Int
+    external fun uniffi_acerola_checksum_method_coverbrowseprovider_save_remote_cover(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_get_file_manifest(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_get_library_summary(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_open_chapter_for_read(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_read_chapter_chunk(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_close_read_handle(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_begin_chapter_write(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_write_chapter_chunk(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_finalize_chapter_write(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_abort_chapter_write(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_get_extras_manifest(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_open_extra_for_read(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_begin_extra_write(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_finalize_extra_write(
+    ): Int
+    external fun uniffi_acerola_checksum_method_filesyncprovider_abort_extra_write(
+    ): Int
+    external fun uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress(
+    ): Int
+    external fun uniffi_acerola_checksum_method_historysyncprovider_get_chapters_read(
+    ): Int
+    external fun uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress_for_comic(
+    ): Int
+    external fun uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress_for_chapters(
+    ): Int
+    external fun uniffi_acerola_checksum_method_historysyncprovider_get_chapters_read_for_chapters(
+    ): Int
+    external fun uniffi_acerola_checksum_method_historysyncprovider_comic_exists(
+    ): Int
+    external fun uniffi_acerola_checksum_method_historysyncprovider_apply_reading_progress(
+    ): Int
+    external fun uniffi_acerola_checksum_method_historysyncprovider_apply_chapter_read(
+    ): Int
+    external fun uniffi_acerola_checksum_method_secureblobstore_save_blob(
+    ): Int
+    external fun uniffi_acerola_checksum_method_secureblobstore_load_blob(
+    ): Int
+    external fun uniffi_acerola_checksum_method_secureblobstore_clear_blob(
+    ): Int
+    external fun uniffi_acerola_checksum_constructor_p2pnode_new(
+    ): Int
+    external fun ffi_acerola_uniffi_contract_version(
+    ): Int
+
+        
 }
 
-private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
+internal object UniffiLib {
+    
+    // The Cleaner for the whole library
+    internal val CLEANER: UniffiCleaner by lazy {
+        UniffiCleaner.create()
+    }
+    
+
+    init {
+        Native.register(UniffiLib::class.java, findLibraryName(componentName = "acerola"))
+        uniffiEnsureInitialized()
+        uniffiCallbackInterfaceCoverBrowseProvider.register(this)
+        uniffiCallbackInterfaceFileSyncProvider.register(this)
+        uniffiCallbackInterfaceHistorySyncProvider.register(this)
+        uniffiCallbackInterfaceP2PCallback.register(this)
+        uniffiCallbackInterfaceSecureBlobStore.register(this)
+        
+    }
+
+    internal fun ensureInitialized() = Unit
+    external fun uniffi_acerola_fn_clone_p2pcallback(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_acerola_fn_free_p2pcallback(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_init_callback_vtable_p2pcallback(`vtable`: UniffiVTableCallbackInterfaceP2pCallback,
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pcallback_on_event(`ptr`: Long,`event`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_clone_p2pnode(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_acerola_fn_free_p2pnode(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_constructor_p2pnode_new(`callback`: Long,`legacyDataDir`: RustBuffer.ByValue,`blobsDir`: RustBuffer.ByValue,`relaySettings`: RustBuffer.ByValue,`deviceName`: RustBuffer.ByValue,`deviceVersion`: RustBuffer.ByValue,`secureStore`: Long,`historyProvider`: Long,`fileProvider`: Long,`coverProvider`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_acerola_fn_method_p2pnode_apply_relay_settings(`ptr`: Long,`relaySettings`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_browse_cover(`ptr`: Long,`peerAddr`: RustBuffer.ByValue,`comicName`: RustBuffer.ByValue,`knownVersion`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_browse_library(`ptr`: Long,`peerAddr`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_clear_iroh_services_ticket(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_connect(`ptr`: Long,`peerAddr`: RustBuffer.ByValue,`alpn`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_get_connected_peers(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_p2pnode_get_connected_peers_with_info(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_p2pnode_get_local_addr(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_p2pnode_get_local_id(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_p2pnode_get_mode(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_p2pnode_get_paired_peers(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_p2pnode_has_iroh_services_ticket(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_acerola_fn_method_p2pnode_notify_network_change(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_remove_paired_peer(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_restart(`ptr`: Long,`relaySettings`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_set_iroh_services_ticket(`ptr`: Long,`ticket`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_set_local_device_name(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_shutdown(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_switch_to_local(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_switch_to_relay(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_sync_comic(`ptr`: Long,`peerAddr`: RustBuffer.ByValue,`comicName`: RustBuffer.ByValue,`direction`: RustBuffer.ByValue,`chapters`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_p2pnode_sync_history_entry(`ptr`: Long,`peerAddr`: RustBuffer.ByValue,`comicName`: RustBuffer.ByValue,`chapterSorts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_clone_coverbrowseprovider(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_acerola_fn_free_coverbrowseprovider(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_init_callback_vtable_coverbrowseprovider(`vtable`: UniffiVTableCallbackInterfaceCoverBrowseProvider,
+    ): Unit
+    external fun uniffi_acerola_fn_method_coverbrowseprovider_get_local_cover(`ptr`: Long,`comicName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_coverbrowseprovider_save_remote_cover(`ptr`: Long,`peerId`: RustBuffer.ByValue,`comicName`: RustBuffer.ByValue,`coverVersion`: Long,`bytes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_clone_filesyncprovider(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_acerola_fn_free_filesyncprovider(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_init_callback_vtable_filesyncprovider(`vtable`: UniffiVTableCallbackInterfaceFileSyncProvider,
+    ): Unit
+    external fun uniffi_acerola_fn_method_filesyncprovider_get_file_manifest(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_filesyncprovider_get_library_summary(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_filesyncprovider_open_chapter_for_read(`ptr`: Long,`comicName`: RustBuffer.ByValue,`chapter`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_acerola_fn_method_filesyncprovider_read_chapter_chunk(`ptr`: Long,`handle`: Long,`chunkSize`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_filesyncprovider_close_read_handle(`ptr`: Long,`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_filesyncprovider_begin_chapter_write(`ptr`: Long,`comicName`: RustBuffer.ByValue,`chapter`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`expectedChecksum`: RustBuffer.ByValue,`sizeBytes`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_acerola_fn_method_filesyncprovider_write_chapter_chunk(`ptr`: Long,`handle`: Long,`bytes`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_acerola_fn_method_filesyncprovider_finalize_chapter_write(`ptr`: Long,`handle`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_acerola_fn_method_filesyncprovider_abort_chapter_write(`ptr`: Long,`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_filesyncprovider_get_extras_manifest(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_filesyncprovider_open_extra_for_read(`ptr`: Long,`comicName`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_acerola_fn_method_filesyncprovider_begin_extra_write(`ptr`: Long,`comicName`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`expectedChecksum`: RustBuffer.ByValue,`sizeBytes`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_acerola_fn_method_filesyncprovider_finalize_extra_write(`ptr`: Long,`handle`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_acerola_fn_method_filesyncprovider_abort_extra_write(`ptr`: Long,`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_clone_historysyncprovider(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_acerola_fn_free_historysyncprovider(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_init_callback_vtable_historysyncprovider(`vtable`: UniffiVTableCallbackInterfaceHistorySyncProvider,
+    ): Unit
+    external fun uniffi_acerola_fn_method_historysyncprovider_get_reading_progress(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_historysyncprovider_get_chapters_read(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_historysyncprovider_get_reading_progress_for_comic(`ptr`: Long,`comicName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_historysyncprovider_get_reading_progress_for_chapters(`ptr`: Long,`comicName`: RustBuffer.ByValue,`chapterSorts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_historysyncprovider_get_chapters_read_for_chapters(`ptr`: Long,`comicName`: RustBuffer.ByValue,`chapterSorts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_historysyncprovider_comic_exists(`ptr`: Long,`comicName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_acerola_fn_method_historysyncprovider_apply_reading_progress(`ptr`: Long,`entry`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_acerola_fn_method_historysyncprovider_apply_chapter_read(`ptr`: Long,`entry`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_acerola_fn_clone_secureblobstore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_acerola_fn_free_secureblobstore(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_init_callback_vtable_secureblobstore(`vtable`: UniffiVTableCallbackInterfaceSecureBlobStore,
+    ): Unit
+    external fun uniffi_acerola_fn_method_secureblobstore_save_blob(`ptr`: Long,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_acerola_fn_method_secureblobstore_load_blob(`ptr`: Long,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_acerola_fn_method_secureblobstore_clear_blob(`ptr`: Long,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun ffi_acerola_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_acerola_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_acerola_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun ffi_acerola_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_acerola_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_u8(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_u8(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_u8(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_acerola_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_i8(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_i8(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_i8(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun ffi_acerola_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_u16(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_u16(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_u16(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_acerola_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_i16(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_i16(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_i16(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Short
+    external fun ffi_acerola_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_u32(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_u32(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_u32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_acerola_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_i32(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_i32(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_i32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun ffi_acerola_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_u64(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_u64(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_u64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun ffi_acerola_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_i64(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_i64(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_i64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun ffi_acerola_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_f32(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_f32(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_f32(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Float
+    external fun ffi_acerola_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_f64(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_f64(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_f64(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Double
+    external fun ffi_acerola_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_rust_buffer(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_rust_buffer(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun ffi_acerola_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_cancel_void(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_free_void(`handle`: Long,
+    ): Unit
+    external fun ffi_acerola_rust_future_complete_void(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+
+        
+}
+
+private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
     // Get the bindings contract version from our ComponentInterface
-    val bindings_contract_version = 26
+    val bindings_contract_version = 33
     // Get the scaffolding contract version by calling the into the dylib
     val scaffolding_contract_version = lib.ffi_acerola_uniffi_contract_version()
     if (bindings_contract_version != scaffolding_contract_version) {
         throw RuntimeException("UniFFI contract version mismatch: try cleaning and rebuilding your project")
     }
 }
-
 @Suppress("UNUSED_PARAMETER")
-private fun uniffiCheckApiChecksums(lib: UniffiLib) {
-    if (lib.uniffi_acerola_checksum_method_coverbrowseprovider_get_local_cover() != 62672.toShort()) {
+private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_acerola_checksum_method_p2pcallback_on_event() and 0xFFFF) != 21924) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_coverbrowseprovider_save_remote_cover() != 7023.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_apply_relay_settings() and 0xFFFF) != 33584) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_get_file_manifest() != 3950.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_browse_cover() and 0xFFFF) != 31726) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_get_library_summary() != 58806.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_browse_library() and 0xFFFF) != 32026) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_open_chapter_for_read() != 13242.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_clear_iroh_services_ticket() and 0xFFFF) != 5355) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_read_chapter_chunk() != 52889.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_connect() and 0xFFFF) != 38466) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_close_read_handle() != 19695.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_get_connected_peers() and 0xFFFF) != 32900) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_begin_chapter_write() != 16421.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_get_connected_peers_with_info() and 0xFFFF) != 4925) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_write_chapter_chunk() != 57506.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_get_local_addr() and 0xFFFF) != 18004) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_finalize_chapter_write() != 21837.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_get_local_id() and 0xFFFF) != 60685) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_abort_chapter_write() != 49938.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_get_mode() and 0xFFFF) != 16172) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_get_extras_manifest() != 19752.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_get_paired_peers() and 0xFFFF) != 57909) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_open_extra_for_read() != 14982.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_has_iroh_services_ticket() and 0xFFFF) != 12026) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_begin_extra_write() != 46212.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_notify_network_change() and 0xFFFF) != 33193) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_finalize_extra_write() != 34712.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_remove_paired_peer() and 0xFFFF) != 59791) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_filesyncprovider_abort_extra_write() != 41228.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_restart() and 0xFFFF) != 1118) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress() != 49142.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_set_iroh_services_ticket() and 0xFFFF) != 60658) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_historysyncprovider_get_chapters_read() != 48331.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_set_local_device_name() and 0xFFFF) != 1168) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress_for_comic() != 20292.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_shutdown() and 0xFFFF) != 17457) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress_for_chapters() != 38346.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_switch_to_local() and 0xFFFF) != 55616) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_historysyncprovider_get_chapters_read_for_chapters() != 8573.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_switch_to_relay() and 0xFFFF) != 4430) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_historysyncprovider_comic_exists() != 33290.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_sync_comic() and 0xFFFF) != 63057) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_historysyncprovider_apply_reading_progress() != 17894.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_p2pnode_sync_history_entry() and 0xFFFF) != 32086) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_historysyncprovider_apply_chapter_read() != 5741.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_coverbrowseprovider_get_local_cover() and 0xFFFF) != 34364) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pcallback_on_event() != 37231.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_coverbrowseprovider_save_remote_cover() and 0xFFFF) != 43796) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_apply_relay_settings() != 32078.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_get_file_manifest() and 0xFFFF) != 35406) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_browse_cover() != 14904.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_get_library_summary() and 0xFFFF) != 49967) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_browse_library() != 39927.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_open_chapter_for_read() and 0xFFFF) != 30086) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_clear_iroh_services_ticket() != 22537.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_read_chapter_chunk() and 0xFFFF) != 30100) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_connect() != 27942.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_close_read_handle() and 0xFFFF) != 9392) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_get_connected_peers() != 36858.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_begin_chapter_write() and 0xFFFF) != 39379) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_get_connected_peers_with_info() != 30776.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_write_chapter_chunk() and 0xFFFF) != 38603) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_get_local_addr() != 37359.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_finalize_chapter_write() and 0xFFFF) != 58013) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_get_local_id() != 1168.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_abort_chapter_write() and 0xFFFF) != 13393) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_get_mode() != 16134.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_get_extras_manifest() and 0xFFFF) != 12352) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_get_paired_peers() != 46314.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_open_extra_for_read() and 0xFFFF) != 26069) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_has_iroh_services_ticket() != 57378.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_begin_extra_write() and 0xFFFF) != 42603) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_notify_network_change() != 20247.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_finalize_extra_write() and 0xFFFF) != 63415) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_remove_paired_peer() != 3685.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_filesyncprovider_abort_extra_write() and 0xFFFF) != 46492) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_restart() != 40842.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress() and 0xFFFF) != 17930) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_set_iroh_services_ticket() != 60266.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_historysyncprovider_get_chapters_read() and 0xFFFF) != 2182) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_set_local_device_name() != 19706.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress_for_comic() and 0xFFFF) != 62134) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_shutdown() != 3258.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_historysyncprovider_get_reading_progress_for_chapters() and 0xFFFF) != 61647) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_switch_to_local() != 58934.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_historysyncprovider_get_chapters_read_for_chapters() and 0xFFFF) != 65307) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_switch_to_relay() != 54345.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_historysyncprovider_comic_exists() and 0xFFFF) != 6966) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_sync_comic() != 13801.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_historysyncprovider_apply_reading_progress() and 0xFFFF) != 25526) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_p2pnode_sync_history_entry() != 27600.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_historysyncprovider_apply_chapter_read() and 0xFFFF) != 22266) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_secureblobstore_save_blob() != 29637.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_secureblobstore_save_blob() and 0xFFFF) != 27641) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_secureblobstore_load_blob() != 51796.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_secureblobstore_load_blob() and 0xFFFF) != 34557) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_method_secureblobstore_clear_blob() != 45100.toShort()) {
+    if ((lib.uniffi_acerola_checksum_method_secureblobstore_clear_blob() and 0xFFFF) != 50701) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_acerola_checksum_constructor_p2pnode_new() != 35773.toShort()) {
+    if ((lib.uniffi_acerola_checksum_constructor_p2pnode_new() and 0xFFFF) != 44694) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+}
+
+/**
+ * @suppress
+ */
+public fun uniffiEnsureInitialized() {
+    // Call arbitrary methods on IntegrityCheckingUniffiLib and UniffiLib to ensure that
+    // their init blocks run. This ensures initialization across crates works as expected.
+    IntegrityCheckingUniffiLib.ensureInitialized()
+    UniffiLib.ensureInitialized()
 }
 
 // Async support
@@ -1629,8 +1546,33 @@ interface Disposable {
     fun destroy()
     companion object {
         fun destroy(vararg args: Any?) {
-            args.filterIsInstance<Disposable>()
-                .forEach(Disposable::destroy)
+            for (arg in args) {
+                when (arg) {
+                    is Disposable -> arg.destroy()
+                    is ArrayList<*> -> {
+                        for (idx in arg.indices) {
+                            val element = arg[idx]
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                    is Map<*, *> -> {
+                        for (element in arg.values) {
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                    is Iterable<*> -> {
+                        for (element in arg) {
+                            if (element is Disposable) {
+                                element.destroy()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1651,11 +1593,90 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
     }
 
 /** 
+ * Placeholder object used to signal that we're constructing an interface with a FFI handle.
+ *
+ * This is the first argument for interface constructors that input a raw handle. It exists is that
+ * so we can avoid signature conflicts when an interface has a regular constructor than inputs a
+ * Long.
+ *
+ * @suppress
+ * */
+object UniffiWithHandle
+
+/** 
  * Used to instantiate an interface without an actual pointer, for fakes in tests, mostly.
  *
  * @suppress
  * */
-object NoPointer
+object NoHandle// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+internal const val IDX_CALLBACK_FREE = 0
+// Callback return codes
+internal const val UNIFFI_CALLBACK_SUCCESS = 0
+internal const val UNIFFI_CALLBACK_ERROR = 1
+internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
+
+/**
+ * @suppress
+ */
+public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
+    internal val handleMap = UniffiHandleMap<CallbackInterface>()
+
+    internal fun drop(handle: Long) {
+        handleMap.remove(handle)
+    }
+
+    override fun lift(value: Long): CallbackInterface {
+        return handleMap.get(value)
+    }
+
+    override fun read(buf: ByteBuffer) = lift(buf.getLong())
+
+    override fun lower(value: CallbackInterface) = handleMap.insert(value)
+
+    override fun allocationSize(value: CallbackInterface) = 8UL
+
+    override fun write(value: CallbackInterface, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+/**
+ * The cleaner interface for Object finalization code to run.
+ * This is the entry point to any implementation that we're using.
+ *
+ * The cleaner registers objects and returns cleanables, so now we are
+ * defining a `UniffiCleaner` with a `UniffiClenaer.Cleanable` to abstract the
+ * different implmentations available at compile time.
+ *
+ * @suppress
+ */
+interface UniffiCleaner {
+    interface Cleanable {
+        fun clean()
+    }
+
+    fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable
+
+    companion object
+}
+
+// The fallback Jna cleaner, which is available for both Android, and the JVM.
+private class UniffiJnaCleaner : UniffiCleaner {
+    private val cleaner = com.sun.jna.internal.Cleaner.getCleaner()
+
+    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
+        UniffiJnaCleanable(cleaner.register(value, cleanUpTask))
+}
+
+private class UniffiJnaCleanable(
+    private val cleanable: com.sun.jna.internal.Cleaner.Cleanable,
+) : UniffiCleaner.Cleanable {
+    override fun clean() = cleanable.clean()
+}
+
+
+private fun UniffiCleaner.Companion.create(): UniffiCleaner = UniffiJnaCleaner()
+
 
 /**
  * @suppress
@@ -1849,21 +1870,18 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 }
 
 
-// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
-//
-// Each instance implements core operations for working with the Rust `Arc<T>` and the
-// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
 //
 // There's some subtlety here, because we have to be careful not to operate on a Rust
 // struct after it has been dropped, and because we must expose a public API for freeing
 // theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
 //
-//   * Each instance holds an opaque pointer to the underlying Rust struct.
-//     Method calls need to read this pointer from the object's state and pass it in to
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
 //     the Rust FFI.
 //
-//   * When an instance is no longer needed, its pointer should be passed to a
+//   * When an instance is no longer needed, its handle should be passed to a
 //     special destructor function provided by the Rust FFI, which will drop the
 //     underlying Rust struct.
 //
@@ -1888,13 +1906,13 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 //      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
 //         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
 //
-// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// If we try to implement this with mutual exclusion on access to the handle, there is the
 // possibility of a race between a method call and a concurrent call to `destroy`:
 //
-//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
-//      before it can pass the pointer over the FFI to Rust.
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
 //    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
 //      a use-after-free.
 //
 // One possible solution would be to use a `ReadWriteLock`, with each method call taking
@@ -1948,69 +1966,6 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 
 
 /**
- * The cleaner interface for Object finalization code to run.
- * This is the entry point to any implementation that we're using.
- *
- * The cleaner registers objects and returns cleanables, so now we are
- * defining a `UniffiCleaner` with a `UniffiClenaer.Cleanable` to abstract the
- * different implmentations available at compile time.
- *
- * @suppress
- */
-interface UniffiCleaner {
-    interface Cleanable {
-        fun clean()
-    }
-
-    fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable
-
-    companion object
-}
-
-// The fallback Jna cleaner, which is available for both Android, and the JVM.
-private class UniffiJnaCleaner : UniffiCleaner {
-    private val cleaner = com.sun.jna.internal.Cleaner.getCleaner()
-
-    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
-        UniffiJnaCleanable(cleaner.register(value, cleanUpTask))
-}
-
-private class UniffiJnaCleanable(
-    private val cleanable: com.sun.jna.internal.Cleaner.Cleanable,
-) : UniffiCleaner.Cleanable {
-    override fun clean() = cleanable.clean()
-}
-
-// We decide at uniffi binding generation time whether we were
-// using Android or not.
-// There are further runtime checks to chose the correct implementation
-// of the cleaner.
-
-
-private fun UniffiCleaner.Companion.create(): UniffiCleaner =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        AndroidSystemCleaner()
-    } else {
-        UniffiJnaCleaner()
-    }
-
-// The SystemCleaner, available from API Level 33.
-// Some API Level 33 OSes do not support using it, so we require API Level 34.
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-private class AndroidSystemCleaner : UniffiCleaner {
-    val cleaner = android.system.SystemCleaner.cleaner()
-
-    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
-        AndroidSystemCleanable(cleaner.register(value, cleanUpTask))
-}
-
-@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-private class AndroidSystemCleanable(
-    private val cleanable: java.lang.ref.Cleaner.Cleanable,
-) : UniffiCleaner.Cleanable {
-    override fun clean() = cleanable.clean()
-}
-/**
  * Source/destination of a comic's cover (`cover.jpg`), used by the
  * `acerola/browse-cover/1` protocol. Separate from `FileSyncProvider` on purpose: covers are small
  * enough (thumbnail) to travel as a whole `Vec<u8>` in a single FFI call, without needing the
@@ -2042,29 +1997,46 @@ public interface CoverBrowseProvider {
  * enough (thumbnail) to travel as a whole `Vec<u8>` in a single FFI call, without needing the
  * opaque handle machinery that chapters (potentially hundreds of MB) require.
  */
-open class CoverBrowseProviderImpl: Disposable, AutoCloseable, CoverBrowseProvider {
+open class CoverBrowseProviderImpl: Disposable, AutoCloseable, CoverBrowseProvider
+{
 
-    constructor(pointer: Pointer) {
-        this.pointer = pointer
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
     }
 
     /**
+     * @suppress
+     *
      * This constructor can be used to instantiate a fake object. Only used for tests. Any
      * attempt to actually use an object constructed this way will fail as there is no
      * connected Rust object.
      */
     @Suppress("UNUSED_PARAMETER")
-    constructor(noPointer: NoPointer) {
-        this.pointer = null
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
     }
 
-    protected val pointer: Pointer?
-    protected val cleanable: UniffiCleaner.Cleanable
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
 
     override fun destroy() {
         // Only allow a single call to this method.
@@ -2072,7 +2044,7 @@ open class CoverBrowseProviderImpl: Disposable, AutoCloseable, CoverBrowseProvid
         if (this.wasDestroyed.compareAndSet(false, true)) {
             // This decrement always matches the initial count of 1 given at creation time.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
@@ -2082,7 +2054,7 @@ open class CoverBrowseProviderImpl: Disposable, AutoCloseable, CoverBrowseProvid
         this.destroy()
     }
 
-    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
         do {
@@ -2094,32 +2066,45 @@ open class CoverBrowseProviderImpl: Disposable, AutoCloseable, CoverBrowseProvid
                 throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
             }
         } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the pointer being freed concurrently.
+        // Now we can safely do the method call without the handle being freed concurrently.
         try {
-            return block(this.uniffiClonePointer())
+            return block(this.uniffiCloneHandle())
         } finally {
             // This decrement always matches the increment we performed above.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
 
     // Use a static inner class instead of a closure so as not to accidentally
     // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
         override fun run() {
-            pointer?.let { ptr ->
-                uniffiRustCall { status ->
-                    UniffiLib.INSTANCE.uniffi_acerola_fn_free_coverbrowseprovider(ptr, status)
-                }
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_acerola_fn_free_coverbrowseprovider(handle, status)
             }
         }
     }
 
-    fun uniffiClonePointer(): Pointer {
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
         return uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.uniffi_acerola_fn_clone_coverbrowseprovider(pointer!!, status)
+            UniffiLib.uniffi_acerola_fn_clone_coverbrowseprovider(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
         }
     }
 
@@ -2130,10 +2115,12 @@ open class CoverBrowseProviderImpl: Disposable, AutoCloseable, CoverBrowseProvid
      * `not_modified`/absent reply to the peer, no need to tell them apart on the wire.
      */override fun `getLocalCover`(`comicName`: kotlin.String): FfiCoverEntry {
             return FfiConverterTypeFfiCoverEntry.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_coverbrowseprovider_get_local_cover(
-        it, FfiConverterString.lower(`comicName`),_status)
+    UniffiLib.uniffi_acerola_fn_method_coverbrowseprovider_get_local_cover(
+        it,
+        
+        FfiConverterString.lower(`comicName`),_status)
 }
     }
     )
@@ -2148,10 +2135,15 @@ open class CoverBrowseProviderImpl: Disposable, AutoCloseable, CoverBrowseProvid
      * cached before triggering the fetch, this only persists what was already downloaded.
      */override fun `saveRemoteCover`(`peerId`: kotlin.String, `comicName`: kotlin.String, `coverVersion`: kotlin.Long, `bytes`: kotlin.ByteArray): kotlin.String {
             return FfiConverterString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_coverbrowseprovider_save_remote_cover(
-        it, FfiConverterString.lower(`peerId`),FfiConverterString.lower(`comicName`),FfiConverterLong.lower(`coverVersion`),FfiConverterByteArray.lower(`bytes`),_status)
+    UniffiLib.uniffi_acerola_fn_method_coverbrowseprovider_save_remote_cover(
+        it,
+        
+        FfiConverterString.lower(`peerId`),
+        FfiConverterString.lower(`comicName`),
+        FfiConverterLong.lower(`coverVersion`),
+        FfiConverterByteArray.lower(`bytes`),_status)
 }
     }
     )
@@ -2161,42 +2153,18 @@ open class CoverBrowseProviderImpl: Disposable, AutoCloseable, CoverBrowseProvid
     
 
     
+
+
     
+    
+    /**
+     * @suppress
+     */
     companion object
     
 }
-// Magic number for the Rust proxy to call using the same mechanism as every other method,
-// to free the callback once it's dropped by Rust.
-internal const val IDX_CALLBACK_FREE = 0
-// Callback return codes
-internal const val UNIFFI_CALLBACK_SUCCESS = 0
-internal const val UNIFFI_CALLBACK_ERROR = 1
-internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
 
-/**
- * @suppress
- */
-public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
-    internal val handleMap = UniffiHandleMap<CallbackInterface>()
 
-    internal fun drop(handle: Long) {
-        handleMap.remove(handle)
-    }
-
-    override fun lift(value: Long): CallbackInterface {
-        return handleMap.get(value)
-    }
-
-    override fun read(buf: ByteBuffer) = lift(buf.getLong())
-
-    override fun lower(value: CallbackInterface) = handleMap.insert(value)
-
-    override fun allocationSize(value: CallbackInterface) = 8UL
-
-    override fun write(value: CallbackInterface, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
 
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceCoverBrowseProvider {
@@ -2234,10 +2202,17 @@ internal object uniffiCallbackInterfaceCoverBrowseProvider {
         }
     }
 
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeCoverBrowseProvider.handleMap.clone(handle)
+        }
+    }
+
     internal var vtable = UniffiVTableCallbackInterfaceCoverBrowseProvider.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
         `getLocalCover`,
         `saveRemoteCover`,
-        uniffiFree,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -2250,48 +2225,54 @@ internal object uniffiCallbackInterfaceCoverBrowseProvider {
 /**
  * @suppress
  */
-public object FfiConverterTypeCoverBrowseProvider: FfiConverter<CoverBrowseProvider, Pointer> {
+public object FfiConverterTypeCoverBrowseProvider: FfiConverter<CoverBrowseProvider, Long> {
     internal val handleMap = UniffiHandleMap<CoverBrowseProvider>()
 
-    override fun lower(value: CoverBrowseProvider): Pointer {
-        return Pointer(handleMap.insert(value))
+    override fun lower(value: CoverBrowseProvider): Long {
+        if (value is CoverBrowseProviderImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
     }
 
-    override fun lift(value: Pointer): CoverBrowseProvider {
-        return CoverBrowseProviderImpl(value)
+    override fun lift(value: Long): CoverBrowseProvider {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return CoverBrowseProviderImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
     }
 
     override fun read(buf: ByteBuffer): CoverBrowseProvider {
-        // The Rust code always writes pointers as 8 bytes, and will
-        // fail to compile if they don't fit.
-        return lift(Pointer(buf.getLong()))
+        return lift(buf.getLong())
     }
 
     override fun allocationSize(value: CoverBrowseProvider) = 8UL
 
     override fun write(value: CoverBrowseProvider, buf: ByteBuffer) {
-        // The Rust code always expects pointers written as 8 bytes,
-        // and will fail to compile if they don't fit.
-        buf.putLong(Pointer.nativeValue(lower(value)))
+        buf.putLong(lower(value))
     }
 }
 
 
-// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
-//
-// Each instance implements core operations for working with the Rust `Arc<T>` and the
-// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
 //
 // There's some subtlety here, because we have to be careful not to operate on a Rust
 // struct after it has been dropped, and because we must expose a public API for freeing
 // theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
 //
-//   * Each instance holds an opaque pointer to the underlying Rust struct.
-//     Method calls need to read this pointer from the object's state and pass it in to
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
 //     the Rust FFI.
 //
-//   * When an instance is no longer needed, its pointer should be passed to a
+//   * When an instance is no longer needed, its handle should be passed to a
 //     special destructor function provided by the Rust FFI, which will drop the
 //     underlying Rust struct.
 //
@@ -2316,13 +2297,13 @@ public object FfiConverterTypeCoverBrowseProvider: FfiConverter<CoverBrowseProvi
 //      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
 //         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
 //
-// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// If we try to implement this with mutual exclusion on access to the handle, there is the
 // possibility of a race between a method call and a concurrent call to `destroy`:
 //
-//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
-//      before it can pass the pointer over the FFI to Rust.
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
 //    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
 //      a use-after-free.
 //
 // One possible solution would be to use a `ReadWriteLock`, with each method call taking
@@ -2478,29 +2459,46 @@ public interface FileSyncProvider {
  * Implemented in Kotlin against SAF/DocumentFile. Based on opaque handles (`i64`) because
  * streams do not cross the FFI boundary directly — Kotlin keeps a map of open handles.
  */
-open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
+open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider
+{
 
-    constructor(pointer: Pointer) {
-        this.pointer = pointer
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
     }
 
     /**
+     * @suppress
+     *
      * This constructor can be used to instantiate a fake object. Only used for tests. Any
      * attempt to actually use an object constructed this way will fail as there is no
      * connected Rust object.
      */
     @Suppress("UNUSED_PARAMETER")
-    constructor(noPointer: NoPointer) {
-        this.pointer = null
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
     }
 
-    protected val pointer: Pointer?
-    protected val cleanable: UniffiCleaner.Cleanable
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
 
     override fun destroy() {
         // Only allow a single call to this method.
@@ -2508,7 +2506,7 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
         if (this.wasDestroyed.compareAndSet(false, true)) {
             // This decrement always matches the initial count of 1 given at creation time.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
@@ -2518,7 +2516,7 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
         this.destroy()
     }
 
-    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
         do {
@@ -2530,32 +2528,45 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
                 throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
             }
         } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the pointer being freed concurrently.
+        // Now we can safely do the method call without the handle being freed concurrently.
         try {
-            return block(this.uniffiClonePointer())
+            return block(this.uniffiCloneHandle())
         } finally {
             // This decrement always matches the increment we performed above.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
 
     // Use a static inner class instead of a closure so as not to accidentally
     // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
         override fun run() {
-            pointer?.let { ptr ->
-                uniffiRustCall { status ->
-                    UniffiLib.INSTANCE.uniffi_acerola_fn_free_filesyncprovider(ptr, status)
-                }
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_acerola_fn_free_filesyncprovider(handle, status)
             }
         }
     }
 
-    fun uniffiClonePointer(): Pointer {
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
         return uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.uniffi_acerola_fn_clone_filesyncprovider(pointer!!, status)
+            UniffiLib.uniffi_acerola_fn_clone_filesyncprovider(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
         }
     }
 
@@ -2564,10 +2575,11 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * All local chapters with checksum/size, with natural key `(comic_name, chapter)`.
      */override fun `getFileManifest`(): List<FfiFileManifestEntry> {
             return FfiConverterSequenceTypeFfiFileManifestEntry.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_get_file_manifest(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_get_file_manifest(
+        it,
+        _status)
 }
     }
     )
@@ -2585,10 +2597,11 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * `FileSyncProviderImpl.getFileManifest()`.
      */override fun `getLibrarySummary`(): List<FfiComicSummaryEntry> {
             return FfiConverterSequenceTypeFfiComicSummaryEntry.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_get_library_summary(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_get_library_summary(
+        it,
+        _status)
 }
     }
     )
@@ -2600,10 +2613,13 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * Opens a local chapter for chunked reading (sending side). `-1` if not found.
      */override fun `openChapterForRead`(`comicName`: kotlin.String, `chapter`: kotlin.String): kotlin.Long {
             return FfiConverterLong.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_open_chapter_for_read(
-        it, FfiConverterString.lower(`comicName`),FfiConverterString.lower(`chapter`),_status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_open_chapter_for_read(
+        it,
+        
+        FfiConverterString.lower(`comicName`),
+        FfiConverterString.lower(`chapter`),_status)
 }
     }
     )
@@ -2615,10 +2631,13 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * Reads up to `chunk_size` bytes from the open handle; an empty `Vec` signals end of file.
      */override fun `readChapterChunk`(`handle`: kotlin.Long, `chunkSize`: kotlin.UInt): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_read_chapter_chunk(
-        it, FfiConverterLong.lower(`handle`),FfiConverterUInt.lower(`chunkSize`),_status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_read_chapter_chunk(
+        it,
+        
+        FfiConverterLong.lower(`handle`),
+        FfiConverterUInt.lower(`chunkSize`),_status)
 }
     }
     )
@@ -2630,10 +2649,12 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * Closes a read handle opened by `open_chapter_for_read`.
      */override fun `closeReadHandle`(`handle`: kotlin.Long)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_close_read_handle(
-        it, FfiConverterLong.lower(`handle`),_status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_close_read_handle(
+        it,
+        
+        FfiConverterLong.lower(`handle`),_status)
 }
     }
     
@@ -2647,10 +2668,16 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * original extension (.cbz/.cbr) of the sending side.
      */override fun `beginChapterWrite`(`comicName`: kotlin.String, `chapter`: kotlin.String, `fileName`: kotlin.String, `expectedChecksum`: kotlin.String, `sizeBytes`: kotlin.ULong): kotlin.Long {
             return FfiConverterLong.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_begin_chapter_write(
-        it, FfiConverterString.lower(`comicName`),FfiConverterString.lower(`chapter`),FfiConverterString.lower(`fileName`),FfiConverterString.lower(`expectedChecksum`),FfiConverterULong.lower(`sizeBytes`),_status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_begin_chapter_write(
+        it,
+        
+        FfiConverterString.lower(`comicName`),
+        FfiConverterString.lower(`chapter`),
+        FfiConverterString.lower(`fileName`),
+        FfiConverterString.lower(`expectedChecksum`),
+        FfiConverterULong.lower(`sizeBytes`),_status)
 }
     }
     )
@@ -2662,10 +2689,13 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * Writes a received chunk to the write handle opened by `begin_chapter_write`.
      */override fun `writeChapterChunk`(`handle`: kotlin.Long, `bytes`: kotlin.ByteArray): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_write_chapter_chunk(
-        it, FfiConverterLong.lower(`handle`),FfiConverterByteArray.lower(`bytes`),_status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_write_chapter_chunk(
+        it,
+        
+        FfiConverterLong.lower(`handle`),
+        FfiConverterByteArray.lower(`bytes`),_status)
 }
     }
     )
@@ -2677,10 +2707,12 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * Verifies the temp file's checksum and moves it to the final destination in `synced/`.
      */override fun `finalizeChapterWrite`(`handle`: kotlin.Long): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_finalize_chapter_write(
-        it, FfiConverterLong.lower(`handle`),_status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_finalize_chapter_write(
+        it,
+        
+        FfiConverterLong.lower(`handle`),_status)
 }
     }
     )
@@ -2692,10 +2724,12 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * Aborts an in-progress write (peer disconnected midway, checksum mismatch, etc).
      */override fun `abortChapterWrite`(`handle`: kotlin.Long)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_abort_chapter_write(
-        it, FfiConverterLong.lower(`handle`),_status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_abort_chapter_write(
+        it,
+        
+        FfiConverterLong.lower(`handle`),_status)
 }
     }
     
@@ -2709,10 +2743,11 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * (`infra/sync/messages.rs::FileExtraInfo`).
      */override fun `getExtrasManifest`(): List<FfiExtraManifestEntry> {
             return FfiConverterSequenceTypeFfiExtraManifestEntry.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_get_extras_manifest(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_get_extras_manifest(
+        it,
+        _status)
 }
     }
     )
@@ -2727,10 +2762,13 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * opaque, agnostic to chapter vs. extra.
      */override fun `openExtraForRead`(`comicName`: kotlin.String, `kind`: kotlin.String): kotlin.Long {
             return FfiConverterLong.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_open_extra_for_read(
-        it, FfiConverterString.lower(`comicName`),FfiConverterString.lower(`kind`),_status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_open_extra_for_read(
+        it,
+        
+        FfiConverterString.lower(`comicName`),
+        FfiConverterString.lower(`kind`),_status)
 }
     }
     )
@@ -2743,10 +2781,16 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * to write the received chunks.
      */override fun `beginExtraWrite`(`comicName`: kotlin.String, `kind`: kotlin.String, `fileName`: kotlin.String, `expectedChecksum`: kotlin.String, `sizeBytes`: kotlin.ULong): kotlin.Long {
             return FfiConverterLong.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_begin_extra_write(
-        it, FfiConverterString.lower(`comicName`),FfiConverterString.lower(`kind`),FfiConverterString.lower(`fileName`),FfiConverterString.lower(`expectedChecksum`),FfiConverterULong.lower(`sizeBytes`),_status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_begin_extra_write(
+        it,
+        
+        FfiConverterString.lower(`comicName`),
+        FfiConverterString.lower(`kind`),
+        FfiConverterString.lower(`fileName`),
+        FfiConverterString.lower(`expectedChecksum`),
+        FfiConverterULong.lower(`sizeBytes`),_status)
 }
     }
     )
@@ -2760,10 +2804,12 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * (plus metadata reprocessing) for the third.
      */override fun `finalizeExtraWrite`(`handle`: kotlin.Long): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_finalize_extra_write(
-        it, FfiConverterLong.lower(`handle`),_status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_finalize_extra_write(
+        it,
+        
+        FfiConverterLong.lower(`handle`),_status)
 }
     }
     )
@@ -2775,10 +2821,12 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
      * Aborts an in-progress extra write.
      */override fun `abortExtraWrite`(`handle`: kotlin.Long)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_filesyncprovider_abort_extra_write(
-        it, FfiConverterLong.lower(`handle`),_status)
+    UniffiLib.uniffi_acerola_fn_method_filesyncprovider_abort_extra_write(
+        it,
+        
+        FfiConverterLong.lower(`handle`),_status)
 }
     }
     
@@ -2787,10 +2835,17 @@ open class FileSyncProviderImpl: Disposable, AutoCloseable, FileSyncProvider {
     
 
     
+
+
     
+    
+    /**
+     * @suppress
+     */
     companion object
     
 }
+
 
 
 // Put the implementation in an object so we don't pollute the top-level namespace
@@ -2979,7 +3034,15 @@ internal object uniffiCallbackInterfaceFileSyncProvider {
         }
     }
 
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeFileSyncProvider.handleMap.clone(handle)
+        }
+    }
+
     internal var vtable = UniffiVTableCallbackInterfaceFileSyncProvider.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
         `getFileManifest`,
         `getLibrarySummary`,
         `openChapterForRead`,
@@ -2994,7 +3057,6 @@ internal object uniffiCallbackInterfaceFileSyncProvider {
         `beginExtraWrite`,
         `finalizeExtraWrite`,
         `abortExtraWrite`,
-        uniffiFree,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -3007,48 +3069,54 @@ internal object uniffiCallbackInterfaceFileSyncProvider {
 /**
  * @suppress
  */
-public object FfiConverterTypeFileSyncProvider: FfiConverter<FileSyncProvider, Pointer> {
+public object FfiConverterTypeFileSyncProvider: FfiConverter<FileSyncProvider, Long> {
     internal val handleMap = UniffiHandleMap<FileSyncProvider>()
 
-    override fun lower(value: FileSyncProvider): Pointer {
-        return Pointer(handleMap.insert(value))
+    override fun lower(value: FileSyncProvider): Long {
+        if (value is FileSyncProviderImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
     }
 
-    override fun lift(value: Pointer): FileSyncProvider {
-        return FileSyncProviderImpl(value)
+    override fun lift(value: Long): FileSyncProvider {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return FileSyncProviderImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
     }
 
     override fun read(buf: ByteBuffer): FileSyncProvider {
-        // The Rust code always writes pointers as 8 bytes, and will
-        // fail to compile if they don't fit.
-        return lift(Pointer(buf.getLong()))
+        return lift(buf.getLong())
     }
 
     override fun allocationSize(value: FileSyncProvider) = 8UL
 
     override fun write(value: FileSyncProvider, buf: ByteBuffer) {
-        // The Rust code always expects pointers written as 8 bytes,
-        // and will fail to compile if they don't fit.
-        buf.putLong(Pointer.nativeValue(lower(value)))
+        buf.putLong(lower(value))
     }
 }
 
 
-// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
-//
-// Each instance implements core operations for working with the Rust `Arc<T>` and the
-// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
 //
 // There's some subtlety here, because we have to be careful not to operate on a Rust
 // struct after it has been dropped, and because we must expose a public API for freeing
 // theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
 //
-//   * Each instance holds an opaque pointer to the underlying Rust struct.
-//     Method calls need to read this pointer from the object's state and pass it in to
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
 //     the Rust FFI.
 //
-//   * When an instance is no longer needed, its pointer should be passed to a
+//   * When an instance is no longer needed, its handle should be passed to a
 //     special destructor function provided by the Rust FFI, which will drop the
 //     underlying Rust struct.
 //
@@ -3073,13 +3141,13 @@ public object FfiConverterTypeFileSyncProvider: FfiConverter<FileSyncProvider, P
 //      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
 //         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
 //
-// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// If we try to implement this with mutual exclusion on access to the handle, there is the
 // possibility of a race between a method call and a concurrent call to `destroy`:
 //
-//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
-//      before it can pass the pointer over the FFI to Rust.
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
 //    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
 //      a use-after-free.
 //
 // One possible solution would be to use a `ReadWriteLock`, with each method call taking
@@ -3199,29 +3267,46 @@ public interface HistorySyncProvider {
  * Source/destination of the reading history data (`reading_history` + `chapter_read`) used
  * by the `acerola/sync-history/1` protocol. Implemented in Kotlin against Room.
  */
-open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvider {
+open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvider
+{
 
-    constructor(pointer: Pointer) {
-        this.pointer = pointer
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
     }
 
     /**
+     * @suppress
+     *
      * This constructor can be used to instantiate a fake object. Only used for tests. Any
      * attempt to actually use an object constructed this way will fail as there is no
      * connected Rust object.
      */
     @Suppress("UNUSED_PARAMETER")
-    constructor(noPointer: NoPointer) {
-        this.pointer = null
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
     }
 
-    protected val pointer: Pointer?
-    protected val cleanable: UniffiCleaner.Cleanable
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
 
     override fun destroy() {
         // Only allow a single call to this method.
@@ -3229,7 +3314,7 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
         if (this.wasDestroyed.compareAndSet(false, true)) {
             // This decrement always matches the initial count of 1 given at creation time.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
@@ -3239,7 +3324,7 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
         this.destroy()
     }
 
-    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
         do {
@@ -3251,32 +3336,45 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
                 throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
             }
         } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the pointer being freed concurrently.
+        // Now we can safely do the method call without the handle being freed concurrently.
         try {
-            return block(this.uniffiClonePointer())
+            return block(this.uniffiCloneHandle())
         } finally {
             // This decrement always matches the increment we performed above.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
 
     // Use a static inner class instead of a closure so as not to accidentally
     // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
         override fun run() {
-            pointer?.let { ptr ->
-                uniffiRustCall { status ->
-                    UniffiLib.INSTANCE.uniffi_acerola_fn_free_historysyncprovider(ptr, status)
-                }
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_acerola_fn_free_historysyncprovider(handle, status)
             }
         }
     }
 
-    fun uniffiClonePointer(): Pointer {
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
         return uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.uniffi_acerola_fn_clone_historysyncprovider(pointer!!, status)
+            UniffiLib.uniffi_acerola_fn_clone_historysyncprovider(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
         }
     }
 
@@ -3285,10 +3383,11 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
      * All local reading progress rows, with natural key (comic name).
      */override fun `getReadingProgress`(): List<FfiReadingProgressEntry> {
             return FfiConverterSequenceTypeFfiReadingProgressEntry.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_historysyncprovider_get_reading_progress(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_historysyncprovider_get_reading_progress(
+        it,
+        _status)
 }
     }
     )
@@ -3300,10 +3399,11 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
      * All local rows of chapters marked as read, with natural key.
      */override fun `getChaptersRead`(): List<FfiChapterReadEntry> {
             return FfiConverterSequenceTypeFfiChapterReadEntry.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_historysyncprovider_get_chapters_read(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_historysyncprovider_get_chapters_read(
+        it,
+        _status)
 }
     }
     )
@@ -3318,10 +3418,12 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
      * when the comic does not exist locally or never had saved progress.
      */override fun `getReadingProgressForComic`(`comicName`: kotlin.String): FfiReadingProgressEntry? {
             return FfiConverterOptionalTypeFfiReadingProgressEntry.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_historysyncprovider_get_reading_progress_for_comic(
-        it, FfiConverterString.lower(`comicName`),_status)
+    UniffiLib.uniffi_acerola_fn_method_historysyncprovider_get_reading_progress_for_comic(
+        it,
+        
+        FfiConverterString.lower(`comicName`),_status)
 }
     }
     )
@@ -3337,10 +3439,13 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
      * `None`) to keep the same return shape as `get_reading_progress`.
      */override fun `getReadingProgressForChapters`(`comicName`: kotlin.String, `chapterSorts`: List<kotlin.String>): List<FfiReadingProgressEntry> {
             return FfiConverterSequenceTypeFfiReadingProgressEntry.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_historysyncprovider_get_reading_progress_for_chapters(
-        it, FfiConverterString.lower(`comicName`),FfiConverterSequenceString.lower(`chapterSorts`),_status)
+    UniffiLib.uniffi_acerola_fn_method_historysyncprovider_get_reading_progress_for_chapters(
+        it,
+        
+        FfiConverterString.lower(`comicName`),
+        FfiConverterSequenceString.lower(`chapterSorts`),_status)
 }
     }
     )
@@ -3354,10 +3459,13 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
      * library.
      */override fun `getChaptersReadForChapters`(`comicName`: kotlin.String, `chapterSorts`: List<kotlin.String>): List<FfiChapterReadEntry> {
             return FfiConverterSequenceTypeFfiChapterReadEntry.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_historysyncprovider_get_chapters_read_for_chapters(
-        it, FfiConverterString.lower(`comicName`),FfiConverterSequenceString.lower(`chapterSorts`),_status)
+    UniffiLib.uniffi_acerola_fn_method_historysyncprovider_get_chapters_read_for_chapters(
+        it,
+        
+        FfiConverterString.lower(`comicName`),
+        FfiConverterSequenceString.lower(`chapterSorts`),_status)
 }
     }
     )
@@ -3372,10 +3480,12 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
      * marker) gave no error signal even when the peer never had that comic.
      */override fun `comicExists`(`comicName`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_historysyncprovider_comic_exists(
-        it, FfiConverterString.lower(`comicName`),_status)
+    UniffiLib.uniffi_acerola_fn_method_historysyncprovider_comic_exists(
+        it,
+        
+        FfiConverterString.lower(`comicName`),_status)
 }
     }
     )
@@ -3388,10 +3498,12 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
      * Returns `false` if the referenced comic does not exist locally (entry ignored).
      */override fun `applyReadingProgress`(`entry`: FfiReadingProgressEntry): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_historysyncprovider_apply_reading_progress(
-        it, FfiConverterTypeFfiReadingProgressEntry.lower(`entry`),_status)
+    UniffiLib.uniffi_acerola_fn_method_historysyncprovider_apply_reading_progress(
+        it,
+        
+        FfiConverterTypeFfiReadingProgressEntry.lower(`entry`),_status)
 }
     }
     )
@@ -3404,10 +3516,12 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
      * Returns `false` if the referenced comic does not exist locally (entry ignored).
      */override fun `applyChapterRead`(`entry`: FfiChapterReadEntry): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_historysyncprovider_apply_chapter_read(
-        it, FfiConverterTypeFfiChapterReadEntry.lower(`entry`),_status)
+    UniffiLib.uniffi_acerola_fn_method_historysyncprovider_apply_chapter_read(
+        it,
+        
+        FfiConverterTypeFfiChapterReadEntry.lower(`entry`),_status)
 }
     }
     )
@@ -3417,10 +3531,17 @@ open class HistorySyncProviderImpl: Disposable, AutoCloseable, HistorySyncProvid
     
 
     
+
+
     
+    
+    /**
+     * @suppress
+     */
     companion object
     
 }
+
 
 
 // Put the implementation in an object so we don't pollute the top-level namespace
@@ -3528,7 +3649,15 @@ internal object uniffiCallbackInterfaceHistorySyncProvider {
         }
     }
 
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeHistorySyncProvider.handleMap.clone(handle)
+        }
+    }
+
     internal var vtable = UniffiVTableCallbackInterfaceHistorySyncProvider.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
         `getReadingProgress`,
         `getChaptersRead`,
         `getReadingProgressForComic`,
@@ -3537,7 +3666,6 @@ internal object uniffiCallbackInterfaceHistorySyncProvider {
         `comicExists`,
         `applyReadingProgress`,
         `applyChapterRead`,
-        uniffiFree,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -3550,48 +3678,54 @@ internal object uniffiCallbackInterfaceHistorySyncProvider {
 /**
  * @suppress
  */
-public object FfiConverterTypeHistorySyncProvider: FfiConverter<HistorySyncProvider, Pointer> {
+public object FfiConverterTypeHistorySyncProvider: FfiConverter<HistorySyncProvider, Long> {
     internal val handleMap = UniffiHandleMap<HistorySyncProvider>()
 
-    override fun lower(value: HistorySyncProvider): Pointer {
-        return Pointer(handleMap.insert(value))
+    override fun lower(value: HistorySyncProvider): Long {
+        if (value is HistorySyncProviderImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
     }
 
-    override fun lift(value: Pointer): HistorySyncProvider {
-        return HistorySyncProviderImpl(value)
+    override fun lift(value: Long): HistorySyncProvider {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return HistorySyncProviderImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
     }
 
     override fun read(buf: ByteBuffer): HistorySyncProvider {
-        // The Rust code always writes pointers as 8 bytes, and will
-        // fail to compile if they don't fit.
-        return lift(Pointer(buf.getLong()))
+        return lift(buf.getLong())
     }
 
     override fun allocationSize(value: HistorySyncProvider) = 8UL
 
     override fun write(value: HistorySyncProvider, buf: ByteBuffer) {
-        // The Rust code always expects pointers written as 8 bytes,
-        // and will fail to compile if they don't fit.
-        buf.putLong(Pointer.nativeValue(lower(value)))
+        buf.putLong(lower(value))
     }
 }
 
 
-// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
-//
-// Each instance implements core operations for working with the Rust `Arc<T>` and the
-// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
 //
 // There's some subtlety here, because we have to be careful not to operate on a Rust
 // struct after it has been dropped, and because we must expose a public API for freeing
 // theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
 //
-//   * Each instance holds an opaque pointer to the underlying Rust struct.
-//     Method calls need to read this pointer from the object's state and pass it in to
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
 //     the Rust FFI.
 //
-//   * When an instance is no longer needed, its pointer should be passed to a
+//   * When an instance is no longer needed, its handle should be passed to a
 //     special destructor function provided by the Rust FFI, which will drop the
 //     underlying Rust struct.
 //
@@ -3616,13 +3750,13 @@ public object FfiConverterTypeHistorySyncProvider: FfiConverter<HistorySyncProvi
 //      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
 //         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
 //
-// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// If we try to implement this with mutual exclusion on access to the handle, there is the
 // possibility of a race between a method call and a concurrent call to `destroy`:
 //
-//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
-//      before it can pass the pointer over the FFI to Rust.
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
 //    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
 //      a use-after-free.
 //
 // One possible solution would be to use a `ReadWriteLock`, with each method call taking
@@ -3682,29 +3816,46 @@ public interface P2pCallback {
     companion object
 }
 
-open class P2pCallbackImpl: Disposable, AutoCloseable, P2pCallback {
+open class P2pCallbackImpl: Disposable, AutoCloseable, P2pCallback
+{
 
-    constructor(pointer: Pointer) {
-        this.pointer = pointer
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
     }
 
     /**
+     * @suppress
+     *
      * This constructor can be used to instantiate a fake object. Only used for tests. Any
      * attempt to actually use an object constructed this way will fail as there is no
      * connected Rust object.
      */
     @Suppress("UNUSED_PARAMETER")
-    constructor(noPointer: NoPointer) {
-        this.pointer = null
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
     }
 
-    protected val pointer: Pointer?
-    protected val cleanable: UniffiCleaner.Cleanable
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
 
     override fun destroy() {
         // Only allow a single call to this method.
@@ -3712,7 +3863,7 @@ open class P2pCallbackImpl: Disposable, AutoCloseable, P2pCallback {
         if (this.wasDestroyed.compareAndSet(false, true)) {
             // This decrement always matches the initial count of 1 given at creation time.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
@@ -3722,7 +3873,7 @@ open class P2pCallbackImpl: Disposable, AutoCloseable, P2pCallback {
         this.destroy()
     }
 
-    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
         do {
@@ -3734,41 +3885,57 @@ open class P2pCallbackImpl: Disposable, AutoCloseable, P2pCallback {
                 throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
             }
         } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the pointer being freed concurrently.
+        // Now we can safely do the method call without the handle being freed concurrently.
         try {
-            return block(this.uniffiClonePointer())
+            return block(this.uniffiCloneHandle())
         } finally {
             // This decrement always matches the increment we performed above.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
 
     // Use a static inner class instead of a closure so as not to accidentally
     // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
         override fun run() {
-            pointer?.let { ptr ->
-                uniffiRustCall { status ->
-                    UniffiLib.INSTANCE.uniffi_acerola_fn_free_p2pcallback(ptr, status)
-                }
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_acerola_fn_free_p2pcallback(handle, status)
             }
         }
     }
 
-    fun uniffiClonePointer(): Pointer {
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
         return uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.uniffi_acerola_fn_clone_p2pcallback(pointer!!, status)
+            UniffiLib.uniffi_acerola_fn_clone_p2pcallback(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
         }
     }
 
     override fun `onEvent`(`event`: kotlin.String, `data`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pcallback_on_event(
-        it, FfiConverterString.lower(`event`),FfiConverterString.lower(`data`),_status)
+    UniffiLib.uniffi_acerola_fn_method_p2pcallback_on_event(
+        it,
+        
+        FfiConverterString.lower(`event`),
+        FfiConverterString.lower(`data`),_status)
 }
     }
     
@@ -3777,10 +3944,17 @@ open class P2pCallbackImpl: Disposable, AutoCloseable, P2pCallback {
     
 
     
+
+
     
+    
+    /**
+     * @suppress
+     */
     companion object
     
 }
+
 
 
 // Put the implementation in an object so we don't pollute the top-level namespace
@@ -3805,9 +3979,16 @@ internal object uniffiCallbackInterfaceP2PCallback {
         }
     }
 
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeP2PCallback.handleMap.clone(handle)
+        }
+    }
+
     internal var vtable = UniffiVTableCallbackInterfaceP2pCallback.UniffiByValue(
-        `onEvent`,
         uniffiFree,
+        uniffiClone,
+        `onEvent`,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -3820,48 +4001,54 @@ internal object uniffiCallbackInterfaceP2PCallback {
 /**
  * @suppress
  */
-public object FfiConverterTypeP2PCallback: FfiConverter<P2pCallback, Pointer> {
+public object FfiConverterTypeP2PCallback: FfiConverter<P2pCallback, Long> {
     internal val handleMap = UniffiHandleMap<P2pCallback>()
 
-    override fun lower(value: P2pCallback): Pointer {
-        return Pointer(handleMap.insert(value))
+    override fun lower(value: P2pCallback): Long {
+        if (value is P2pCallbackImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
     }
 
-    override fun lift(value: Pointer): P2pCallback {
-        return P2pCallbackImpl(value)
+    override fun lift(value: Long): P2pCallback {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return P2pCallbackImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
     }
 
     override fun read(buf: ByteBuffer): P2pCallback {
-        // The Rust code always writes pointers as 8 bytes, and will
-        // fail to compile if they don't fit.
-        return lift(Pointer(buf.getLong()))
+        return lift(buf.getLong())
     }
 
     override fun allocationSize(value: P2pCallback) = 8UL
 
     override fun write(value: P2pCallback, buf: ByteBuffer) {
-        // The Rust code always expects pointers written as 8 bytes,
-        // and will fail to compile if they don't fit.
-        buf.putLong(Pointer.nativeValue(lower(value)))
+        buf.putLong(lower(value))
     }
 }
 
 
-// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
-//
-// Each instance implements core operations for working with the Rust `Arc<T>` and the
-// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
 //
 // There's some subtlety here, because we have to be careful not to operate on a Rust
 // struct after it has been dropped, and because we must expose a public API for freeing
 // theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
 //
-//   * Each instance holds an opaque pointer to the underlying Rust struct.
-//     Method calls need to read this pointer from the object's state and pass it in to
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
 //     the Rust FFI.
 //
-//   * When an instance is no longer needed, its pointer should be passed to a
+//   * When an instance is no longer needed, its handle should be passed to a
 //     special destructor function provided by the Rust FFI, which will drop the
 //     underlying Rust struct.
 //
@@ -3886,13 +4073,13 @@ public object FfiConverterTypeP2PCallback: FfiConverter<P2pCallback, Pointer> {
 //      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
 //         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
 //
-// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// If we try to implement this with mutual exclusion on access to the handle, there is the
 // possibility of a race between a method call and a concurrent call to `destroy`:
 //
-//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
-//      before it can pass the pointer over the FFI to Rust.
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
 //    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
 //      a use-after-free.
 //
 // One possible solution would be to use a `ReadWriteLock`, with each method call taking
@@ -4085,36 +4272,64 @@ public interface P2pNodeInterface {
     companion object
 }
 
-open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
+open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface
+{
 
-    constructor(pointer: Pointer) {
-        this.pointer = pointer
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
     }
 
     /**
+     * @suppress
+     *
      * This constructor can be used to instantiate a fake object. Only used for tests. Any
      * attempt to actually use an object constructed this way will fail as there is no
      * connected Rust object.
      */
     @Suppress("UNUSED_PARAMETER")
-    constructor(noPointer: NoPointer) {
-        this.pointer = null
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
     }
     constructor(`callback`: P2pCallback, `legacyDataDir`: kotlin.String?, `blobsDir`: kotlin.String, `relaySettings`: FfiRelaySettings, `deviceName`: kotlin.String, `deviceVersion`: kotlin.String, `secureStore`: SecureBlobStore, `historyProvider`: HistorySyncProvider, `fileProvider`: FileSyncProvider, `coverProvider`: CoverBrowseProvider) :
-        this(
+        this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_constructor_p2pnode_new(
-        FfiConverterTypeP2PCallback.lower(`callback`),FfiConverterOptionalString.lower(`legacyDataDir`),FfiConverterString.lower(`blobsDir`),FfiConverterTypeFfiRelaySettings.lower(`relaySettings`),FfiConverterString.lower(`deviceName`),FfiConverterString.lower(`deviceVersion`),FfiConverterTypeSecureBlobStore.lower(`secureStore`),FfiConverterTypeHistorySyncProvider.lower(`historyProvider`),FfiConverterTypeFileSyncProvider.lower(`fileProvider`),FfiConverterTypeCoverBrowseProvider.lower(`coverProvider`),_status)
+    UniffiLib.uniffi_acerola_fn_constructor_p2pnode_new(
+    
+        
+        FfiConverterTypeP2PCallback.lower(`callback`),
+        FfiConverterOptionalString.lower(`legacyDataDir`),
+        FfiConverterString.lower(`blobsDir`),
+        FfiConverterTypeFfiRelaySettings.lower(`relaySettings`),
+        FfiConverterString.lower(`deviceName`),
+        FfiConverterString.lower(`deviceVersion`),
+        FfiConverterTypeSecureBlobStore.lower(`secureStore`),
+        FfiConverterTypeHistorySyncProvider.lower(`historyProvider`),
+        FfiConverterTypeFileSyncProvider.lower(`fileProvider`),
+        FfiConverterTypeCoverBrowseProvider.lower(`coverProvider`),_status)
 }
     )
 
-    protected val pointer: Pointer?
-    protected val cleanable: UniffiCleaner.Cleanable
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
 
     override fun destroy() {
         // Only allow a single call to this method.
@@ -4122,7 +4337,7 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
         if (this.wasDestroyed.compareAndSet(false, true)) {
             // This decrement always matches the initial count of 1 given at creation time.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
@@ -4132,7 +4347,7 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
         this.destroy()
     }
 
-    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
         do {
@@ -4144,32 +4359,45 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
                 throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
             }
         } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the pointer being freed concurrently.
+        // Now we can safely do the method call without the handle being freed concurrently.
         try {
-            return block(this.uniffiClonePointer())
+            return block(this.uniffiCloneHandle())
         } finally {
             // This decrement always matches the increment we performed above.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
 
     // Use a static inner class instead of a closure so as not to accidentally
     // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
         override fun run() {
-            pointer?.let { ptr ->
-                uniffiRustCall { status ->
-                    UniffiLib.INSTANCE.uniffi_acerola_fn_free_p2pnode(ptr, status)
-                }
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_acerola_fn_free_p2pnode(handle, status)
             }
         }
     }
 
-    fun uniffiClonePointer(): Pointer {
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
         return uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.uniffi_acerola_fn_clone_p2pnode(pointer!!, status)
+            UniffiLib.uniffi_acerola_fn_clone_p2pnode(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
         }
     }
 
@@ -4183,10 +4411,12 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      */
     @Throws(RelayTicketException::class)override fun `applyRelaySettings`(`relaySettings`: FfiRelaySettings)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(RelayTicketException) { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_apply_relay_settings(
-        it, FfiConverterTypeFfiRelaySettings.lower(`relaySettings`),_status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_apply_relay_settings(
+        it,
+        
+        FfiConverterTypeFfiRelaySettings.lower(`relaySettings`),_status)
 }
     }
     
@@ -4201,10 +4431,14 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * `browse:cover:result`/`browse:cover:error` (see `protocol::cover_browse`).
      */override fun `browseCover`(`peerAddr`: FfiPeerAddr, `comicName`: kotlin.String, `knownVersion`: kotlin.Long?)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_browse_cover(
-        it, FfiConverterTypeFfiPeerAddr.lower(`peerAddr`),FfiConverterString.lower(`comicName`),FfiConverterOptionalLong.lower(`knownVersion`),_status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_browse_cover(
+        it,
+        
+        FfiConverterTypeFfiPeerAddr.lower(`peerAddr`),
+        FfiConverterString.lower(`comicName`),
+        FfiConverterOptionalLong.lower(`knownVersion`),_status)
 }
     }
     
@@ -4217,10 +4451,12 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * `browse:library:result`/`browse:library:error` (see `protocol::library_browse`).
      */override fun `browseLibrary`(`peerAddr`: FfiPeerAddr)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_browse_library(
-        it, FfiConverterTypeFfiPeerAddr.lower(`peerAddr`),_status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_browse_library(
+        it,
+        
+        FfiConverterTypeFfiPeerAddr.lower(`peerAddr`),_status)
 }
     }
     
@@ -4231,10 +4467,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * Removes the saved ticket — used when the user turns the source off or replaces it with a new one.
      */override fun `clearIrohServicesTicket`()
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_clear_iroh_services_ticket(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_clear_iroh_services_ticket(
+        it,
+        _status)
 }
     }
     
@@ -4242,10 +4479,13 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
 
     override fun `connect`(`peerAddr`: FfiPeerAddr, `alpn`: kotlin.ByteArray)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_connect(
-        it, FfiConverterTypeFfiPeerAddr.lower(`peerAddr`),FfiConverterByteArray.lower(`alpn`),_status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_connect(
+        it,
+        
+        FfiConverterTypeFfiPeerAddr.lower(`peerAddr`),
+        FfiConverterByteArray.lower(`alpn`),_status)
 }
     }
     
@@ -4253,10 +4493,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
 
     override fun `getConnectedPeers`(): Map<kotlin.String, List<kotlin.ByteArray>> {
             return FfiConverterMapStringSequenceByteArray.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_get_connected_peers(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_get_connected_peers(
+        it,
+        _status)
 }
     }
     )
@@ -4265,10 +4506,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
 
     override fun `getConnectedPeersWithInfo`(): List<FfiConnectedPeer> {
             return FfiConverterSequenceTypeFfiConnectedPeer.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_get_connected_peers_with_info(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_get_connected_peers_with_info(
+        it,
+        _status)
 }
     }
     )
@@ -4277,10 +4519,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
 
     override fun `getLocalAddr`(): FfiPeerAddr {
             return FfiConverterTypeFfiPeerAddr.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_get_local_addr(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_get_local_addr(
+        it,
+        _status)
 }
     }
     )
@@ -4289,10 +4532,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
 
     override fun `getLocalId`(): kotlin.String {
             return FfiConverterString.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_get_local_id(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_get_local_id(
+        it,
+        _status)
 }
     }
     )
@@ -4301,10 +4545,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
 
     override fun `getMode`(): FfiNetworkMode {
             return FfiConverterTypeFfiNetworkMode.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_get_mode(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_get_mode(
+        it,
+        _status)
 }
     }
     )
@@ -4320,10 +4565,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * devices" in the UI.
      */override fun `getPairedPeers`(): List<FfiPairedPeer> {
             return FfiConverterSequenceTypeFfiPairedPeer.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_get_paired_peers(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_get_paired_peers(
+        it,
+        _status)
 }
     }
     )
@@ -4336,10 +4582,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * `services.iroh.computer` — never returns the value itself (it is a real credential).
      */override fun `hasIrohServicesTicket`(): kotlin.Boolean {
             return FfiConverterBoolean.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_has_iroh_services_ticket(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_has_iroh_services_ticket(
+        it,
+        _status)
 }
     }
     )
@@ -4357,10 +4604,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * `NetworkCallback` (see `P2pService`).
      */override fun `notifyNetworkChange`()
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_notify_network_change(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_notify_network_change(
+        it,
+        _status)
 }
     }
     
@@ -4374,10 +4622,12 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * TOFU flow as a never-seen device (see `trust_store::SecureTrustedStore::remove`).
      */override fun `removePairedPeer`(`id`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_remove_paired_peer(
-        it, FfiConverterString.lower(`id`),_status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_remove_paired_peer(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
 }
     }
     
@@ -4395,10 +4645,12 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * panics instead of returning a handleable error — same as `P2PNode::new` today.
      */override fun `restart`(`relaySettings`: FfiRelaySettings)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_restart(
-        it, FfiConverterTypeFfiRelaySettings.lower(`relaySettings`),_status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_restart(
+        it,
+        
+        FfiConverterTypeFfiRelaySettings.lower(`relaySettings`),_status)
 }
     }
     
@@ -4411,10 +4663,12 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      */
     @Throws(RelayTicketException::class)override fun `setIrohServicesTicket`(`ticket`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(RelayTicketException) { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_set_iroh_services_ticket(
-        it, FfiConverterString.lower(`ticket`),_status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_set_iroh_services_ticket(
+        it,
+        
+        FfiConverterString.lower(`ticket`),_status)
 }
     }
     
@@ -4431,10 +4685,12 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * next `P2PNode::new`.
      */override fun `setLocalDeviceName`(`name`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_set_local_device_name(
-        it, FfiConverterString.lower(`name`),_status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_set_local_device_name(
+        it,
+        
+        FfiConverterString.lower(`name`),_status)
 }
     }
     
@@ -4442,10 +4698,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
 
     override fun `shutdown`()
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_shutdown(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_shutdown(
+        it,
+        _status)
 }
     }
     
@@ -4453,10 +4710,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
 
     override fun `switchToLocal`()
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_switch_to_local(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_switch_to_local(
+        it,
+        _status)
 }
     }
     
@@ -4464,10 +4722,11 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
 
     override fun `switchToRelay`()
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_switch_to_relay(
-        it, _status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_switch_to_relay(
+        it,
+        _status)
 }
     }
     
@@ -4489,10 +4748,15 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * (see `ComicViewModel`), since the manifest exchanged on the wire uses labels, not `chapter_sort`.
      */override fun `syncComic`(`peerAddr`: FfiPeerAddr, `comicName`: kotlin.String, `direction`: FfiSyncDirection, `chapters`: List<kotlin.String>)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_sync_comic(
-        it, FfiConverterTypeFfiPeerAddr.lower(`peerAddr`),FfiConverterString.lower(`comicName`),FfiConverterTypeFfiSyncDirection.lower(`direction`),FfiConverterSequenceString.lower(`chapters`),_status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_sync_comic(
+        it,
+        
+        FfiConverterTypeFfiPeerAddr.lower(`peerAddr`),
+        FfiConverterString.lower(`comicName`),
+        FfiConverterTypeFfiSyncDirection.lower(`direction`),
+        FfiConverterSequenceString.lower(`chapters`),_status)
 }
     }
     
@@ -4506,10 +4770,14 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
      * Same technique as `sync_comic`: stores the pending scope BEFORE connecting.
      */override fun `syncHistoryEntry`(`peerAddr`: FfiPeerAddr, `comicName`: kotlin.String, `chapterSorts`: List<kotlin.String>)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_p2pnode_sync_history_entry(
-        it, FfiConverterTypeFfiPeerAddr.lower(`peerAddr`),FfiConverterString.lower(`comicName`),FfiConverterSequenceString.lower(`chapterSorts`),_status)
+    UniffiLib.uniffi_acerola_fn_method_p2pnode_sync_history_entry(
+        it,
+        
+        FfiConverterTypeFfiPeerAddr.lower(`peerAddr`),
+        FfiConverterString.lower(`comicName`),
+        FfiConverterSequenceString.lower(`chapterSorts`),_status)
 }
     }
     
@@ -4518,55 +4786,54 @@ open class P2pNode: Disposable, AutoCloseable, P2pNodeInterface {
     
 
     
+
+
     
+    
+    /**
+     * @suppress
+     */
     companion object
     
 }
 
+
 /**
  * @suppress
  */
-public object FfiConverterTypeP2PNode: FfiConverter<P2pNode, Pointer> {
-
-    override fun lower(value: P2pNode): Pointer {
-        return value.uniffiClonePointer()
+public object FfiConverterTypeP2PNode: FfiConverter<P2pNode, Long> {
+    override fun lower(value: P2pNode): Long {
+        return value.uniffiCloneHandle()
     }
 
-    override fun lift(value: Pointer): P2pNode {
-        return P2pNode(value)
+    override fun lift(value: Long): P2pNode {
+        return P2pNode(UniffiWithHandle, value)
     }
 
     override fun read(buf: ByteBuffer): P2pNode {
-        // The Rust code always writes pointers as 8 bytes, and will
-        // fail to compile if they don't fit.
-        return lift(Pointer(buf.getLong()))
+        return lift(buf.getLong())
     }
 
     override fun allocationSize(value: P2pNode) = 8UL
 
     override fun write(value: P2pNode, buf: ByteBuffer) {
-        // The Rust code always expects pointers written as 8 bytes,
-        // and will fail to compile if they don't fit.
-        buf.putLong(Pointer.nativeValue(lower(value)))
+        buf.putLong(lower(value))
     }
 }
 
 
-// This template implements a class for working with a Rust struct via a Pointer/Arc<T>
+// This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
-//
-// Each instance implements core operations for working with the Rust `Arc<T>` and the
-// Kotlin Pointer to work with the live Rust struct on the other side of the FFI.
 //
 // There's some subtlety here, because we have to be careful not to operate on a Rust
 // struct after it has been dropped, and because we must expose a public API for freeing
 // theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
 //
-//   * Each instance holds an opaque pointer to the underlying Rust struct.
-//     Method calls need to read this pointer from the object's state and pass it in to
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
 //     the Rust FFI.
 //
-//   * When an instance is no longer needed, its pointer should be passed to a
+//   * When an instance is no longer needed, its handle should be passed to a
 //     special destructor function provided by the Rust FFI, which will drop the
 //     underlying Rust struct.
 //
@@ -4591,13 +4858,13 @@ public object FfiConverterTypeP2PNode: FfiConverter<P2pNode, Pointer> {
 //      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
 //         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
 //
-// If we try to implement this with mutual exclusion on access to the pointer, there is the
+// If we try to implement this with mutual exclusion on access to the handle, there is the
 // possibility of a race between a method call and a concurrent call to `destroy`:
 //
-//    * Thread A starts a method call, reads the value of the pointer, but is interrupted
-//      before it can pass the pointer over the FFI to Rust.
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
 //    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read pointer value to Rust and triggering
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
 //      a use-after-free.
 //
 // One possible solution would be to use a `ReadWriteLock`, with each method call taking
@@ -4691,29 +4958,46 @@ public interface SecureBlobStore {
  * Plain key/value — the whole layout (which keys exist, JSON format of each) is
  * decided on the Rust side, Kotlin only does opaque storage.
  */
-open class SecureBlobStoreImpl: Disposable, AutoCloseable, SecureBlobStore {
+open class SecureBlobStoreImpl: Disposable, AutoCloseable, SecureBlobStore
+{
 
-    constructor(pointer: Pointer) {
-        this.pointer = pointer
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
     }
 
     /**
+     * @suppress
+     *
      * This constructor can be used to instantiate a fake object. Only used for tests. Any
      * attempt to actually use an object constructed this way will fail as there is no
      * connected Rust object.
      */
     @Suppress("UNUSED_PARAMETER")
-    constructor(noPointer: NoPointer) {
-        this.pointer = null
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(pointer))
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
     }
 
-    protected val pointer: Pointer?
-    protected val cleanable: UniffiCleaner.Cleanable
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
 
     private val wasDestroyed = AtomicBoolean(false)
     private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
 
     override fun destroy() {
         // Only allow a single call to this method.
@@ -4721,7 +5005,7 @@ open class SecureBlobStoreImpl: Disposable, AutoCloseable, SecureBlobStore {
         if (this.wasDestroyed.compareAndSet(false, true)) {
             // This decrement always matches the initial count of 1 given at creation time.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
@@ -4731,7 +5015,7 @@ open class SecureBlobStoreImpl: Disposable, AutoCloseable, SecureBlobStore {
         this.destroy()
     }
 
-    internal inline fun <R> callWithPointer(block: (ptr: Pointer) -> R): R {
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
         // Check and increment the call counter, to keep the object alive.
         // This needs a compare-and-set retry loop in case of concurrent updates.
         do {
@@ -4743,32 +5027,45 @@ open class SecureBlobStoreImpl: Disposable, AutoCloseable, SecureBlobStore {
                 throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
             }
         } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the pointer being freed concurrently.
+        // Now we can safely do the method call without the handle being freed concurrently.
         try {
-            return block(this.uniffiClonePointer())
+            return block(this.uniffiCloneHandle())
         } finally {
             // This decrement always matches the increment we performed above.
             if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable.clean()
+                cleanable?.clean()
             }
         }
     }
 
     // Use a static inner class instead of a closure so as not to accidentally
     // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val pointer: Pointer?) : Runnable {
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
         override fun run() {
-            pointer?.let { ptr ->
-                uniffiRustCall { status ->
-                    UniffiLib.INSTANCE.uniffi_acerola_fn_free_secureblobstore(ptr, status)
-                }
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_acerola_fn_free_secureblobstore(handle, status)
             }
         }
     }
 
-    fun uniffiClonePointer(): Pointer {
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
         return uniffiRustCall() { status ->
-            UniffiLib.INSTANCE.uniffi_acerola_fn_clone_secureblobstore(pointer!!, status)
+            UniffiLib.uniffi_acerola_fn_clone_secureblobstore(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
         }
     }
 
@@ -4782,10 +5079,13 @@ open class SecureBlobStoreImpl: Disposable, AutoCloseable, SecureBlobStore {
      */
     @Throws(SecureBlobStoreException::class)override fun `saveBlob`(`key`: kotlin.String, `value`: kotlin.ByteArray)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(SecureBlobStoreException) { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_secureblobstore_save_blob(
-        it, FfiConverterString.lower(`key`),FfiConverterByteArray.lower(`value`),_status)
+    UniffiLib.uniffi_acerola_fn_method_secureblobstore_save_blob(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterByteArray.lower(`value`),_status)
 }
     }
     
@@ -4798,10 +5098,12 @@ open class SecureBlobStoreImpl: Disposable, AutoCloseable, SecureBlobStore {
      */
     @Throws(SecureBlobStoreException::class)override fun `loadBlob`(`key`: kotlin.String): kotlin.ByteArray? {
             return FfiConverterOptionalByteArray.lift(
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(SecureBlobStoreException) { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_secureblobstore_load_blob(
-        it, FfiConverterString.lower(`key`),_status)
+    UniffiLib.uniffi_acerola_fn_method_secureblobstore_load_blob(
+        it,
+        
+        FfiConverterString.lower(`key`),_status)
 }
     }
     )
@@ -4816,10 +5118,12 @@ open class SecureBlobStoreImpl: Disposable, AutoCloseable, SecureBlobStore {
      */
     @Throws(SecureBlobStoreException::class)override fun `clearBlob`(`key`: kotlin.String)
         = 
-    callWithPointer {
+    callWithHandle {
     uniffiRustCallWithError(SecureBlobStoreException) { _status ->
-    UniffiLib.INSTANCE.uniffi_acerola_fn_method_secureblobstore_clear_blob(
-        it, FfiConverterString.lower(`key`),_status)
+    UniffiLib.uniffi_acerola_fn_method_secureblobstore_clear_blob(
+        it,
+        
+        FfiConverterString.lower(`key`),_status)
 }
     }
     
@@ -4828,10 +5132,17 @@ open class SecureBlobStoreImpl: Disposable, AutoCloseable, SecureBlobStore {
     
 
     
+
+
     
+    
+    /**
+     * @suppress
+     */
     companion object
     
 }
+
 
 
 // Put the implementation in an object so we don't pollute the top-level namespace
@@ -4895,11 +5206,18 @@ internal object uniffiCallbackInterfaceSecureBlobStore {
         }
     }
 
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeSecureBlobStore.handleMap.clone(handle)
+        }
+    }
+
     internal var vtable = UniffiVTableCallbackInterfaceSecureBlobStore.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
         `saveBlob`,
         `loadBlob`,
         `clearBlob`,
-        uniffiFree,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -4912,39 +5230,55 @@ internal object uniffiCallbackInterfaceSecureBlobStore {
 /**
  * @suppress
  */
-public object FfiConverterTypeSecureBlobStore: FfiConverter<SecureBlobStore, Pointer> {
+public object FfiConverterTypeSecureBlobStore: FfiConverter<SecureBlobStore, Long> {
     internal val handleMap = UniffiHandleMap<SecureBlobStore>()
 
-    override fun lower(value: SecureBlobStore): Pointer {
-        return Pointer(handleMap.insert(value))
+    override fun lower(value: SecureBlobStore): Long {
+        if (value is SecureBlobStoreImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
     }
 
-    override fun lift(value: Pointer): SecureBlobStore {
-        return SecureBlobStoreImpl(value)
+    override fun lift(value: Long): SecureBlobStore {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return SecureBlobStoreImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
     }
 
     override fun read(buf: ByteBuffer): SecureBlobStore {
-        // The Rust code always writes pointers as 8 bytes, and will
-        // fail to compile if they don't fit.
-        return lift(Pointer(buf.getLong()))
+        return lift(buf.getLong())
     }
 
     override fun allocationSize(value: SecureBlobStore) = 8UL
 
     override fun write(value: SecureBlobStore, buf: ByteBuffer) {
-        // The Rust code always expects pointers written as 8 bytes,
-        // and will fail to compile if they don't fit.
-        buf.putLong(Pointer.nativeValue(lower(value)))
+        buf.putLong(lower(value))
     }
 }
 
 
 
 data class FfiChapterReadEntry (
-    var `comicName`: kotlin.String, 
-    var `chapterSort`: kotlin.String, 
+    var `comicName`: kotlin.String
+    , 
+    var `chapterSort`: kotlin.String
+    , 
     var `createdAt`: kotlin.Long
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -4977,15 +5311,22 @@ public object FfiConverterTypeFfiChapterReadEntry: FfiConverterRustBuffer<FfiCha
 
 
 data class FfiComicSummaryEntry (
-    var `comicName`: kotlin.String, 
-    var `chapterCount`: kotlin.UInt, 
+    var `comicName`: kotlin.String
+    , 
+    var `chapterCount`: kotlin.UInt
+    , 
     /**
      * Reuses `ComicDirectory.lastModified`/`comic_directory.last_modified` — no new
      * hash. The peer compares it against the version already cached locally to decide whether it
      * needs to fetch a new cover via `acerola/browse-cover/1`.
      */
     var `coverVersion`: kotlin.Long
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5018,10 +5359,17 @@ public object FfiConverterTypeFfiComicSummaryEntry: FfiConverterRustBuffer<FfiCo
 
 
 data class FfiConnectedPeer (
-    var `peerId`: kotlin.String, 
-    var `alpns`: List<kotlin.ByteArray>, 
+    var `peerId`: kotlin.String
+    , 
+    var `alpns`: List<kotlin.ByteArray>
+    , 
     var `deviceName`: kotlin.String?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5054,9 +5402,15 @@ public object FfiConverterTypeFfiConnectedPeer: FfiConverterRustBuffer<FfiConnec
 
 
 data class FfiCoverEntry (
-    var `coverVersion`: kotlin.Long, 
+    var `coverVersion`: kotlin.Long
+    , 
     var `bytes`: kotlin.ByteArray?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5086,15 +5440,24 @@ public object FfiConverterTypeFfiCoverEntry: FfiConverterRustBuffer<FfiCoverEntr
 
 
 data class FfiExtraManifestEntry (
-    var `comicName`: kotlin.String, 
+    var `comicName`: kotlin.String
+    , 
     /**
      * One of `EXTRA_KIND_*` (`protocol::files::model`).
      */
-    var `kind`: kotlin.String, 
-    var `fileName`: kotlin.String, 
-    var `checksum`: kotlin.String, 
+    var `kind`: kotlin.String
+    , 
+    var `fileName`: kotlin.String
+    , 
+    var `checksum`: kotlin.String
+    , 
     var `sizeBytes`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5133,16 +5496,25 @@ public object FfiConverterTypeFfiExtraManifestEntry: FfiConverterRustBuffer<FfiE
 
 
 data class FfiFileManifestEntry (
-    var `comicName`: kotlin.String, 
-    var `chapter`: kotlin.String, 
+    var `comicName`: kotlin.String
+    , 
+    var `chapter`: kotlin.String
+    , 
     /**
      * Real file name (with extension), read from the `DocumentFile` in Kotlin — needed
      * to speak the same wire schema Desktop uses in `FileHeader`/`FileChapterInfo`.
      */
-    var `fileName`: kotlin.String, 
-    var `checksum`: kotlin.String, 
+    var `fileName`: kotlin.String
+    , 
+    var `checksum`: kotlin.String
+    , 
     var `sizeBytes`: kotlin.ULong
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5187,9 +5559,12 @@ public object FfiConverterTypeFfiFileManifestEntry: FfiConverterRustBuffer<FfiFi
  * forced to pass a `device_name` that makes no sense in those cases.
  */
 data class FfiPairedPeer (
-    var `id`: kotlin.String, 
-    var `deviceId`: kotlin.String?, 
-    var `addrs`: kotlin.ByteArray, 
+    var `id`: kotlin.String
+    , 
+    var `deviceId`: kotlin.String?
+    , 
+    var `addrs`: kotlin.ByteArray
+    , 
     /**
      * Comes from `AcerolaP2p::known_peers()` (persists across restarts and survives the handshake
      * closing), not from `connected_peers_with_info()` (only has data for the few seconds in which
@@ -5197,7 +5572,12 @@ data class FfiPairedPeer (
      * `device_name` almost always `None` in the UI, falling back to the raw peer id.
      */
     var `deviceName`: kotlin.String?
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5233,10 +5613,17 @@ public object FfiConverterTypeFfiPairedPeer: FfiConverterRustBuffer<FfiPairedPee
 
 
 data class FfiPeerAddr (
-    var `id`: kotlin.String, 
-    var `deviceId`: kotlin.String?, 
+    var `id`: kotlin.String
+    , 
+    var `deviceId`: kotlin.String?
+    , 
     var `addrs`: kotlin.ByteArray
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5269,12 +5656,21 @@ public object FfiConverterTypeFfiPeerAddr: FfiConverterRustBuffer<FfiPeerAddr> {
 
 
 data class FfiReadingProgressEntry (
-    var `comicName`: kotlin.String, 
-    var `chapterSort`: kotlin.String, 
-    var `lastPage`: kotlin.Int, 
-    var `isCompleted`: kotlin.Boolean, 
+    var `comicName`: kotlin.String
+    , 
+    var `chapterSort`: kotlin.String
+    , 
+    var `lastPage`: kotlin.Int
+    , 
+    var `isCompleted`: kotlin.Boolean
+    , 
     var `updatedAt`: kotlin.Long
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5326,12 +5722,18 @@ data class FfiRelaySettings (
      * other sources: `iroh::RelayMode` only allows `Disabled | Default | Custom`, never a
      * combination of `Default` with specific URLs.
      */
-    var `useIrohPublicNetwork`: kotlin.Boolean, 
+    var `useIrohPublicNetwork`: kotlin.Boolean
+    , 
     /**
      * The user's own relay(s) (self-hosted, no authentication).
      */
     var `customRelayUrls`: List<kotlin.String>
-) {
+    
+){
+    
+
+    
+
     
     companion object
 }
@@ -5365,6 +5767,10 @@ enum class FfiNetworkMode {
     
     LOCAL,
     RELAY;
+
+    
+
+
     companion object
 }
 
@@ -5401,6 +5807,10 @@ enum class FfiSyncDirection {
     
     PUSH,
     PULL;
+
+    
+
+
     companion object
 }
 
@@ -5442,6 +5852,9 @@ sealed class RelayTicketException: kotlin.Exception() {
             get() = "reason=${ `reason` }"
     }
     
+
+    
+
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<RelayTicketException> {
         override fun lift(error_buf: RustBuffer.ByValue): RelayTicketException = FfiConverterTypeRelayTicketError.lift(error_buf)
@@ -5501,6 +5914,9 @@ sealed class SecureBlobStoreException: kotlin.Exception() {
             get() = "reason=${ `reason` }"
     }
     
+
+    
+
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<SecureBlobStoreException> {
         override fun lift(error_buf: RustBuffer.ByValue): SecureBlobStoreException = FfiConverterTypeSecureBlobStoreError.lift(error_buf)

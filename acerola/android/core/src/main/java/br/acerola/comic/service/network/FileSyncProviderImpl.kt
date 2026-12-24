@@ -461,9 +461,18 @@ class FileSyncProviderImpl
                 val target = writeHandle.target as? WriteTarget.Extra ?: return@runBlocking false
 
                 when (target.kind) {
-                    EXTRA_KIND_COVER -> finalizeArtworkExtra(writeHandle, target, MediaFile.COVER)
-                    EXTRA_KIND_BANNER -> finalizeArtworkExtra(writeHandle, target, MediaFile.BANNER)
-                    EXTRA_KIND_COMIC_INFO -> finalizeComicInfoExtra(writeHandle, target)
+                    EXTRA_KIND_COVER -> {
+                        finalizeArtworkExtra(writeHandle, target, MediaFile.COVER)
+                    }
+
+                    EXTRA_KIND_BANNER -> {
+                        finalizeArtworkExtra(writeHandle, target, MediaFile.BANNER)
+                    }
+
+                    EXTRA_KIND_COMIC_INFO -> {
+                        finalizeComicInfoExtra(writeHandle, target)
+                    }
+
                     else -> {
                         writeHandle.tempFile.delete()
                         false

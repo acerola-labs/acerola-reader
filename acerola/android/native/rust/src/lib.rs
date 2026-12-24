@@ -22,42 +22,40 @@ uniffi::setup_scaffolding!();
 
 #[cfg(target_os = "android")]
 mod android_init {
-    use jni::objects::GlobalRef;
+    use jni::objects::{Global, JObject};
+    use jni::{jni_sig, jni_str};
     use once_cell::sync::OnceCell;
     use tracing_subscriber::filter::{LevelFilter, Targets};
     use tracing_subscriber::prelude::*;
 
-    static CONTEXT: OnceCell<GlobalRef> = OnceCell::new();
+    static CONTEXT: OnceCell<Global<JObject<'static>>> = OnceCell::new();
 
     #[allow(non_snake_case)]
     #[no_mangle]
-    pub extern "system" fn JNI_OnLoad(vm: jni::JavaVM, _: *mut std::ffi::c_void) -> jni::sys::jint {
-        let mut env = vm
-            .attach_current_thread()
-            .expect("Failed to attach JVM thread");
+    pub extern "system" fn JNI_OnLoad(
+        raw_vm: *mut jni::sys::JavaVM,
+        _: *mut std::ffi::c_void,
+    ) -> jni::sys::jint {
+        // SAFETY: the JVM calls `JNI_OnLoad` with a valid, process-wide `JavaVM` pointer.
+        let vm = unsafe { jni::JavaVM::from_raw(raw_vm) };
 
-        let activity_thread = env
-            .find_class("android/app/ActivityThread")
-            .expect("ActivityThread not found");
-
-        let context = env
-            .call_static_method(
-                activity_thread,
-                "currentApplication",
-                "()Landroid/app/Application;",
-                &[],
-            )
-            .expect("currentApplication failed")
-            .l()
-            .expect("Expected object");
-
-        let global = env
-            .new_global_ref(context)
-            .expect("Failed to create global ref");
+        let global = vm
+            .attach_current_thread(|env| -> jni::errors::Result<_> {
+                let context = env
+                    .call_static_method(
+                        jni_str!("android/app/ActivityThread"),
+                        jni_str!("currentApplication"),
+                        jni_sig!("()Landroid/app/Application;"),
+                        &[],
+                    )?
+                    .l()?;
+                env.new_global_ref(context)
+            })
+            .expect("Failed to get the application context from the JVM");
 
         unsafe {
             ndk_context::initialize_android_context(
-                vm.get_java_vm_pointer().cast(),
+                vm.get_raw().cast(),
                 global.as_obj().as_raw().cast(),
             );
         }

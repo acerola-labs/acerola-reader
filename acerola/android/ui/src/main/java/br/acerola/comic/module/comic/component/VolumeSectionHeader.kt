@@ -50,10 +50,10 @@ import br.acerola.comic.dto.archive.VolumeArchiveDto
 import br.acerola.comic.dto.archive.VolumeChapterGroupDto
 import br.acerola.comic.module.comic.Comic
 import br.acerola.comic.ui.R
-import coil.compose.rememberAsyncImagePainter
-import coil.request.ImageRequest
-import coil.size.Size
-import coil.size.SizeResolver
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.size.Size
+import coil3.size.SizeResolver
 
 private val IdentitySquareSize = 44.dp
 private val IdentityCoverWidth = 44.dp

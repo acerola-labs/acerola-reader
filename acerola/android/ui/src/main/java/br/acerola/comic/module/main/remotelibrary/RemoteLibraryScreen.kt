@@ -119,7 +119,7 @@ private fun RemoteLibraryContent(
     Box(modifier = modifier.fillMaxSize()) {
         when {
             // Loading: cover-shaped skeleton, never a loose spinner.
-            !uiState.loaded ->
+            !uiState.loaded -> {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = SizeTokens.ComicGridMinSize),
                     contentPadding = PaddingValues(horizontal = SpacingTokens.Large, vertical = SpacingTokens.Small),
@@ -137,25 +137,28 @@ private fun RemoteLibraryContent(
                         )
                     }
                 }
+            }
 
             // The peer could not answer: the one error screen, with "try again" as the way out.
-            uiState.errorMessage != null ->
+            uiState.errorMessage != null -> {
                 Acerola.Component.ErrorScreen(
                     kind = ErrorKind.Unavailable,
                     onHome = onBack,
                     onRetry = onRetry,
                     onBack = onBack,
                 )
+            }
 
-            uiState.comics.isEmpty() ->
+            uiState.comics.isEmpty() -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Acerola.Component.EmptyState(
                         title = stringResource(id = R.string.label_sync_remote_library_empty),
                         icon = Icons.Rounded.Inbox,
                     )
                 }
+            }
 
-            else ->
+            else -> {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = SizeTokens.ComicGridMinSize),
                     contentPadding = PaddingValues(horizontal = SpacingTokens.Large, vertical = SpacingTokens.Small),
@@ -179,6 +182,7 @@ private fun RemoteLibraryContent(
                         )
                     }
                 }
+            }
         }
     }
 }

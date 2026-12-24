@@ -3,7 +3,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
@@ -11,7 +10,9 @@ plugins {
 
 android {
     namespace = "br.acerola.comic"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         minSdk = 26
@@ -92,6 +93,8 @@ dependencies {
     // --- DI ---
     implementation(libs.hilt.android)
     ksp(libs.hilt.android.compiler)
+    // Hilt 2.61 ships a metadata reader that stops at Kotlin 2.4; drop this once Hilt supports 2.5.
+    ksp(libs.kotlin.metadata.jvm)
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.hilt.work)
 

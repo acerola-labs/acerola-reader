@@ -97,20 +97,27 @@ class P2pSyncCoordinator
 
         private suspend fun handleEvent(event: P2pEvent) {
             when (event) {
-                is P2pEvent.HistorySyncStarted -> startSession(event.peerId, SYNC_KIND_HISTORY)
+                is P2pEvent.HistorySyncStarted -> {
+                    startSession(event.peerId, SYNC_KIND_HISTORY)
+                }
+
                 is P2pEvent.HistorySyncComplete -> {
                     endSession(event.peerId, SYNC_KIND_HISTORY)
                     syncHistoryLogUseCase.record(event.peerId, SYNC_KIND_HISTORY, "complete", null)
                     notifyHistorySyncComplete(event)
                 }
+
                 is P2pEvent.HistorySyncError -> {
                     endSession(event.peerId, SYNC_KIND_HISTORY)
                     syncHistoryLogUseCase.record(event.peerId, SYNC_KIND_HISTORY, "error", event.message)
                     notifyHistorySyncFailed(event)
                 }
 
-                is P2pEvent.FileSyncManifestExchanged -> startSession(event.peerId, SYNC_KIND_FILES)
-                is P2pEvent.FileSyncChapterFailed ->
+                is P2pEvent.FileSyncManifestExchanged -> {
+                    startSession(event.peerId, SYNC_KIND_FILES)
+                }
+
+                is P2pEvent.FileSyncChapterFailed -> {
                     // Empty comicName/chapter = failure of the WHOLE session, not of a chapter
                     // (see protocol/files/mod.rs::run_and_report on the Rust side) — only this case
                     // ends the session.
@@ -119,13 +126,17 @@ class P2pSyncCoordinator
                         syncHistoryLogUseCase.record(event.peerId, SYNC_KIND_FILES, "error", event.reason)
                         notifyFileSyncFailed(event)
                     }
+                }
+
                 is P2pEvent.FileSyncComplete -> {
                     endSession(event.peerId, SYNC_KIND_FILES)
                     syncHistoryLogUseCase.record(event.peerId, SYNC_KIND_FILES, "complete", null)
                     notifyFileSyncComplete(event)
                 }
 
-                else -> Unit
+                else -> {
+                    Unit
+                }
             }
         }
 

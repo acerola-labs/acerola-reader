@@ -16,6 +16,7 @@ use futures::SinkExt;
 use serde::{de::DeserializeOwned, Serialize};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_stream::StreamExt;
+use tokio_util::bytes::Bytes;
 use tokio_util::codec::{FramedRead, FramedWrite, LengthDelimitedCodec};
 
 pub(crate) type Recv = FramedRead<Box<dyn AsyncRead + Send + Unpin>, LengthDelimitedCodec>;
@@ -56,7 +57,7 @@ pub(crate) async fn write_json<T: Serialize>(
     let bytes = serde_json::to_vec(value)
         .map_err(|err| P2pError::StreamFailed(format!("failed to encode frame: {err}")))?;
     writer
-        .send(bytes.into())
+        .send(Bytes::from(bytes))
         .await
         .map_err(|err| P2pError::StreamFailed(format!("failed to write frame: {err}")))
 }
@@ -127,7 +128,7 @@ mod tests {
     async fn read_json_reports_malformed_json_as_stream_failed() {
         let (mut writer, mut reader) = framed_pair();
 
-        writer.send(b"not valid json".to_vec().into()).await.unwrap();
+        writer.send(Bytes::from_static(b"not valid json")).await.unwrap();
 
         let result: Result<Ping, P2pError> =
             read_json(&mut reader, Duration::from_secs(1)).await;

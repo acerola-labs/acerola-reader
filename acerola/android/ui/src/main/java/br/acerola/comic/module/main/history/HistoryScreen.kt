@@ -102,6 +102,7 @@ fun Main.History.Template.Screen(viewModel: HistoryViewModel = hiltViewModel()) 
                     }
                 context.startActivity(intent)
             }
+
             is HistoryAction.ClickContinue -> {
                 val intent =
                     Intent(context, ReaderActivity::class.java).apply {
@@ -112,8 +113,14 @@ fun Main.History.Template.Screen(viewModel: HistoryViewModel = hiltViewModel()) 
                     }
                 context.startActivity(intent)
             }
-            HistoryAction.LoadPairedPeersForSync -> viewModel.loadPairedPeers()
-            is HistoryAction.SyncHistoryWithPeer -> viewModel.syncHistoryWithPeer(action.peerId)
+
+            HistoryAction.LoadPairedPeersForSync -> {
+                viewModel.loadPairedPeers()
+            }
+
+            is HistoryAction.SyncHistoryWithPeer -> {
+                viewModel.syncHistoryWithPeer(action.peerId)
+            }
         }
     }
 

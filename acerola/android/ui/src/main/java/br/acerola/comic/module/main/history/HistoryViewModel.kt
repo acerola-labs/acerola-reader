@@ -72,18 +72,22 @@ class HistoryViewModel
                 p2pEventBus.events.collect { event ->
                     val pendingPeerId = syncingPeerId.value ?: return@collect
                     when (event) {
-                        is P2pEvent.HistorySyncComplete ->
+                        is P2pEvent.HistorySyncComplete -> {
                             if (event.peerId == pendingPeerId) syncingPeerId.value = null
+                        }
 
-                        is P2pEvent.HistorySyncError ->
+                        is P2pEvent.HistorySyncError -> {
                             if (event.peerId == pendingPeerId) {
                                 syncingPeerId.value = null
                                 _uiEvents.send(
                                     UserMessage.Raw(event.error?.uiMessage ?: UiText.DynamicString(event.message)),
                                 )
                             }
+                        }
 
-                        else -> Unit
+                        else -> {
+                            Unit
+                        }
                     }
                 }
             }
@@ -102,10 +106,17 @@ class HistoryViewModel
 
             viewModelScope.launch(Dispatchers.IO) {
                 when (syncHistoryWithPeerUseCase(peerId)) {
-                    SyncWithPeerResult.NOT_PAIRED ->
+                    SyncWithPeerResult.NOT_PAIRED -> {
                         _uiEvents.send(UserMessage.Raw(UiText.StringResource(R.string.error_sync_comic_peer_not_paired)))
-                    SyncWithPeerResult.DECLINED_MOBILE_DATA -> Unit
-                    SyncWithPeerResult.STARTED -> syncingPeerId.value = peerId
+                    }
+
+                    SyncWithPeerResult.DECLINED_MOBILE_DATA -> {
+                        Unit
+                    }
+
+                    SyncWithPeerResult.STARTED -> {
+                        syncingPeerId.value = peerId
+                    }
                 }
             }
         }

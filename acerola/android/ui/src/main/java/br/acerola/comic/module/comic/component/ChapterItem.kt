@@ -101,7 +101,7 @@ fun Comic.Component.ChapterItem(
             horizontalArrangement = Arrangement.spacedBy(SpacingTokens.Medium),
         ) {
             when {
-                sendState != SyncActionVisualState.IDLE ->
+                sendState != SyncActionVisualState.IDLE -> {
                     Acerola.Component.SyncActionIcon(state = sendState) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
@@ -110,11 +110,27 @@ fun Comic.Component.ChapterItem(
                             modifier = Modifier.size(SizeTokens.IconSmall),
                         )
                     }
-                isSelectionMode && isSelected -> Acerola.Component.RoundIcon(icon = Icons.Default.Check, tone = Tone.Primary)
-                isSelectionMode -> Acerola.Component.RoundIcon(icon = Icons.Default.RadioButtonUnchecked)
-                hasConflict -> Acerola.Component.RoundIcon(icon = Icons.Default.Warning, tone = Tone.Destructive)
-                isRead -> Acerola.Component.RoundIcon(icon = Icons.Default.Check, tone = Tone.Success)
-                else -> Acerola.Component.RoundIcon(icon = Icons.AutoMirrored.Filled.MenuBook)
+                }
+
+                isSelectionMode && isSelected -> {
+                    Acerola.Component.RoundIcon(icon = Icons.Default.Check, tone = Tone.Primary)
+                }
+
+                isSelectionMode -> {
+                    Acerola.Component.RoundIcon(icon = Icons.Default.RadioButtonUnchecked)
+                }
+
+                hasConflict -> {
+                    Acerola.Component.RoundIcon(icon = Icons.Default.Warning, tone = Tone.Destructive)
+                }
+
+                isRead -> {
+                    Acerola.Component.RoundIcon(icon = Icons.Default.Check, tone = Tone.Success)
+                }
+
+                else -> {
+                    Acerola.Component.RoundIcon(icon = Icons.AutoMirrored.Filled.MenuBook)
+                }
             }
 
             Column(modifier = Modifier.weight(1f)) {

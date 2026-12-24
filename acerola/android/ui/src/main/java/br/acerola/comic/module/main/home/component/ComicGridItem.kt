@@ -56,10 +56,10 @@ import br.acerola.comic.dto.history.ReadingHistoryDto
 import br.acerola.comic.module.main.Main
 import br.acerola.comic.pattern.metadata.MetadataSource
 import br.acerola.comic.ui.R
-import coil.compose.rememberAsyncImagePainter
-import coil.request.ImageRequest
-import coil.size.Size
-import coil.size.SizeResolver
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.size.Size
+import coil3.size.SizeResolver
 
 @Composable
 fun Main.Home.Component.ComicGridItem(

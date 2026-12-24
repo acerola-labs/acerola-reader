@@ -306,6 +306,7 @@ fun ComicScreen(
             is ComicChapterAction.ChangePage -> {
                 comicViewModel.loadPageAsync(action.page)
             }
+
             is ComicChapterAction.ClickChapter -> {
                 val intent =
                     Intent(context, ReaderActivity::class.java).apply {
@@ -315,6 +316,7 @@ fun ComicScreen(
                     }
                 context.startActivity(intent)
             }
+
             is ComicChapterAction.ClickContinue -> {
                 val targetChapter =
                     if (action.chapterId == -1L) {
@@ -333,6 +335,7 @@ fun ComicScreen(
                     context.startActivity(intent)
                 }
             }
+
             is ComicChapterAction.ToggleReadStatus -> {
                 comicViewModel.toggleChapterReadStatus(action.chapterSort)
             }
@@ -355,24 +358,40 @@ fun ComicScreen(
 
     val onAction: (ComicAction) -> Unit = { action ->
         when (action) {
-            ComicAction.NavigateBack -> onBackClick()
+            ComicAction.NavigateBack -> {
+                onBackClick()
+            }
+
             is ComicAction.SelectTab -> {
                 selectedTab = action.tab
                 if (action.tab != MainTab.CHAPTERS) comicViewModel.clearChapterSelection()
             }
-            is ComicAction.UpdatePageSize -> comicViewModel.updateChapterPerPage(action.size)
-            is ComicAction.UpdateCategory ->
+
+            is ComicAction.UpdatePageSize -> {
+                comicViewModel.updateChapterPerPage(action.size)
+            }
+
+            is ComicAction.UpdateCategory -> {
                 comicMetadataViewModel.updateMangaCategory(
                     uiState.comic.directory.id,
                     action.categoryId,
                 )
-            is ComicAction.ToggleExternalSync ->
+            }
+
+            is ComicAction.ToggleExternalSync -> {
                 comicDirectoryViewModel.updateExternalSyncEnabled(
                     uiState.comic.directory.id,
                     action.enabled,
                 )
-            is ComicAction.UpdateVolumeView -> comicViewModel.updateVolumeViewMode(action.mode)
-            ComicAction.ClearMetadata -> comicMetadataViewModel.clearMetadata(uiState.comic.directory.id)
+            }
+
+            is ComicAction.UpdateVolumeView -> {
+                comicViewModel.updateVolumeViewMode(action.mode)
+            }
+
+            ComicAction.ClearMetadata -> {
+                comicMetadataViewModel.clearMetadata(uiState.comic.directory.id)
+            }
         }
     }
 

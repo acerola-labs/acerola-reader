@@ -142,13 +142,19 @@ fun Main.Config.Template.Screen(
     fun getSyncActionVisualState(action: ConfigAction): SyncActionVisualState =
         when {
             activeSyncAction == action -> SyncActionVisualState.LOADING
+
             action == ConfigAction.QuickSyncLibrary &&
                 activeLibrarySyncType == LibrarySyncWorker.SYNC_TYPE_INCREMENTAL -> SyncActionVisualState.LOADING
+
             action == ConfigAction.DeepScanLibrary && activeLibrarySyncType == LibrarySyncWorker.SYNC_TYPE_REBUILD -> SyncActionVisualState.LOADING
+
             action == ConfigAction.SyncMangadexMetadata &&
                 activeMetadataSource == MetadataSyncWorker.SOURCE_MANGADEX -> SyncActionVisualState.LOADING
+
             action == ConfigAction.SyncAnilistMetadata && activeMetadataSource == MetadataSyncWorker.SOURCE_ANILIST -> SyncActionVisualState.LOADING
+
             successSyncAction == action -> SyncActionVisualState.SUCCESS
+
             else -> SyncActionVisualState.IDLE
         }
 
@@ -162,28 +168,49 @@ fun Main.Config.Template.Screen(
 
     val onAction: (ConfigAction) -> Unit = { action ->
         when (action) {
-            is ConfigAction.SelectFolder -> fileSystemAccessViewModel.saveFolderUri(action.uri)
-            is ConfigAction.UpdateGenerateComicInfo -> metadataSettingsViewModel.setGenerateComicInfo(action.enabled)
-            is ConfigAction.UpdateMetadataLanguage -> metadataSettingsViewModel.setMetadataLanguage(action.language)
+            is ConfigAction.SelectFolder -> {
+                fileSystemAccessViewModel.saveFolderUri(action.uri)
+            }
+
+            is ConfigAction.UpdateGenerateComicInfo -> {
+                metadataSettingsViewModel.setGenerateComicInfo(action.enabled)
+            }
+
+            is ConfigAction.UpdateMetadataLanguage -> {
+                metadataSettingsViewModel.setMetadataLanguage(action.language)
+            }
+
             ConfigAction.DeepScanLibrary -> {
                 activeSyncAction = ConfigAction.DeepScanLibrary
                 comicDirectoryViewModel.deepScanLibrary()
             }
+
             ConfigAction.QuickSyncLibrary -> {
                 activeSyncAction = ConfigAction.QuickSyncLibrary
                 comicDirectoryViewModel.syncLibrary()
             }
+
             ConfigAction.SyncMangadexMetadata -> {
                 activeSyncAction = ConfigAction.SyncMangadexMetadata
                 comicDexViewModel.rescanMangas()
             }
+
             ConfigAction.SyncAnilistMetadata -> {
                 activeSyncAction = ConfigAction.SyncAnilistMetadata
                 comicDexViewModel.rescanAnilistMangas()
             }
-            is ConfigAction.CreateCategory -> comicDexViewModel.createCategory(action.name, action.color)
-            is ConfigAction.DeleteCategory -> comicDexViewModel.deleteCategory(action.id)
-            ConfigAction.NavigateToTemplateConfig -> onNavigateToTemplates()
+
+            is ConfigAction.CreateCategory -> {
+                comicDexViewModel.createCategory(action.name, action.color)
+            }
+
+            is ConfigAction.DeleteCategory -> {
+                comicDexViewModel.deleteCategory(action.id)
+            }
+
+            ConfigAction.NavigateToTemplateConfig -> {
+                onNavigateToTemplates()
+            }
         }
     }
 
