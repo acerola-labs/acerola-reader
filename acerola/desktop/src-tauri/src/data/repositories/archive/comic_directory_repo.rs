@@ -1,4 +1,4 @@
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
 use crate::{
     data::{
@@ -23,10 +23,10 @@ impl ComicRepository {
         let table = ComicDirectory::table_name();
         let cols = ComicDirectory::columns().join(", ");
 
-        let result = sqlx::query_as::<_, ComicDirectory>(&format!(
+        let result = sqlx::query_as::<_, ComicDirectory>(AssertSqlSafe(format!(
             "SELECT {} FROM {} WHERE name = ?",
             cols, table
-        ))
+        )))
         .bind(name)
         .fetch_optional(&self.pool)
         .await?;
@@ -38,10 +38,10 @@ impl ComicRepository {
         let table = ComicDirectory::table_name();
         let cols = ComicDirectory::columns().join(", ");
 
-        let result = sqlx::query_as::<_, ComicDirectory>(&format!(
+        let result = sqlx::query_as::<_, ComicDirectory>(AssertSqlSafe(format!(
             "SELECT {} FROM {} WHERE id = ?",
             cols, table
-        ))
+        )))
         .bind(id)
         .fetch_optional(&self.pool)
         .await?;
@@ -56,10 +56,10 @@ impl ComicRepository {
         let table = ComicDirectory::table_name();
         let cols = ComicDirectory::columns().join(", ");
 
-        let result = sqlx::query_as::<_, ComicDirectory>(&format!(
+        let result = sqlx::query_as::<_, ComicDirectory>(AssertSqlSafe(format!(
             "UPDATE {} SET hidden = ? WHERE id = ? RETURNING {}",
             table, cols
-        ))
+        )))
         .bind(hidden)
         .bind(id)
         .fetch_one(&self.pool)
@@ -75,10 +75,10 @@ impl ComicRepository {
         let table = ComicDirectory::table_name();
         let cols = ComicDirectory::columns().join(", ");
 
-        let result = sqlx::query_as::<_, ComicDirectory>(&format!(
+        let result = sqlx::query_as::<_, ComicDirectory>(AssertSqlSafe(format!(
             "UPDATE {} SET external_sync_enabled = ? WHERE id = ? RETURNING {}",
             table, cols
-        ))
+        )))
         .bind(external_sync_enabled)
         .bind(id)
         .fetch_one(&self.pool)
@@ -92,10 +92,10 @@ impl ComicRepository {
         let table = ComicDirectory::table_name();
         let cols = ComicDirectory::columns().join(", ");
 
-        let result = sqlx::query_as::<_, ComicDirectory>(&format!(
+        let result = sqlx::query_as::<_, ComicDirectory>(AssertSqlSafe(format!(
             "UPDATE {} SET cover = ? WHERE id = ? RETURNING {}",
             table, cols
-        ))
+        )))
         .bind(cover)
         .bind(id)
         .fetch_one(&self.pool)
@@ -109,10 +109,10 @@ impl ComicRepository {
         let table = ComicDirectory::table_name();
         let cols = ComicDirectory::columns().join(", ");
 
-        let result = sqlx::query_as::<_, ComicDirectory>(&format!(
+        let result = sqlx::query_as::<_, ComicDirectory>(AssertSqlSafe(format!(
             "UPDATE {} SET cover = NULL, banner = NULL WHERE id = ? RETURNING {}",
             table, cols
-        ))
+        )))
         .bind(id)
         .fetch_one(&self.pool)
         .await?;
@@ -133,7 +133,7 @@ impl ComicRepository {
 
         let sql = format!("UPDATE {} SET hidden = ? WHERE id IN ({})", table, placeholders);
 
-        let mut query = sqlx::query(&sql).bind(hidden);
+        let mut query = sqlx::query(AssertSqlSafe(sql)).bind(hidden);
         for &id in ids {
             query = query.bind(id);
         }
@@ -153,7 +153,7 @@ impl ComicRepository {
 
         let sql = format!("DELETE FROM {} WHERE id IN ({})", table, placeholders);
 
-        let mut query = sqlx::query(&sql);
+        let mut query = sqlx::query(AssertSqlSafe(sql));
         for &id in ids {
             query = query.bind(id);
         }
@@ -167,10 +167,10 @@ impl ComicRepository {
         let table = ComicDirectory::table_name();
         let cols = ComicDirectory::columns().join(", ");
 
-        let result = sqlx::query_as::<_, ComicDirectory>(&format!(
+        let result = sqlx::query_as::<_, ComicDirectory>(AssertSqlSafe(format!(
             "SELECT {} FROM {} WHERE hidden = ?",
             cols, table
-        ))
+        )))
         .bind(hidden)
         .fetch_all(&self.pool)
         .await?;

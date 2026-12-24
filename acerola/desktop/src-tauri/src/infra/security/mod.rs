@@ -20,10 +20,10 @@ pub mod trusted_store;
 use std::path::Path;
 
 use aes_gcm::{
-    aead::{Aead, KeyInit, OsRng},
-    AeadCore, Aes256Gcm, Key,
+    aead::{Aead, Generate, KeyInit, Nonce},
+    Aes256Gcm,
 };
-use rand::RngCore;
+use rand::Rng;
 
 use crate::infra::error::ComicError;
 
@@ -106,7 +106,7 @@ fn try_keyring_master_key() -> keyring::Result<[u8; MASTER_KEY_LEN]> {
             }
 
             let mut key = [0u8; MASTER_KEY_LEN];
-            rand::thread_rng().fill_bytes(&mut key);
+            rand::rng().fill_bytes(&mut key);
             entry.set_secret(&key)?;
             Ok(key)
         },
@@ -127,7 +127,7 @@ fn get_or_create_fallback_master_key(dir: &Path) -> Result<[u8; MASTER_KEY_LEN],
         },
         _ => {
             let mut key = [0u8; MASTER_KEY_LEN];
-            rand::thread_rng().fill_bytes(&mut key);
+            rand::rng().fill_bytes(&mut key);
             std::fs::write(&path, key).map_err(|err| {
                 ComicError::SystemFailure(format!("failed to save fallback master key: {err}"))
             })?;
@@ -139,8 +139,8 @@ fn get_or_create_fallback_master_key(dir: &Path) -> Result<[u8; MASTER_KEY_LEN],
 /// Encrypts `plaintext` with AES-256-GCM. The nonce (96 bits, random per call) is
 /// prefixed to the returned blob — it does not need to be stored separately to decrypt later.
 pub fn encrypt(key: &[u8; MASTER_KEY_LEN], plaintext: &[u8]) -> Vec<u8> {
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
-    let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+    let cipher = Aes256Gcm::new(key.into());
+    let nonce = Nonce::<Aes256Gcm>::generate();
     // Only fails if the buffer is absurdly large (>2^36 bytes) — not a real case here.
     let ciphertext = cipher
         .encrypt(&nonce, plaintext)
@@ -163,9 +163,11 @@ pub fn decrypt(key: &[u8; MASTER_KEY_LEN], blob: &[u8]) -> Result<Vec<u8>, Comic
     }
 
     let (nonce_bytes, ciphertext) = blob.split_at(NONCE_LEN);
-    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
+    let nonce = Nonce::<Aes256Gcm>::try_from(nonce_bytes)
+        .map_err(|_| ComicError::SystemFailure("encrypted blob has an invalid nonce".into()))?;
+    let cipher = Aes256Gcm::new(key.into());
 
-    cipher.decrypt(nonce_bytes.into(), ciphertext).map_err(|_| {
+    cipher.decrypt(&nonce, ciphertext).map_err(|_| {
         ComicError::SystemFailure("failed to decrypt blob: wrong key or corrupted data".into())
     })
 }
@@ -184,6 +186,31 @@ mod tests {
 
         let decrypted = decrypt(&key, &ciphertext).unwrap();
         assert_eq!(decrypted, plaintext);
+    }
+
+    /// Blob written by aes-gcm 0.10.3, the version of the released apps (key 0x00..0x1f, nonce
+    /// 0xa0..0xab). If it stops opening, users lose their identity and trusted peers.
+    #[test]
+    fn decrypts_blob_written_by_an_older_version() {
+        const BLOB_HEX: &str = "a0a1a2a3a4a5a6a7a8a9aaab877b195f2aa7639f0b01e2bd7313b4a7\
+                                50df3c75f65b6c6f1fb8334adfab93ea87bdba9bef";
+        let key: [u8; MASTER_KEY_LEN] = std::array::from_fn(|index| index as u8);
+        let blob: Vec<u8> = (0..BLOB_HEX.len())
+            .step_by(2)
+            .map(|start| u8::from_str_radix(&BLOB_HEX[start..start + 2], 16).unwrap())
+            .collect();
+
+        assert_eq!(decrypt(&key, &blob).unwrap(), b"acerola identity seed");
+    }
+
+    /// The Credential Manager finds the master key by this name only: if the crate changes it,
+    /// the app generates a new key and the encrypted files of the old one stop opening.
+    #[cfg(windows)]
+    #[test]
+    fn keyring_entry_keeps_the_name_used_by_older_versions() {
+        let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USERNAME).unwrap();
+
+        assert!(format!("{:?}", entry.inner).contains(r#""p2p-master-key.Acerola Reader""#));
     }
 
     #[test]

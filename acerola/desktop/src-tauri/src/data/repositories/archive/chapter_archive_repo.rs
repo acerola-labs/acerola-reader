@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use sqlx::{Row, SqlitePool};
+use sqlx::{AssertSqlSafe, Row, SqlitePool};
 
 use crate::{
     data::{
@@ -105,7 +105,7 @@ impl ChapterRepository {
             order
         );
 
-        sqlx::query_as::<_, ChapterArchiveWithVolume>(&sql)
+        sqlx::query_as::<_, ChapterArchiveWithVolume>(AssertSqlSafe(sql))
             .bind(comic_directory_fk)
             .bind(page_size)
             .bind(offset)
@@ -125,7 +125,7 @@ impl ChapterRepository {
             order
         );
 
-        sqlx::query_as::<_, ChapterArchiveWithVolume>(&sql)
+        sqlx::query_as::<_, ChapterArchiveWithVolume>(AssertSqlSafe(sql))
             .bind(comic_directory_fk)
             .bind(&search_pattern)
             .bind(page_size)
@@ -260,7 +260,7 @@ impl ChapterRepository {
             order
         );
 
-        sqlx::query_as::<_, ChapterArchiveWithVolume>(&sql)
+        sqlx::query_as::<_, ChapterArchiveWithVolume>(AssertSqlSafe(sql))
             .bind(comic_directory_fk)
             .bind(volume_fk)
             .bind(page_size)

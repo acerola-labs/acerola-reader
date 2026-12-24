@@ -19,14 +19,14 @@ impl Entity for ChapterRead {
 /// Ensures the code can deserialize the SQL row into the object.
 impl Bindable for ChapterRead {
     fn bind_insert<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query.bind(self.comic_directory_id).bind(self.chapter_archive_id).bind(self.created_at)
     }
 
     fn bind_update<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query.bind(self.created_at).bind(self.chapter_archive_id) // <- id for WHERE id = ?
     }
 }

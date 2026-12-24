@@ -24,6 +24,10 @@ updates:
     schedule:
       interval: 'weekly'
     open-pull-requests-limit: 10
+    # acerola-p2p is a git tag bumped by hand (see CLAUDE.md). The cooldown skips a fresh tag and
+    # falls back to the ancient v0.0.6, which fails to resolve and aborts the whole update.
+    ignore:
+      - dependency-name: 'acerola-p2p'
     commit-message:
       prefix: '[chore](deps)'
     labels:
@@ -56,6 +60,10 @@ updates:
     schedule:
       interval: 'weekly'
     open-pull-requests-limit: 10
+    # acerola-p2p is a git tag bumped by hand (see CLAUDE.md). The cooldown skips a fresh tag and
+    # falls back to the ancient v0.0.6, which fails to resolve and aborts the whole update.
+    ignore:
+      - dependency-name: 'acerola-p2p'
     commit-message:
       prefix: '[chore](deps)'
     labels:

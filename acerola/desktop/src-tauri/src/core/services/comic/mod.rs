@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
 use crate::{
     core::services::archive::{comic_scanner_engine::ComicScannerService, cover_extractor},
@@ -93,7 +93,7 @@ impl ComicService {
 
         // 1. Collect the comics' physical paths before removing the database records.
         let select_sql = format!("SELECT path FROM comic_directory WHERE id IN ({})", placeholders);
-        let mut query = sqlx::query_scalar::<_, String>(&select_sql);
+        let mut query = sqlx::query_scalar::<_, String>(AssertSqlSafe(select_sql));
         for &id in ids {
             query = query.bind(id);
         }
@@ -113,7 +113,7 @@ impl ComicService {
         ];
 
         for sql in child_delete_queries {
-            let mut q = sqlx::query(&sql);
+            let mut q = sqlx::query(AssertSqlSafe(sql));
             for &id in ids {
                 q = q.bind(id);
             }
@@ -122,7 +122,7 @@ impl ComicService {
 
         let comic_delete_sql =
             format!("DELETE FROM comic_directory WHERE id IN ({})", placeholders);
-        let mut q = sqlx::query(&comic_delete_sql);
+        let mut q = sqlx::query(AssertSqlSafe(comic_delete_sql));
         for &id in ids {
             q = q.bind(id);
         }

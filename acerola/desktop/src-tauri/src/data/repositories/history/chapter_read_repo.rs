@@ -1,4 +1,4 @@
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
 use crate::{
     data::{
@@ -25,12 +25,12 @@ impl ChapterReadRepository {
         let cols = ChapterRead::columns().join(", ");
         let table = ChapterRead::table_name();
 
-        sqlx::query(&format!(
+        sqlx::query(AssertSqlSafe(format!(
             "INSERT INTO {} ({})
              VALUES (?, ?, ?)
              ON CONFLICT(comic_directory_id, chapter_archive_id) DO NOTHING",
             table, cols
-        ))
+        )))
         .bind(chapter_read.comic_directory_id)
         .bind(chapter_read.chapter_archive_id)
         .bind(chapter_read.created_at)
@@ -44,10 +44,10 @@ impl ChapterReadRepository {
     pub async fn find_ids_by_comic(&self, comic_directory_id: i64) -> Result<Vec<i64>, DbError> {
         let table = ChapterRead::table_name();
 
-        let rows = sqlx::query_as::<_, (i64,)>(&format!(
+        let rows = sqlx::query_as::<_, (i64,)>(AssertSqlSafe(format!(
             "SELECT chapter_archive_id FROM {} WHERE comic_directory_id = ?",
             table
-        ))
+        )))
         .bind(comic_directory_id)
         .fetch_all(&self.pool)
         .await?;
@@ -63,10 +63,10 @@ impl ChapterReadRepository {
     ) -> Result<(), DbError> {
         let table = ChapterRead::table_name();
 
-        sqlx::query(&format!(
+        sqlx::query(AssertSqlSafe(format!(
             "DELETE FROM {} WHERE comic_directory_id = ? AND chapter_archive_id = ?",
             table
-        ))
+        )))
         .bind(comic_directory_id)
         .bind(chapter_archive_id)
         .execute(&self.pool)
@@ -93,7 +93,7 @@ impl ChapterReadRepository {
             table, cols, placeholders
         );
 
-        let mut query = sqlx::query(&sql);
+        let mut query = sqlx::query(AssertSqlSafe(sql));
         for &chapter_id in chapter_ids {
             query = query.bind(comic_directory_id).bind(chapter_id).bind(created_at);
         }
@@ -140,7 +140,8 @@ impl ChapterReadRepository {
             placeholders
         );
 
-        let mut query = sqlx::query_as::<_, (String, i64)>(&sql).bind(comic_directory_id);
+        let mut query =
+            sqlx::query_as::<_, (String, i64)>(AssertSqlSafe(sql)).bind(comic_directory_id);
         for sort in chapter_sorts {
             query = query.bind(sort);
         }
@@ -154,12 +155,14 @@ impl ChapterReadRepository {
     pub async fn delete_by_comic(&self, comic_directory_id: i64) -> Result<u64, DbError> {
         let table = ChapterRead::table_name();
 
-        let rows_affected =
-            sqlx::query(&format!("DELETE FROM {} WHERE comic_directory_id = ?", table))
-                .bind(comic_directory_id)
-                .execute(&self.pool)
-                .await?
-                .rows_affected();
+        let rows_affected = sqlx::query(AssertSqlSafe(format!(
+            "DELETE FROM {} WHERE comic_directory_id = ?",
+            table
+        )))
+        .bind(comic_directory_id)
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
 
         Ok(rows_affected)
     }
@@ -180,7 +183,7 @@ impl ChapterReadRepository {
             table, placeholders
         );
 
-        let mut query = sqlx::query(&sql).bind(comic_directory_id);
+        let mut query = sqlx::query(AssertSqlSafe(sql)).bind(comic_directory_id);
         for &chapter_id in chapter_ids {
             query = query.bind(chapter_id);
         }

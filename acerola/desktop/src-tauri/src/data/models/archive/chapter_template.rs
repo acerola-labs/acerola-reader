@@ -18,8 +18,8 @@ impl Entity for ChapterTemplate {
 /// Ensures the code can deserialize the SQL row into the object
 impl Bindable for ChapterTemplate {
     fn bind_insert<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(self.id)
             .bind(&self.label)
@@ -29,8 +29,8 @@ impl Bindable for ChapterTemplate {
     }
 
     fn bind_update<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(&self.label)
             .bind(&self.pattern)

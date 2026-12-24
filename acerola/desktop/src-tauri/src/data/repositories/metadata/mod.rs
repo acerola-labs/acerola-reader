@@ -1,4 +1,4 @@
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
 use crate::{
     data::{
@@ -34,10 +34,10 @@ impl MetadataRepository {
         let table = ComicMetadata::table_name();
         let cols = ComicMetadata::columns().join(", ");
 
-        let result = sqlx::query_as::<_, ComicMetadata>(&format!(
+        let result = sqlx::query_as::<_, ComicMetadata>(AssertSqlSafe(format!(
             "SELECT {} FROM {} WHERE comic_directory_fk = ?",
             cols, table
-        ))
+        )))
         .bind(comic_id)
         .fetch_optional(&self.pool)
         .await?;
@@ -51,10 +51,10 @@ impl MetadataRepository {
         let table = AuthorMetadata::table_name();
         let cols = AuthorMetadata::columns().join(", ");
 
-        let result = sqlx::query_as::<_, AuthorMetadata>(&format!(
+        let result = sqlx::query_as::<_, AuthorMetadata>(AssertSqlSafe(format!(
             "SELECT {} FROM {} WHERE comic_metadata_fk = ?",
             cols, table
-        ))
+        )))
         .bind(metadata_id)
         .fetch_all(&self.pool)
         .await?;
@@ -69,10 +69,10 @@ impl MetadataRepository {
         let table = AnilistSource::table_name();
         let cols = AnilistSource::columns().join(", ");
 
-        let result = sqlx::query_as::<_, AnilistSource>(&format!(
+        let result = sqlx::query_as::<_, AnilistSource>(AssertSqlSafe(format!(
             "SELECT {} FROM {} WHERE comic_metadata_fk = ?",
             cols, table
-        ))
+        )))
         .bind(metadata_id)
         .fetch_optional(&self.pool)
         .await?;
