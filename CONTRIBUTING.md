@@ -11,9 +11,9 @@ O Acerola Reader é um monorepo: cada app tem a sua stack, os seus comandos e o 
 | Android (Kotlin + Compose) | `android` | sem guia próprio ainda: abra uma issue antes do PR |
 | Desktop (Rust + Tauri + Svelte) | `desktop` | [acerola/desktop/CONTRIBUTING.md](acerola/desktop/CONTRIBUTING.md) |
 | Portal web e documentação | `web` | sem guia próprio ainda: abra uma issue antes do PR |
-| P2P, biblioteca compartilhada (Rust) | `p2p` | [lib/p2p/CONTRIBUTING.md](lib/p2p/CONTRIBUTING.md) |
-| Relay | `relay` | sem guia próprio ainda: abra uma issue antes do PR |
-| Relay lib, vendorizado do iroh (Rust) | `iroh` | sem guia próprio ainda: abra uma issue antes do PR |
+
+A biblioteca P2P e o relay têm repositório próprio: [acerola-p2p](https://github.com/acerola-labs/acerola-p2p) e
+[acerola-relay](https://github.com/acerola-labs/acerola-relay).
 
 ## Preparar a máquina
 
@@ -35,8 +35,8 @@ O Acerola Reader é um monorepo: cada app tem a sua stack, os seus comandos e o 
 - Commit `[tipo](local): Mensagem`, um local por commit. Locais em `acerola.config.json`.
 - PR para a `develop`, um app por PR (salvo mudança de fato compartilhada), com o template
   preenchido e prints no claro e no escuro quando mexer em tela.
-- `lib/p2p` é dependência por caminho do Android e do desktop: uma mudança ali já vale para os
-  dois no mesmo PR.
+- `acerola-p2p` é dependência por tag git do Android e do desktop: a mudança sai numa release de lá, e a tag
+  sobe nos dois `Cargo.toml` no mesmo PR.
 
 ## Antes do PR
 
