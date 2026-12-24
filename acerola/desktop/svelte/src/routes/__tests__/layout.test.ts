@@ -11,8 +11,6 @@ const { mockGoto } = vi.hoisted(() => ({ mockGoto: vi.fn() }));
 vi.mock('$app/navigation', () => ({ goto: mockGoto }));
 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/home'), error: null } }));
-	return { page: store };
-});
 
 const { mockInvoke } = vi.hoisted(() => ({ mockInvoke: vi.fn() }));
 
