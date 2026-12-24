@@ -40,8 +40,8 @@ impl Entity for AnilistSource {
 
 impl Bindable for AnilistSource {
     fn bind_insert<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(self.id)
             .bind(self.anilist_id)
@@ -54,8 +54,8 @@ impl Bindable for AnilistSource {
     }
 
     fn bind_update<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(self.anilist_id)
             .bind(self.average_score)

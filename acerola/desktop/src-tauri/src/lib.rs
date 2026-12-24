@@ -76,7 +76,7 @@ pub mod system_cmd {
             match Package::Current() {
                 Ok(package) => match package.Id() {
                     Ok(package_id) => match package_id.FamilyName() {
-                        Ok(family_name) => family_name.to_string(),
+                        Ok(family_name) => family_name.to_string_lossy(),
                         Err(_) => "Error retrieving Family Name".to_string(),
                     },
                     Err(_) => "Error retrieving Package ID".to_string(),

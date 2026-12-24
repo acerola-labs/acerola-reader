@@ -1,4 +1,4 @@
-use sqlx::{query_as, SqlitePool};
+use sqlx::{query_as, AssertSqlSafe, SqlitePool};
 
 use crate::{
     data::{
@@ -41,7 +41,7 @@ impl HomeRepository {
             cols, table
         );
 
-        let result = query_as::<_, ComicSummaryView>(&sql)
+        let result = query_as::<_, ComicSummaryView>(AssertSqlSafe(sql))
             .bind(&search_pattern)
             .bind(&search_pattern)
             .fetch_all(&self.pool)
@@ -62,13 +62,16 @@ impl HomeRepository {
 
         // Build WHERE clause with filters on joined tables
         let mut filters = Vec::new();
+        // Comes from the frontend, so it is bound as a parameter, never formatted into the SQL.
+        let mut source_filter = None;
         if !show_hidden {
             filters.push("d.hidden = 0".to_string());
         }
         match metadata_source.as_deref() {
             Some("no_metadata") => filters.push("v.active_source IS NULL".to_string()),
             Some(source) if !source.is_empty() => {
-                filters.push(format!("LOWER(v.active_source) = '{}'", source.to_lowercase()));
+                filters.push("LOWER(v.active_source) = ?".to_string());
+                source_filter = Some(source.to_lowercase());
             },
             _ => {},
         }
@@ -78,37 +81,38 @@ impl HomeRepository {
             format!("WHERE {}", filters.join(" AND "))
         };
 
-        match criteria {
+        let sql = match criteria {
             SortCriteria::TitleAsc | SortCriteria::TitleDesc => {
                 let dir = if matches!(criteria, SortCriteria::TitleAsc) { "ASC" } else { "DESC" };
-                let sql = format!(
+                format!(
                     "SELECT {} FROM {} v JOIN comic_directory d ON v.directory_fk = d.id {} ORDER BY COALESCE(v.metadata_title, v.folder_name) {}",
                     cols, table, where_clause, dir
-                );
-                let result = query_as::<_, ComicSummaryView>(&sql).fetch_all(&self.pool).await?;
-                Ok(result)
+                )
             },
             SortCriteria::ChapterCountAsc | SortCriteria::ChapterCountDesc => {
                 let dir =
                     if matches!(criteria, SortCriteria::ChapterCountAsc) { "ASC" } else { "DESC" };
-                let sql = format!(
+                format!(
                     "SELECT {} FROM {} v JOIN comic_directory d ON v.directory_fk = d.id LEFT JOIN (SELECT comic_directory_fk, COUNT(*) as chapter_count FROM chapter_archive GROUP BY comic_directory_fk) c ON v.directory_fk = c.comic_directory_fk {} ORDER BY COALESCE(c.chapter_count, 0) {}",
                     cols, table, where_clause, dir
-                );
-                let result = query_as::<_, ComicSummaryView>(&sql).fetch_all(&self.pool).await?;
-                Ok(result)
+                )
             },
             SortCriteria::LastUpdatedAsc | SortCriteria::LastUpdatedDesc => {
                 let dir =
                     if matches!(criteria, SortCriteria::LastUpdatedAsc) { "ASC" } else { "DESC" };
-                let sql = format!(
+                format!(
                     "SELECT {} FROM {} v JOIN comic_directory d ON v.directory_fk = d.id {} ORDER BY d.last_modified {}",
                     cols, table, where_clause, dir
-                );
-                let result = query_as::<_, ComicSummaryView>(&sql).fetch_all(&self.pool).await?;
-                Ok(result)
+                )
             },
+        };
+
+        let mut query = query_as::<_, ComicSummaryView>(AssertSqlSafe(sql));
+        if let Some(source) = source_filter {
+            query = query.bind(source);
         }
+
+        Ok(query.fetch_all(&self.pool).await?)
     }
 }
 
@@ -208,5 +212,31 @@ mod tests {
         assert_eq!(result[0].folder_name, "Manga C");
         assert_eq!(result[1].folder_name, "Manga A");
         assert_eq!(result[2].folder_name, "Manga B");
+    }
+
+    #[tokio::test]
+    async fn test_filter_by_metadata_source_is_case_insensitive_and_bound() {
+        let (pool, repo) = setup().await;
+        insert_comic_directory(&pool, 1, "Berserk", "/Berserk").await;
+        insert_comic_directory(&pool, 2, "Vinland", "/Vinland").await;
+        insert_comic_metadata(&pool, 1, 1, "Berserk").await;
+        sqlx::query("UPDATE comic_metadata SET sync_source = 'AniList' WHERE id = 1")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        for criteria in
+            [SortCriteria::TitleAsc, SortCriteria::ChapterCountAsc, SortCriteria::LastUpdatedAsc]
+        {
+            let source = Some("ANILIST".to_string());
+            let result = repo.find_all_sorted(criteria, true, source).await.unwrap();
+            assert_eq!(result.len(), 1);
+            assert_eq!(result[0].folder_name, "Berserk");
+
+            // Formatted into the SQL, this value would match every comic.
+            let injection = Some("x' OR '1'='1".to_string());
+            let result = repo.find_all_sorted(criteria, true, injection).await.unwrap();
+            assert!(result.is_empty());
+        }
     }
 }

@@ -1,4 +1,4 @@
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
 use crate::{
     data::{
@@ -45,7 +45,7 @@ impl SyncHistoryLogRepository {
     /// survives a restart.
     pub async fn delete_all(&self) -> Result<(), DbError> {
         let table = SyncHistoryLogEntry::table_name();
-        sqlx::query(&format!("DELETE FROM {}", table)).execute(&self.pool).await?;
+        sqlx::query(AssertSqlSafe(format!("DELETE FROM {}", table))).execute(&self.pool).await?;
         Ok(())
     }
 }

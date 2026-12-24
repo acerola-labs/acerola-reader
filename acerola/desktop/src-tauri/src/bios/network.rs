@@ -306,7 +306,13 @@ pub async fn setup_network_services(
     let app_data_directory =
         app_handle.path().app_data_dir().unwrap_or_else(|_| PathBuf::from("."));
 
-    let (master_key, master_key_source) = get_or_create_master_key(&app_data_directory)?;
+    // The keyring is blocking I/O, and on Linux it runs its own D-Bus event loop, which must not
+    // start inside an async worker thread.
+    let fallback_dir = app_data_directory.clone();
+    let (master_key, master_key_source) =
+        tokio::task::spawn_blocking(move || get_or_create_master_key(&fallback_dir))
+            .await
+            .map_err(|err| ComicError::SystemFailure(format!("keyring task failed: {err}")))??;
     // Kept as managed state (not just emitted as an event) because `setup_network` runs in a
     // separate async task (`bios/mod.rs::setup_runtime`) that may finish before or after the
     // frontend mounts the Network screen — a plain event would be lost if emitted before any

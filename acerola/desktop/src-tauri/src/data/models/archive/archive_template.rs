@@ -24,8 +24,8 @@ impl Entity for ArchiveTemplate {
 
 impl Bindable for ArchiveTemplate {
     fn bind_insert<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(self.id)
             .bind(&self.label)
@@ -36,8 +36,8 @@ impl Bindable for ArchiveTemplate {
     }
 
     fn bind_update<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(&self.label)
             .bind(&self.pattern)

@@ -3,7 +3,7 @@ use std::marker::PhantomData;
 use sqlx::{
     query, query_as,
     sqlite::{SqliteArguments, SqliteRow},
-    FromRow, Pool, Sqlite,
+    AssertSqlSafe, FromRow, Pool, Sqlite,
 };
 
 use crate::infra::error::DbError;
@@ -23,12 +23,12 @@ pub trait Entity {
 
 pub trait Bindable {
     fn bind_insert<'query>(
-        &'query self, query: query::Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> query::Query<'query, Sqlite, SqliteArguments<'query>>;
+        &'query self, query: query::Query<'query, Sqlite, SqliteArguments>,
+    ) -> query::Query<'query, Sqlite, SqliteArguments>;
 
     fn bind_update<'q>(
-        &'q self, query: query::Query<'q, Sqlite, SqliteArguments<'q>>,
-    ) -> query::Query<'q, Sqlite, SqliteArguments<'q>>;
+        &'q self, query: query::Query<'q, Sqlite, SqliteArguments>,
+    ) -> query::Query<'q, Sqlite, SqliteArguments>;
 }
 
 pub struct Repository<T: Entity> {
@@ -49,9 +49,10 @@ impl<T: Entity> Repository<T> {
 
     pub async fn count(&self) -> Result<i64, DbError> {
         let table = T::table_name();
-        let result = query_as::<_, (i64,)>(&format!("SELECT COUNT(*) FROM {}", table))
-            .fetch_one(&self.pool)
-            .await?;
+        let result =
+            query_as::<_, (i64,)>(AssertSqlSafe(format!("SELECT COUNT(*) FROM {}", table)))
+                .fetch_one(&self.pool)
+                .await?;
         Ok(result.0)
     }
 
@@ -62,7 +63,7 @@ impl<T: Entity> Repository<T> {
         let cols = T::columns().join(", ");
         let table = T::table_name();
 
-        let result = query_as::<_, T>(&format!("SELECT {} FROM {}", cols, table))
+        let result = query_as::<_, T>(AssertSqlSafe(format!("SELECT {} FROM {}", cols, table)))
             .fetch_all(&self.pool)
             .await?;
 
@@ -78,7 +79,7 @@ impl<T: Entity> Repository<T> {
         let placeholders = T::columns().iter().map(|_| "?").collect::<Vec<_>>().join(", ");
 
         let sql = format!("INSERT INTO {} ({}) VALUES ({}) RETURNING *", table, cols, placeholders);
-        let row = entity.bind_insert(query(&sql)).fetch_one(&self.pool).await?;
+        let row = entity.bind_insert(query(AssertSqlSafe(sql))).fetch_one(&self.pool).await?;
 
         Ok(T::from_row(&row)?)
     }
@@ -97,21 +98,26 @@ impl<T: Entity> Repository<T> {
 
         let sql = format!("UPDATE {} SET {} WHERE id = ? RETURNING *", table, set_clause);
 
-        let row = entity.bind_update(query(&sql)).fetch_one(&self.pool).await?;
+        let row = entity.bind_update(query(AssertSqlSafe(sql))).fetch_one(&self.pool).await?;
 
         Ok(T::from_row(&row)?)
     }
 
     pub async fn delete(&self, id: i64) -> Result<(), DbError> {
         let table = T::table_name();
-        query(&format!("DELETE FROM {} WHERE id = ?", table)).bind(id).execute(&self.pool).await?;
+        query(AssertSqlSafe(format!("DELETE FROM {} WHERE id = ?", table)))
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 
     pub async fn get_next_id(&self) -> Result<i64, DbError> {
         let table = T::table_name();
         let result: (Option<i64>,) =
-            query_as(&format!("SELECT MAX(id) FROM {}", table)).fetch_one(&self.pool).await?;
+            query_as(AssertSqlSafe(format!("SELECT MAX(id) FROM {}", table)))
+                .fetch_one(&self.pool)
+                .await?;
         Ok(result.0.unwrap_or(0) + 1)
     }
 }
@@ -146,14 +152,14 @@ mod tests {
 
     impl Bindable for FakeEntity {
         fn bind_insert<'query>(
-            &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-        ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+            &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+        ) -> Query<'query, Sqlite, SqliteArguments> {
             query.bind(self.id).bind(&self.name)
         }
 
         fn bind_update<'query>(
-            &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-        ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+            &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+        ) -> Query<'query, Sqlite, SqliteArguments> {
             query.bind(&self.name).bind(self.id) // name in SET, id in WHERE
         }
     }
