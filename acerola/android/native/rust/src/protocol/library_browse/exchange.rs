@@ -3,6 +3,7 @@ use std::{sync::Arc, time::Duration};
 use acerola_p2p::api::error::P2pError;
 use futures::SinkExt;
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio_util::bytes::Bytes;
 use tokio_util::codec::{FramedRead, FramedWrite, LengthDelimitedCodec};
 
 use super::model::{ComicSummaryEntry, LibrarySummary};
@@ -62,7 +63,7 @@ pub(super) async fn run_outbound(
     recv: Box<dyn AsyncRead + Send + Unpin>,
 ) -> Result<LibrarySummary, P2pError> {
     let mut writer: Writer = FramedWrite::new(send, LengthDelimitedCodec::new());
-    writer.send(b"{}".to_vec().into()).await.map_err(|err| {
+    writer.send(Bytes::from_static(b"{}")).await.map_err(|err| {
         P2pError::StreamFailed(format!("failed to write library browse request: {err}"))
     })?;
 

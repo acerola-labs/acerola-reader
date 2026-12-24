@@ -2,7 +2,9 @@
 package_name = "p2p"
 cdylib_name = "acerola"
 android = true
-disable_java_cleaner = true
+# minSdk is 26 and `java.lang.ref.Cleaner` only exists from API 28 (renamed from
+# `disable_java_cleaner` in uniffi 0.33).
+java_8_compatible = true
 
 [bindings.python]
 cdylib_name = "acerola"
