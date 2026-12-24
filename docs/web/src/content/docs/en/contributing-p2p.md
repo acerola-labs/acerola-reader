@@ -1,5 +1,5 @@
 ---
-title: Contributing — lib/p2p
+title: Contributing — acerola-p2p
 description: How to run, test, and understand the shared P2P library's architecture.
 section: Contributing
 order: 4
@@ -9,11 +9,11 @@ order: 4
 	import Callout from '#lib/components/acerola-callout/acerola-callout.svelte';
 </script>
 
-`lib/p2p` is the ecosystem's central P2P library, shared between Desktop and Android (iOS in the future). Built on [iroh](https://github.com/n0-computer/iroh) (QUIC / TLS 1.3) with the [Tokio](https://tokio.rs) async runtime.
+`acerola-p2p` is the ecosystem's central P2P library, shared between Desktop and Android (iOS in the future). Built on [iroh](https://github.com/n0-computer/iroh) (QUIC / TLS 1.3) with the [Tokio](https://tokio.rs) async runtime.
 
-<Callout type="note" title="No longer a separate repository">
+<Callout type="note" title="Its own repository">
 
-This package's original `CONTRIBUTING.md` was written when `acerola-p2p` was a standalone repository. Today it lives in `lib/p2p/` inside the `acerola-reader` monorepo and is consumed via a local `path` dependency — there's no separate repo to clone.
+The library lives in [acerola-labs/acerola-p2p](https://github.com/acerola-labs/acerola-p2p), with its own CI and versions. Android and desktop consume it by git tag (`tag = "vX.Y.Z"`) in `Cargo.toml`.
 
 </Callout>
 
@@ -22,8 +22,8 @@ This package's original `CONTRIBUTING.md` was written when `acerola-p2p` was a s
 Prerequisites: Rust stable (2021 edition) and [`cargo-make`](https://github.com/sagiegurari/cargo-make) (`cargo install cargo-make`). `cargo-nextest` is recommended (`cargo install cargo-nextest`); the Android NDK is only needed for mobile cross-compilation.
 
 ```bash
-# From the root of the acerola-reader monorepo
-cd lib/p2p
+git clone https://github.com/acerola-labs/acerola-p2p.git
+cd acerola-p2p/p2p
 cargo make check
 ```
 
@@ -113,4 +113,4 @@ Iroh runs over QUIC with TLS 1.3, so every node already cryptographically proves
 - All code must pass Clippy with no warnings (`cargo make lint`).
 - Infrastructure and transport errors use `thiserror`, exported as `P2pError`. Avoid `.unwrap()`/`.expect()` in production code.
 
-For the full API reference (builder, blobs, handlers, guards) with code examples, see the [package's README on GitHub](https://github.com/acerola-labs/acerola-reader/blob/main/lib/p2p/README.md).
+For the full API reference (builder, blobs, handlers, guards) with code examples, see the [package's README on GitHub](https://github.com/acerola-labs/acerola-p2p/blob/main/p2p/README.md).

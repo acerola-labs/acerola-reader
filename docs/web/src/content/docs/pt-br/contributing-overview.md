@@ -11,30 +11,27 @@ order: 1
 	import Card from '#lib/mdsvex/card.svelte';
 	import SmartphoneIcon from '@lucide/svelte/icons/smartphone';
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
-	import ServerIcon from '@lucide/svelte/icons/server';
 	import NetworkIcon from '@lucide/svelte/icons/network';
 	import PackageIcon from '@lucide/svelte/icons/package';
 </script>
 
-O Acerola é um **monorepo**: cada plataforma vive isolada em `acerola/`, com sua própria stack, seu próprio README e seu próprio guia de contribuição completo. Nenhuma plataforma depende diretamente de outra — todas consomem as bibliotecas compartilhadas em `lib/` via dependência `path` local (não `git`), então uma mudança em `lib/p2p/` já reflete direto nos consumidores sem precisar publicar ou atualizar nada em outro lugar.
+O Acerola é um **monorepo**: cada plataforma vive isolada em `acerola/`, com sua própria stack, seu próprio README e seu próprio guia de contribuição completo. Nenhuma plataforma depende diretamente de outra. O Android e o desktop consomem a biblioteca [acerola-p2p](https://github.com/acerola-labs/acerola-p2p), que tem repositório próprio, por tag git no `Cargo.toml`.
 
 <CardGrid>
 	<Card title="acerola/android" icon={SmartphoneIcon} badge="Android">Kotlin + Jetpack Compose</Card>
 	<Card title="acerola/desktop" icon={MonitorIcon} badge="Desktop">Rust + Tauri + Svelte 5</Card>
-	<Card title="acerola/relay" icon={ServerIcon} badge="Relay">Serviço de acesso remoto (Rust) — ainda não iniciado</Card>
-	<Card title="lib/p2p" icon={NetworkIcon} badge="P2P">Biblioteca P2P compartilhada (iroh / QUIC)</Card>
-	<Card title="lib/relay" icon={PackageIcon} badge="Vendor">Código do relay iroh vendorizado</Card>
+	<Card title="acerola-p2p" icon={NetworkIcon} badge="P2P">Biblioteca P2P compartilhada (iroh / QUIC), em repositório próprio</Card>
+	<Card title="acerola-relay" icon={PackageIcon} badge="Relay">Relay de acesso remoto, feito em cima do iroh, em repositório próprio</Card>
 </CardGrid>
 
 ```mermaid
 flowchart LR
-    Android["acerola/android/"] --> P2P["lib/p2p/<br/>biblioteca compartilhada"]
+    Android["acerola/android/"] --> P2P["acerola-p2p<br/>biblioteca compartilhada"]
     Desktop["acerola/desktop/"] --> P2P
-    Relay["acerola/relay/<br/>ainda não iniciado"] --> RelayLib["lib/relay/<br/>vendorizado do iroh"]
-    P2P -.->|"acesso remoto<br/>sem abrir portas"| Relay
+    P2P -.->|"acesso remoto<br/>sem abrir portas"| Relay["acerola-relay"]
 ```
 
-`acerola/android/` e `acerola/desktop/` nunca se enxergam diretamente — cada um implementa sua própria FFI/binding para consumir `lib/p2p/`. Toda comunicação entre dispositivos é P2P direta (LAN via mDNS) ou via o relay (`acerola/relay/`, construído sobre `lib/relay/`) quando fora da mesma rede.
+`acerola/android/` e `acerola/desktop/` nunca se enxergam diretamente — cada um implementa sua própria FFI/binding para consumir o `acerola-p2p`. Toda comunicação entre dispositivos é P2P direta (LAN via mDNS) ou via o relay (`acerola-relay`) quando fora da mesma rede.
 
 ## Ferramentas necessárias
 
@@ -44,7 +41,7 @@ flowchart LR
 cargo install cargo-make
 ```
 
-Com ele instalado, execute o comando abaixo para limpar o `target/` de todos os crates Rust do repositório (`lib/p2p`, `lib/relay`, `acerola/desktop/src-tauri`, `acerola/android/native/rust`) de uma só vez:
+Com ele instalado, execute o comando abaixo para limpar o `target/` de todos os crates Rust do repositório (`acerola/desktop/src-tauri`, `acerola/android/native/rust`) de uma só vez:
 
 ```bash
 cargo make clean
@@ -52,10 +49,10 @@ cargo make clean
 
 ## Regras que valem para o monorepo inteiro
 
-- **Escopo por PR**: um PR deve tocar uma única plataforma (`acerola/android/`, `acerola/desktop/`, `acerola/relay/`, `lib/p2p/` ou `lib/relay/`), salvo mudanças de fato compartilhadas (docs raiz, `LICENSE`, `PRIVACY_POLICY.md`).
-- **Convenção de commit**: `[tag](escopo): descrição`, por exemplo `[fix](desktop): corrige leak de conexão no reader`. O `tag` pode ser `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `style`, `chore`, `ci` ou `merge`; o `escopo` é `android`, `desktop`, `p2p`, `relay` (para `acerola/relay/`), `iroh` (para `lib/relay/`), `web` (para `docs/web/`) ou `monorepo` para mudanças na raiz.
+- **Escopo por PR**: um PR deve tocar uma única plataforma (`acerola/android/`, `acerola/desktop/` ou `docs/web/`), salvo mudanças de fato compartilhadas (docs raiz, `LICENSE`, `PRIVACY_POLICY.md`).
+- **Convenção de commit**: `[tag](escopo): descrição`, por exemplo `[fix](desktop): corrige leak de conexão no reader`. O `tag` pode ser `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `style`, `chore`, `ci` ou `merge`; o `escopo` é `android`, `desktop`, `web` (para `docs/web/`) ou `monorepo` para mudanças na raiz.
 - **Testes**: cada plataforma tem seu próprio runner e sua própria automação via `cargo-make`/Gradle/Vitest — veja o guia específico antes de rodar testes manualmente.
-- **`lib/p2p` é dependência `path` local**: `acerola/android` e `acerola/desktop` consomem `lib/p2p` por caminho relativo no `Cargo.toml`, não por `git`. Uma mudança em `lib/p2p/` já vale pros dois consumidores no mesmo PR.
+- **`acerola-p2p` é dependência por tag git**: uma mudança na biblioteca sai numa release do [repositório dela](https://github.com/acerola-labs/acerola-p2p), e a tag sobe nos dois `Cargo.toml` (`acerola/desktop/src-tauri` e `acerola/android/native/rust`) no mesmo PR.
 
 <Callout type="note" title="Onde encontrar o guia de cada plataforma">
 

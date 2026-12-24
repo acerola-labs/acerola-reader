@@ -57,7 +57,7 @@ In none of the four modes is library content (files, progress, history) ever sto
 
 <Callout type="note" title="See for yourself">
 
-This isn't asking for blind trust: the relay code is open source (MPL-2.0) and lives at [`lib/relay/`](https://github.com/acerola-labs/acerola-reader/tree/main/lib/relay) in the repository — anyone can read exactly what it does with the traffic that passes through it.
+This isn't asking for blind trust: the relay code is open source (MPL-2.0) and lives in the [`acerola-relay`](https://github.com/acerola-labs/acerola-relay) repository — anyone can read exactly what it does with the traffic that passes through it.
 
 </Callout>
 

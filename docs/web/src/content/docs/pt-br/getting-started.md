@@ -71,6 +71,6 @@ O Android exige o Android Studio + NDK pra compilar a parte nativa em Rust — o
 
 <Callout type="tip" title="Sem rede local?">
 
-Quando os dispositivos não estão na mesma rede, o Acerola usa o `acerola/relay` para viabilizar a conexão P2P sem abrir portas manualmente.
+Quando os dispositivos não estão na mesma rede, o Acerola usa o `acerola-relay` para viabilizar a conexão P2P sem abrir portas manualmente.
 
 </Callout>

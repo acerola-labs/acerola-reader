@@ -46,7 +46,7 @@ flowchart TD
 
 - **`:infra`** — camada base, sem dependências internas: configuração, tratamento de erro, logging, padrões e utilitários compartilhados.
 - **`:data`** — acesso a dados: adapters/gateways (padrão Port & Adapter, com `Either` do Arrow para erro), DTOs, Room (DAO/entidades locais) e clientes remotos (MangaDex, AniList). Depende só de `:infra`.
-- **`:native`** — ponte Kotlin/JNI (via `uniffi`) para consumir `lib/p2p` (Rust) — carrega as bibliotecas nativas em `jniLibs/`. Camada base, sem dependências internas.
+- **`:native`** — ponte Kotlin/JNI (via `uniffi`) para consumir o `acerola-p2p` (Rust) — carrega as bibliotecas nativas em `jniLibs/`. Camada base, sem dependências internas.
 - **`:core`** — regra de negócio e orquestração: módulos de DI (Hilt), use cases, sincronização P2P e workers em background (WorkManager). Depende de `:infra`, `:data` e `:native`.
 - **`:ui`** — Jetpack Compose: Screens, ViewModels, classes `UiState`, tema (paleta única clara/escura) e navegação. Depende de `:core` e `:infra`.
 - **`:app`** — ponto de entrada: `AcerolaApplication` (Hilt, WorkManager, Coil), `MainActivity` (navigation host).
