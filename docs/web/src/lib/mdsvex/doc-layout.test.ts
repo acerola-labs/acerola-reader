@@ -92,16 +92,17 @@ describe('DocLayout (mdsvex)', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Aumentar zoom' }));
 		expect(screen.getByText('125%')).toBeInTheDocument();
-		expect(svg.style.transform).toBe('translate(0px, 0px) scale(1.25)');
+		// jsdom serializes a translate with a zero second value in its short form, as CSSOM says.
+		expect(svg.style.transform).toBe('translate(0px) scale(1.25)');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Diminuir zoom' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Diminuir zoom' }));
 		expect(screen.getByText('75%')).toBeInTheDocument();
-		expect(svg.style.transform).toBe('translate(0px, 0px) scale(0.75)');
+		expect(svg.style.transform).toBe('translate(0px) scale(0.75)');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Redefinir' }));
 		expect(screen.getByText('100%')).toBeInTheDocument();
-		expect(svg.style.transform).toBe('translate(0px, 0px) scale(1)');
+		expect(svg.style.transform).toBe('translate(0px) scale(1)');
 	});
 
 	it('clamps zoom-in at the 300% maximum instead of growing indefinitely', async () => {
@@ -209,12 +210,12 @@ describe('DocLayout (mdsvex)', () => {
 		const svg = diagram.querySelector('svg') as SVGElement;
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Mover para a direita' }));
-		expect(svg.style.transform).toBe('translate(-60px, 0px) scale(1)');
+		expect(svg.style.transform).toBe('translate(-60px) scale(1)');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Mover para baixo' }));
 		expect(svg.style.transform).toBe('translate(-60px, -60px) scale(1)');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Redefinir' }));
-		expect(svg.style.transform).toBe('translate(0px, 0px) scale(1)');
+		expect(svg.style.transform).toBe('translate(0px) scale(1)');
 	});
 });

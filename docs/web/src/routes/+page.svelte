@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { scrollReveal, scrollScale } from '#lib/actions/index.ts';
 	import CloudOffIcon from '@lucide/svelte/icons/cloud-off';
 	import CodeIcon from '@lucide/svelte/icons/code';
@@ -202,7 +203,7 @@ relay.reader.acerola.app {
 	</div>
 </AcerolaHero>
 
-<div use:scrollReveal>
+<div {@attach fromAction(scrollReveal, () => ({}))}>
 	<AcerolaSection
 		data={{
 			id: 'features',
@@ -211,12 +212,12 @@ relay.reader.acerola.app {
 		}}
 	>
 		<div
-			use:scrollScale={{
-				mode: 'stagger-grid',
+			{@attach fromAction(scrollScale, () => ({
+				mode: 'stagger-grid' as const,
 				childrenSelector: '[data-slot="card"]',
 				stagger: 0.08,
 				startScale: 0.94
-			}}
+			}))}
 		>
 			<CardGrid columns={3}>
 				{#each features as feature (feature.key)}
@@ -231,7 +232,7 @@ relay.reader.acerola.app {
 	</AcerolaSection>
 </div>
 
-<div use:scrollReveal>
+<div {@attach fromAction(scrollReveal, () => ({}))}>
 	<AcerolaSection
 		data={{
 			id: 'how-it-works',
@@ -255,7 +256,7 @@ relay.reader.acerola.app {
 	</AcerolaSection>
 </div>
 
-<div use:scrollReveal>
+<div {@attach fromAction(scrollReveal, () => ({}))}>
 	<AcerolaSection
 		data={{
 			id: 'architecture',
@@ -268,7 +269,7 @@ relay.reader.acerola.app {
 	</AcerolaSection>
 </div>
 
-<div use:scrollReveal>
+<div {@attach fromAction(scrollReveal, () => ({}))}>
 	<AcerolaSection
 		data={{
 			id: 'platforms',
@@ -277,12 +278,12 @@ relay.reader.acerola.app {
 		}}
 	>
 		<div
-			use:scrollScale={{
-				mode: 'stagger-grid',
+			{@attach fromAction(scrollScale, () => ({
+				mode: 'stagger-grid' as const,
 				childrenSelector: '[data-slot="card"]',
 				stagger: 0.08,
 				startScale: 0.94
-			}}
+			}))}
 		>
 			<CardGrid columns={3}>
 				{#each platforms as platform (platform.key)}

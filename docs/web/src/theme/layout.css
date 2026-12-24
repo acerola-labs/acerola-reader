@@ -23,50 +23,32 @@ img {
 	image-rendering: smooth;
 }
 
-/* rehype-pretty-code dual theme: emits `--shiki-light`/`--shiki-dark` per-token,
+/* Shiki dual theme (mdsvex.config.ts): emits `--shiki-light`/`--shiki-dark` per token,
    toggled by the `.dark` class we already put on <html> for the color theme. */
-code[data-theme*=' '],
-code[data-theme*=' '] span {
+.shiki,
+.shiki span {
 	color: var(--shiki-light);
 }
 
-.dark code[data-theme*=' '],
-.dark code[data-theme*=' '] span {
+.dark .shiki,
+.dark .shiki span {
 	color: var(--shiki-dark);
 }
 
 /* Code block = the brand code panel (AcerolaCode): solid crust block, rounded-tile, shadow-lift,
    the window bar (dots + language + copy pill) on top; the token colors come from shiki but
    the background is always the panel's, never the shiki theme's. */
-figure[data-rehype-pretty-code-figure],
 [data-code-box] {
 	@apply my-6 flex min-w-0 flex-col overflow-hidden rounded-tile bg-crust shadow-lift;
 }
 
-figure[data-rehype-pretty-code-figure] pre,
 [data-code-box] pre {
 	@apply m-0 overflow-x-auto bg-transparent p-4 text-sm leading-relaxed sm:p-5;
 	scrollbar-width: thin;
 	scrollbar-color: var(--surface) transparent;
 }
 
-figure[data-rehype-pretty-code-figure] pre,
-figure[data-rehype-pretty-code-figure] code {
-	background-color: transparent;
-}
-
-figure[data-rehype-pretty-code-figure] code {
-	@apply font-mono;
-	counter-reset: line;
-}
-
-figure[data-rehype-pretty-code-figure] code[data-line-numbers] > [data-line]::before {
-	counter-increment: line;
-	content: counter(line);
-	@apply mr-4 inline-block w-4 text-right text-muted-foreground;
-}
-
-.doc-content :where(code):not(figure code) {
+.doc-content :where(code):not(pre code) {
 	@apply rounded-full bg-muted px-1.5 py-0.5 font-mono text-[0.875em] text-foreground;
 }
 
@@ -129,6 +111,12 @@ figure[data-rehype-pretty-code-figure] code[data-line-numbers] > [data-line]::be
 	@apply my-4 leading-relaxed text-foreground;
 }
 
+/* The text of a card keeps the card's own color and spacing: mdsvex wraps it in a <p>. */
+.doc-content :where([data-slot='card'] p) {
+	margin: 0;
+	color: inherit;
+}
+
 .doc-content :where(a):not(.heading-anchor) {
 	@apply text-primary underline underline-offset-4 hover:text-primary/80;
 }
@@ -165,7 +153,7 @@ figure[data-rehype-pretty-code-figure] code[data-line-numbers] > [data-line]::be
 	@apply my-8 border-border;
 }
 
-/* Markdown tables become plain `<table>`/`<th>`/`<td>` via remark-gfm.
+/* Markdown tables become plain `<table>`/`<th>`/`<td>` from mdsvex.config.ts.
    Both markdown tables and Table components share this style inside
    .doc-content. The parent container handles border, rounding and horizontal
    scrolling to preserve display: table and let columns and dividers fill 100%
