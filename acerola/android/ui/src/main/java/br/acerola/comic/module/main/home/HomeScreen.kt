@@ -218,7 +218,10 @@ fun Main.Home.Template.Screen(
 
     val onAction: (HomeAction) -> Unit = { action ->
         when (action) {
-            is HomeAction.UpdateLayout -> homeViewModel.updateHomeLayout(action.layout)
+            is HomeAction.UpdateLayout -> {
+                homeViewModel.updateHomeLayout(action.layout)
+            }
+
             is HomeAction.ClickManga -> {
                 val intent =
                     Intent(context, ComicActivity::class.java).apply {
@@ -388,15 +391,20 @@ private fun HomeScreenContent(
                 }
 
         when {
-            comicList == null -> LoadingSkeleton()
+            comicList == null -> {
+                LoadingSkeleton()
+            }
+
             // A search with no match keeps the search open ("Nenhum resultado"), not the empty library.
-            comicList.isEmpty() && searchQuery.isBlank() && !isSearchExpanded ->
+            comicList.isEmpty() && searchQuery.isBlank() && !isSearchExpanded -> {
                 EmptyState(
                     isIndexing = uiState.isIndexing,
                     hasFolder = hasFolder,
                     onQuickSync = onQuickSyncLibrary,
                     onFolderSelected = onSelectFolder,
                 )
+            }
+
             else -> {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // Solid top (`bg-background`, like the desktop topbar): the grid scrolls under it.
@@ -588,7 +596,7 @@ private fun HomeScreenContent(
                                 }
 
                             when (uiState.layout) {
-                                HomeLayoutType.GRID ->
+                                HomeLayoutType.GRID -> {
                                     Main.Home.Component.ComicGridItem(
                                         comic = comic,
                                         history = history,
@@ -599,8 +607,9 @@ private fun HomeScreenContent(
                                         onShowActions = onShowItemActions,
                                         onClick = onItemClick,
                                     )
+                                }
 
-                                HomeLayoutType.LIST ->
+                                HomeLayoutType.LIST -> {
                                     Main.Common.Component.ComicListItem(
                                         comic = comic,
                                         chapterCount = chapterCount,
@@ -612,6 +621,7 @@ private fun HomeScreenContent(
                                         onPlayClick = onPlayClick,
                                         onShowActions = onShowItemActions,
                                     )
+                                }
                             }
                         }
                     }

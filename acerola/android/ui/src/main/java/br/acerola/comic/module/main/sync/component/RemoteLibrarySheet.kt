@@ -121,14 +121,15 @@ fun Main.Sync.Component.RemoteLibrarySheet(
                 }
             }
 
-            comics.isEmpty() ->
+            comics.isEmpty() -> {
                 Acerola.Component.EmptyState(
                     title = stringResource(id = R.string.label_sync_remote_library_empty),
                     icon = Icons.Rounded.AutoStories,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = SpacingTokens.Huge),
                 )
+            }
 
-            else ->
+            else -> {
                 LazyColumn(
                     contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(SpacingTokens.Small),
@@ -159,6 +160,7 @@ fun Main.Sync.Component.RemoteLibrarySheet(
                         )
                     }
                 }
+            }
         }
 
         Spacer(modifier = Modifier.navigationBarsPadding().padding(bottom = SpacingTokens.Large).size(0.dp))

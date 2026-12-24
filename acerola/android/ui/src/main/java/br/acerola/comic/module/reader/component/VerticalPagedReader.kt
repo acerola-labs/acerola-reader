@@ -45,9 +45,18 @@ fun Reader.Component.VerticalPagedReader(
             },
             onAreaTap = { area ->
                 when (area) {
-                    TapArea.TOP -> onPrevClick()
-                    TapArea.BOTTOM -> onNextClick()
-                    TapArea.CENTER -> onUiToggle()
+                    TapArea.TOP -> {
+                        onPrevClick()
+                    }
+
+                    TapArea.BOTTOM -> {
+                        onNextClick()
+                    }
+
+                    TapArea.CENTER -> {
+                        onUiToggle()
+                    }
+
                     else -> {}
                 }
             },

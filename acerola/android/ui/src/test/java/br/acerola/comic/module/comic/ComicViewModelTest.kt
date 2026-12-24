@@ -147,18 +147,21 @@ class ComicViewModelTest {
             localChaptersFlow.map { page ->
                 val sortedItems =
                     when (sort.type) {
-                        ChapterSortType.LAST_UPDATE ->
+                        ChapterSortType.LAST_UPDATE -> {
                             if (sort.direction == SortDirection.DESCENDING) {
                                 page.items.sortedByDescending { it.lastModified }
                             } else {
                                 page.items.sortedBy { it.lastModified }
                             }
-                        else ->
+                        }
+
+                        else -> {
                             if (sort.direction == SortDirection.DESCENDING) {
                                 page.items.reversed()
                             } else {
                                 page.items
                             }
+                        }
                     }
                 val showHeaders = page.volumes.size > 1 && !hasRootChaptersFlow.value
                 ChapterDto(

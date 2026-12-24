@@ -127,9 +127,14 @@ class RemoteLibraryViewModel
                 // Comes from browsing the remote library — the user can only pick a
                 // comic they don't have yet, so it's always a pull.
                 when (syncComicWithPeerUseCase(peerId, comicName, SyncDirection.PULL)) {
-                    SyncWithPeerResult.NOT_PAIRED ->
+                    SyncWithPeerResult.NOT_PAIRED -> {
                         _uiEvents.send(UserMessage.Raw(UiText.StringResource(R.string.error_sync_comic_peer_not_paired)))
-                    SyncWithPeerResult.DECLINED_MOBILE_DATA -> Unit
+                    }
+
+                    SyncWithPeerResult.DECLINED_MOBILE_DATA -> {
+                        Unit
+                    }
+
                     SyncWithPeerResult.STARTED -> {
                         _uiState.update { it.copy(syncingComicName = comicName) }
 
@@ -167,17 +172,20 @@ class RemoteLibraryViewModel
         private fun handleEvent(event: P2pEvent) {
             val currentPeerId = peerId ?: return
             when (event) {
-                is P2pEvent.LibraryBrowseResult ->
+                is P2pEvent.LibraryBrowseResult -> {
                     if (event.peerId == currentPeerId) {
                         _uiState.update { it.copy(comics = event.comics, loaded = true, errorMessage = null, errorType = null) }
                         fetchCoversFor(event.comics)
                     }
-                is P2pEvent.LibraryBrowseError ->
+                }
+
+                is P2pEvent.LibraryBrowseError -> {
                     if (event.peerId == currentPeerId) {
                         _uiState.update { it.copy(loaded = true, errorMessage = event.message, errorType = event.error) }
                     }
+                }
 
-                is P2pEvent.CoverBrowseResult ->
+                is P2pEvent.CoverBrowseResult -> {
                     if (event.peerId == currentPeerId) {
                         event.coverVersion?.let { knownCoverVersions[event.comicName] = it }
                         val path = event.path
@@ -185,22 +193,33 @@ class RemoteLibraryViewModel
                             _uiState.update { it.copy(coverPaths = it.coverPaths + (event.comicName to path)) }
                         }
                     }
-                is P2pEvent.CoverBrowseError -> Unit // best-effort — the item just stays without a thumb
+                }
 
-                is P2pEvent.FileSyncComplete ->
+                is P2pEvent.CoverBrowseError -> {
+                    Unit
+                }
+
+                // best-effort — the item just stays without a thumb
+
+                is P2pEvent.FileSyncComplete -> {
                     if (event.peerId == currentPeerId) {
                         clearSyncTimeout()
                         _uiState.update { it.copy(syncingComicName = null) }
                     }
-                is P2pEvent.FileSyncChapterFailed ->
+                }
+
+                is P2pEvent.FileSyncChapterFailed -> {
                     // Empty comicName/chapter = failure of the whole session, not of one chapter
                     // (see protocol::files::run_and_report_scoped on the Rust side).
                     if (event.peerId == currentPeerId && event.comicName.isEmpty() && event.chapter.isEmpty()) {
                         clearSyncTimeout()
                         _uiState.update { it.copy(syncingComicName = null) }
                     }
+                }
 
-                else -> Unit
+                else -> {
+                    Unit
+                }
             }
         }
 

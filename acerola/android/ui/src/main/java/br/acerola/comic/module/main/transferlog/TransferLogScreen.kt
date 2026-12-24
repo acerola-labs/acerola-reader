@@ -190,15 +190,22 @@ private fun TransferLogCard(entry: TransferLogEntry) {
         description = formatLogTimestamp(entry.timestamp),
         leading = {
             when (entry.state) {
-                LogState.IN_PROGRESS ->
+                LogState.IN_PROGRESS -> {
                     Box(
                         modifier = Modifier.size(SizeTokens.ClickTargetSmall).clip(AcerolaShapes.Full).background(tone.colors().container),
                         contentAlignment = Alignment.Center,
                     ) {
                         Acerola.Component.Spinner(color = MaterialTheme.colorScheme.primary)
                     }
-                LogState.SUCCESS -> Acerola.Component.RoundIcon(icon = Icons.Default.CheckCircle, tone = tone)
-                LogState.ERROR -> Acerola.Component.RoundIcon(icon = Icons.Default.Error, tone = tone)
+                }
+
+                LogState.SUCCESS -> {
+                    Acerola.Component.RoundIcon(icon = Icons.Default.CheckCircle, tone = tone)
+                }
+
+                LogState.ERROR -> {
+                    Acerola.Component.RoundIcon(icon = Icons.Default.Error, tone = tone)
+                }
             }
         },
     )

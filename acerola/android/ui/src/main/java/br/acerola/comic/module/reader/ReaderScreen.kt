@@ -84,26 +84,47 @@ fun ReaderScreen(
 
     val onAction: (ReaderAction) -> Unit = { action ->
         when (action) {
-            ReaderAction.NavigateBack -> onBackClick()
-            ReaderAction.ToggleUi -> viewModel.toggleUiVisibility()
-            is ReaderAction.UpdateReadingMode -> viewModel.updateReadingMode(action.mode)
-            is ReaderAction.ChangePage -> viewModel.onSliderChanged(action.index)
-            ReaderAction.LoadNextChapter -> viewModel.loadNextChapter(comicId)
-            ReaderAction.LoadPreviousChapter -> viewModel.loadPreviousChapter(comicId)
-            is ReaderAction.PageVisible ->
+            ReaderAction.NavigateBack -> {
+                onBackClick()
+            }
+
+            ReaderAction.ToggleUi -> {
+                viewModel.toggleUiVisibility()
+            }
+
+            is ReaderAction.UpdateReadingMode -> {
+                viewModel.updateReadingMode(action.mode)
+            }
+
+            is ReaderAction.ChangePage -> {
+                viewModel.onSliderChanged(action.index)
+            }
+
+            ReaderAction.LoadNextChapter -> {
+                viewModel.loadNextChapter(comicId)
+            }
+
+            ReaderAction.LoadPreviousChapter -> {
+                viewModel.loadPreviousChapter(comicId)
+            }
+
+            is ReaderAction.PageVisible -> {
                 viewModel.onPageVisible(
                     comicId,
                     state.currentChapter?.chapterSort ?: chapterSort,
                     state.currentChapter?.id ?: (if (chapterId == -1L) null else chapterId),
                     action.index,
                 )
-            is ReaderAction.CurrentPageChanged ->
+            }
+
+            is ReaderAction.CurrentPageChanged -> {
                 viewModel.onCurrentPageChanged(
                     comicId,
                     state.currentChapter?.chapterSort ?: chapterSort,
                     state.currentChapter?.id ?: (if (chapterId == -1L) null else chapterId),
                     action.index,
                 )
+            }
         }
     }
 

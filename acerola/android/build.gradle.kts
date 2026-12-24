@@ -39,7 +39,7 @@ subprojects {
             mapOf(
                 "ktlint_function_naming_ignore_when_annotated_with" to "Composable",
                 "max_line_length" to "150",
-            )
+            ),
         )
         reporters {
             reporter(ReporterType.PLAIN)

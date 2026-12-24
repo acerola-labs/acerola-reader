@@ -372,7 +372,9 @@ class ComicViewModel
                             }
                         }
 
-                        else -> Unit
+                        else -> {
+                            Unit
+                        }
                     }
                 }
             }
@@ -663,10 +665,17 @@ class ComicViewModel
 
             viewModelScope.launch(Dispatchers.IO) {
                 when (syncComicWithPeerUseCase(peerId, comicName, direction)) {
-                    SyncWithPeerResult.NOT_PAIRED ->
+                    SyncWithPeerResult.NOT_PAIRED -> {
                         _uiEvents.send(UserMessage.Raw(UiText.StringResource(R.string.error_sync_comic_peer_not_paired)))
-                    SyncWithPeerResult.DECLINED_MOBILE_DATA -> Unit
-                    SyncWithPeerResult.STARTED -> syncingPeerId.value = peerId
+                    }
+
+                    SyncWithPeerResult.DECLINED_MOBILE_DATA -> {
+                        Unit
+                    }
+
+                    SyncWithPeerResult.STARTED -> {
+                        syncingPeerId.value = peerId
+                    }
                 }
             }
         }
@@ -697,9 +706,14 @@ class ComicViewModel
 
             viewModelScope.launch(Dispatchers.IO) {
                 when (syncComicWithPeerUseCase(peerId, comicName, SyncDirection.PUSH, chapterNames)) {
-                    SyncWithPeerResult.NOT_PAIRED ->
+                    SyncWithPeerResult.NOT_PAIRED -> {
                         _uiEvents.send(UserMessage.Raw(UiText.StringResource(R.string.error_send_chapters_peer_not_paired)))
-                    SyncWithPeerResult.DECLINED_MOBILE_DATA -> Unit
+                    }
+
+                    SyncWithPeerResult.DECLINED_MOBILE_DATA -> {
+                        Unit
+                    }
+
                     SyncWithPeerResult.STARTED -> {
                         sendingChaptersPeerId.value = peerId
                         clearChapterSelection()
@@ -728,9 +742,14 @@ class ComicViewModel
 
             viewModelScope.launch(Dispatchers.IO) {
                 when (syncHistoryEntryWithPeerUseCase(peerId, comicName, chapterSorts.toList())) {
-                    SyncWithPeerResult.NOT_PAIRED ->
+                    SyncWithPeerResult.NOT_PAIRED -> {
                         _uiEvents.send(UserMessage.Raw(UiText.StringResource(R.string.error_send_history_peer_not_paired)))
-                    SyncWithPeerResult.DECLINED_MOBILE_DATA -> Unit
+                    }
+
+                    SyncWithPeerResult.DECLINED_MOBILE_DATA -> {
+                        Unit
+                    }
+
                     SyncWithPeerResult.STARTED -> {
                         sendingHistoryPeerId.value = peerId
                         clearChapterSelection()

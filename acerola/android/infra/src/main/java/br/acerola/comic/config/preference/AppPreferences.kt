@@ -189,7 +189,6 @@ object PeerNicknamePreference {
  * `P2PNode`, the lib does not support switching relay at runtime.
  */
 object RelayPreference {
-
     private val Context.dataStore by preferencesDataStore(name = "relay_prefs")
 
     private val USE_IROH_PUBLIC_NETWORK = booleanPreferencesKey(name = "use_iroh_public_network")
@@ -207,11 +206,9 @@ object RelayPreference {
     private val LEGACY_IROH_RELAY_URLS = stringSetPreferencesKey(name = "iroh_relay_urls")
 
     data class RelaySettings(
-
         val useIrohPublicNetwork: Boolean = false,
         val customRelayUrls: List<String> = emptyList(),
     )
-
 
     suspend fun setUseIrohPublicNetwork(
         context: Context,
@@ -259,7 +256,6 @@ object RelayPreference {
 
         val customRelayUrls = ((prefs[CUSTOM_RELAY_URLS] ?: emptySet()) + legacyIrohRelayUrls).distinct()
         return RelaySettings(
-
             useIrohPublicNetwork = prefs[USE_IROH_PUBLIC_NETWORK] ?: false,
             customRelayUrls = customRelayUrls,
         )

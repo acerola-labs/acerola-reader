@@ -19,9 +19,9 @@ suspend fun <T> safeApiCall(
             block()
         }.mapLeft { exception ->
             when (exception) {
-                is HttpException ->
+                is HttpException -> {
                     when (exception.code()) {
-                        429 ->
+                        429 -> {
                             NetworkError.RateLimitExceeded(
                                 retryAfter =
                                     exception
@@ -30,14 +30,36 @@ suspend fun <T> safeApiCall(
                                         ?.get("Retry-After")
                                         ?.toLongOrNull(),
                             )
-                        in 500..599 -> NetworkError.ServerError(code = exception.code(), cause = exception)
-                        401, 403 -> NetworkError.Unauthorized(cause = exception)
-                        404 -> NetworkError.NotFound(cause = exception)
-                        else -> NetworkError.HttpError(code = exception.code(), cause = exception)
-                    }
+                        }
 
-                is IOException -> NetworkError.ConnectionFailed(cause = exception)
-                is TimeoutCancellationException -> NetworkError.Timeout(cause = exception)
-                else -> NetworkError.UnexpectedError(cause = exception)
+                        in 500..599 -> {
+                            NetworkError.ServerError(code = exception.code(), cause = exception)
+                        }
+
+                        401, 403 -> {
+                            NetworkError.Unauthorized(cause = exception)
+                        }
+
+                        404 -> {
+                            NetworkError.NotFound(cause = exception)
+                        }
+
+                        else -> {
+                            NetworkError.HttpError(code = exception.code(), cause = exception)
+                        }
+                    }
+                }
+
+                is IOException -> {
+                    NetworkError.ConnectionFailed(cause = exception)
+                }
+
+                is TimeoutCancellationException -> {
+                    NetworkError.Timeout(cause = exception)
+                }
+
+                else -> {
+                    NetworkError.UnexpectedError(cause = exception)
+                }
             }
         }

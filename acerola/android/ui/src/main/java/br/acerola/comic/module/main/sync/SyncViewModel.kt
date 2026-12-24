@@ -240,24 +240,56 @@ class SyncViewModel
 
         fun onAction(action: SyncAction) {
             when (action) {
-                is SyncAction.RenameDevice -> renameDevice(action.name)
-                is SyncAction.ProposeConnect -> proposeConnect(action.code)
-                SyncAction.ConfirmConnect -> confirmConnect()
-                SyncAction.CancelConnect -> _uiState.update { it.copy(pendingConnect = null) }
-                is SyncAction.SyncHistory -> triggerSync(action.peerId, HISTORY_SYNC_ALPN, SYNC_KIND_HISTORY)
-                is SyncAction.SyncFiles -> triggerSync(action.peerId, FILE_SYNC_ALPN, SYNC_KIND_FILES)
+                is SyncAction.RenameDevice -> {
+                    renameDevice(action.name)
+                }
+
+                is SyncAction.ProposeConnect -> {
+                    proposeConnect(action.code)
+                }
+
+                SyncAction.ConfirmConnect -> {
+                    confirmConnect()
+                }
+
+                SyncAction.CancelConnect -> {
+                    _uiState.update { it.copy(pendingConnect = null) }
+                }
+
+                is SyncAction.SyncHistory -> {
+                    triggerSync(action.peerId, HISTORY_SYNC_ALPN, SYNC_KIND_HISTORY)
+                }
+
+                is SyncAction.SyncFiles -> {
+                    triggerSync(action.peerId, FILE_SYNC_ALPN, SYNC_KIND_FILES)
+                }
+
                 is SyncAction.SyncAll -> {
                     triggerSync(action.peerId, HISTORY_SYNC_ALPN, SYNC_KIND_HISTORY)
                     triggerSync(action.peerId, FILE_SYNC_ALPN, SYNC_KIND_FILES)
                 }
 
-                SyncAction.DismissTrustDialog -> _uiState.update { it.copy(trustedPeerDialogPeerId = null) }
-                SyncAction.DismissConnectError -> _uiState.update { it.copy(connectError = null) }
-                is SyncAction.RemovePeer -> removePeer(action.peerId)
-                is SyncAction.RenamePeer -> renamePeer(action.peerId, action.nickname)
+                SyncAction.DismissTrustDialog -> {
+                    _uiState.update { it.copy(trustedPeerDialogPeerId = null) }
+                }
 
-                is SyncAction.BrowseLibrary -> browseLibrary(action.peerId)
-                SyncAction.DismissLibraryBrowse ->
+                SyncAction.DismissConnectError -> {
+                    _uiState.update { it.copy(connectError = null) }
+                }
+
+                is SyncAction.RemovePeer -> {
+                    removePeer(action.peerId)
+                }
+
+                is SyncAction.RenamePeer -> {
+                    renamePeer(action.peerId, action.nickname)
+                }
+
+                is SyncAction.BrowseLibrary -> {
+                    browseLibrary(action.peerId)
+                }
+
+                SyncAction.DismissLibraryBrowse -> {
                     _uiState.update {
                         it.copy(
                             browsingPeerId = null,
@@ -267,20 +299,39 @@ class SyncViewModel
                             browseLibraryErrorType = null,
                         )
                     }
-                is SyncAction.SyncComic -> syncComic(action.peerId, action.comicName)
+                }
 
-                is SyncAction.ToggleUseIrohPublicNetwork ->
+                is SyncAction.SyncComic -> {
+                    syncComic(action.peerId, action.comicName)
+                }
+
+                is SyncAction.ToggleUseIrohPublicNetwork -> {
                     viewModelScope.launch { RelayPreference.setUseIrohPublicNetwork(context, action.value) }
-                is SyncAction.AddCustomRelayUrl ->
-                    viewModelScope.launch { RelayPreference.addCustomRelayUrl(context, action.url) }
-                is SyncAction.RemoveCustomRelayUrl ->
-                    viewModelScope.launch { RelayPreference.removeCustomRelayUrl(context, action.url) }
-                is SyncAction.SetIrohServicesTicket -> setIrohServicesTicket(action.ticket)
-                SyncAction.ClearIrohServicesTicket -> clearIrohServicesTicket()
-                SyncAction.DismissIrohServicesTicketError ->
-                    _uiState.update { it.copy(irohServicesTicketError = false) }
+                }
 
-                SyncAction.RestartP2p -> restartP2p()
+                is SyncAction.AddCustomRelayUrl -> {
+                    viewModelScope.launch { RelayPreference.addCustomRelayUrl(context, action.url) }
+                }
+
+                is SyncAction.RemoveCustomRelayUrl -> {
+                    viewModelScope.launch { RelayPreference.removeCustomRelayUrl(context, action.url) }
+                }
+
+                is SyncAction.SetIrohServicesTicket -> {
+                    setIrohServicesTicket(action.ticket)
+                }
+
+                SyncAction.ClearIrohServicesTicket -> {
+                    clearIrohServicesTicket()
+                }
+
+                SyncAction.DismissIrohServicesTicketError -> {
+                    _uiState.update { it.copy(irohServicesTicketError = false) }
+                }
+
+                SyncAction.RestartP2p -> {
+                    restartP2p()
+                }
             }
         }
 
@@ -629,16 +680,22 @@ class SyncViewModel
                     _uiState.update { it.copy(trustedPeerDialogPeerId = event.peerId) }
                     refreshLocalInfo()
                 }
-                is P2pEvent.HandshakeCompleted -> refreshLocalInfo()
 
-                is P2pEvent.HistorySyncStarted ->
+                is P2pEvent.HandshakeCompleted -> {
+                    refreshLocalInfo()
+                }
+
+                is P2pEvent.HistorySyncStarted -> {
                     pushLog(SYNC_KIND_HISTORY, "started", LogState.IN_PROGRESS)
+                }
+
                 is P2pEvent.HistorySyncComplete -> {
                     clearSyncing(event.peerId, SYNC_KIND_HISTORY)
                     recordSyncResult(event.peerId, SYNC_KIND_HISTORY, "complete", null)
                     pushLog(SYNC_KIND_HISTORY, "complete", LogState.SUCCESS)
                     refreshLocalInfo()
                 }
+
                 is P2pEvent.HistorySyncError -> {
                     clearSyncing(event.peerId, SYNC_KIND_HISTORY)
                     recordSyncResult(event.peerId, SYNC_KIND_HISTORY, "error", event.message, event.error)
@@ -646,8 +703,10 @@ class SyncViewModel
                     refreshLocalInfo()
                 }
 
-                is P2pEvent.FileSyncManifestExchanged ->
+                is P2pEvent.FileSyncManifestExchanged -> {
                     pushLog(SYNC_KIND_FILES, "started", LogState.IN_PROGRESS)
+                }
+
                 is P2pEvent.FileSyncProgress -> {
                     pushLog(
                         SYNC_KIND_FILES,
@@ -657,6 +716,7 @@ class SyncViewModel
                         chapter = event.chapter,
                     )
                 }
+
                 is P2pEvent.FileSyncChapterFailed -> {
                     // Empty comicName/chapter is the sentinel for a whole-SESSION failure (see
                     // `protocol/files/mod.rs::run_and_report`), not a single chapter — only
@@ -679,6 +739,7 @@ class SyncViewModel
                         chapter = event.chapter,
                     )
                 }
+
                 // Counterpart of FileSyncChapterFailed for extra items (cover/banner/
                 // ComicInfo.xml) — reuses the same "chapterFailed" status (never part of the
                 // started/progress/complete transition, see isSessionStatus) to land in the
@@ -686,7 +747,7 @@ class SyncViewModel
                 // (there's no dedicated field in TransferLogEntry, and one isn't worth it just
                 // for this). Before this change, sync:files:extra_failed fell into
                 // P2pEvent.Unknown and these failures were completely invisible.
-                is P2pEvent.FileSyncExtraFailed ->
+                is P2pEvent.FileSyncExtraFailed -> {
                     pushLog(
                         SYNC_KIND_FILES,
                         "chapterFailed",
@@ -694,10 +755,15 @@ class SyncViewModel
                         comicName = event.comicName,
                         chapter = event.kind,
                     )
+                }
+
                 // Mirrors FileSyncChapterComplete (also not logged individually) — each
                 // item's success is already implied when the session ends in
                 // FileSyncComplete; only an item's FAILURE needs its own row.
-                is P2pEvent.FileSyncExtraComplete -> Unit
+                is P2pEvent.FileSyncExtraComplete -> {
+                    Unit
+                }
+
                 is P2pEvent.FileSyncComplete -> {
                     clearSyncing(event.peerId, SYNC_KIND_FILES)
                     recordSyncResult(event.peerId, SYNC_KIND_FILES, "complete", null)
@@ -705,17 +771,20 @@ class SyncViewModel
                     refreshLocalInfo()
                 }
 
-                is P2pEvent.LibraryBrowseResult ->
+                is P2pEvent.LibraryBrowseResult -> {
                     if (event.peerId == _uiState.value.browsingPeerId) {
                         _uiState.update { it.copy(remoteLibrary = event.comics, remoteLibraryLoaded = true) }
                         fetchCoversFor(event.peerId, event.comics)
                     }
-                is P2pEvent.LibraryBrowseError ->
+                }
+
+                is P2pEvent.LibraryBrowseError -> {
                     if (event.peerId == _uiState.value.browsingPeerId) {
                         _uiState.update {
                             it.copy(browseLibraryError = event.message, browseLibraryErrorType = event.error)
                         }
                     }
+                }
 
                 is P2pEvent.CoverBrowseResult -> {
                     val key = coverKey(event.peerId, event.comicName)
@@ -725,9 +794,16 @@ class SyncViewModel
                         _uiState.update { it.copy(remoteCoverPaths = it.remoteCoverPaths + (key to path)) }
                     }
                 }
-                is P2pEvent.CoverBrowseError -> Unit // best-effort — the list just stays without a thumb for this item
 
-                else -> Unit
+                is P2pEvent.CoverBrowseError -> {
+                    Unit
+                }
+
+                // best-effort — the list just stays without a thumb for this item
+
+                else -> {
+                    Unit
+                }
             }
         }
 

@@ -93,6 +93,7 @@ fun Acerola.Component.SyncActionIcon(
                             strokeWidth = 2.5.dp,
                         )
                     }
+
                     SyncActionVisualState.SUCCESS -> {
                         Icon(
                             imageVector = Icons.Rounded.Check,
@@ -101,6 +102,7 @@ fun Acerola.Component.SyncActionIcon(
                             modifier = Modifier.size(iconSize),
                         )
                     }
+
                     SyncActionVisualState.IDLE -> {
                         icon()
                     }
@@ -161,11 +163,17 @@ fun Acerola.Component.SyncIconButton(
     ) {
         Crossfade(targetState = state, animationSpec = MotionTokens.brand(), label = "syncIconButtonState") { visualState ->
             when (visualState) {
-                SyncActionVisualState.LOADING -> Acerola.Component.Spinner(size = SizeTokens.IconExtraSmall)
-                SyncActionVisualState.SUCCESS ->
+                SyncActionVisualState.LOADING -> {
+                    Acerola.Component.Spinner(size = SizeTokens.IconExtraSmall)
+                }
+
+                SyncActionVisualState.SUCCESS -> {
                     Icon(imageVector = Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(SizeTokens.IconSmall))
-                SyncActionVisualState.IDLE ->
+                }
+
+                SyncActionVisualState.IDLE -> {
                     Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(SizeTokens.IconSmall))
+                }
             }
         }
     }
