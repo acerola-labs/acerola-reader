@@ -82,49 +82,6 @@ updates:
         patterns:
           - '*'
 
-  - package-ecosystem: 'cargo'
-    directory: '/lib/p2p'
-    target-branch: 'develop'
-    schedule:
-      interval: 'weekly'
-    open-pull-requests-limit: 10
-    commit-message:
-      prefix: '[chore](deps)'
-    labels:
-      - 'dependencies'
-      - 'p2p'
-    groups:
-      dependencies:
-        patterns:
-          - '*'
-
-  - package-ecosystem: 'cargo'
-    directory: '/lib/relay'
-    target-branch: 'develop'
-    schedule:
-      interval: 'weekly'
-    open-pull-requests-limit: 10
-    commit-message:
-      prefix: '[chore](deps)'
-    labels:
-      - 'dependencies'
-      - 'iroh'
-    groups:
-      dependencies:
-        patterns:
-          - '*'
-
-  - package-ecosystem: 'docker'
-    directory: '/lib/relay/.config/docker'
-    target-branch: 'develop'
-    schedule:
-      interval: 'weekly'
-    commit-message:
-      prefix: '[chore](deps)'
-    labels:
-      - 'dependencies'
-      - 'iroh'
-
   - package-ecosystem: 'docker'
     directory: '/docs/web/.config/docker'
     target-branch: 'develop'
