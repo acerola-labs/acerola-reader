@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
@@ -176,9 +177,9 @@
 					<p class="text-xs font-semibold text-foreground">
 						{m['pages.config.templates.help.exampleChapterLabel']()}
 					</p>
-					<code class="mt-1 block truncate text-xs text-muted-foreground"
-						>{CHAPTER_EXAMPLE}</code
-					>
+					<code class="mt-1 block truncate text-xs text-muted-foreground">
+						{CHAPTER_EXAMPLE}
+					</code>
 					<p class="mt-1 text-xs text-muted-foreground">
 						{m['pages.config.templates.help.exampleChapterMatch']()}
 					</p>
@@ -187,9 +188,9 @@
 					<p class="text-xs font-semibold text-foreground">
 						{m['pages.config.templates.help.exampleVolumeLabel']()}
 					</p>
-					<code class="mt-1 block truncate text-xs text-muted-foreground"
-						>{VOLUME_EXAMPLE}</code
-					>
+					<code class="mt-1 block truncate text-xs text-muted-foreground">
+						{VOLUME_EXAMPLE}
+					</code>
 					<p class="mt-1 text-xs text-muted-foreground">
 						{m['pages.config.templates.help.exampleVolumeMatch']()}
 					</p>
@@ -202,9 +203,9 @@
 	<AcerolaCard data={{ title: m['pages.config.templates.form.title']() }}>
 		<div class="space-y-4">
 			<div class="space-y-1">
-				<span class="text-xs font-semibold"
-					>{m['pages.config.templates.form.sortType']()}</span
-				>
+				<span class="text-xs font-semibold">
+					{m['pages.config.templates.form.sortType']()}
+				</span>
 				<AcerolaToggleGroup
 					state={{ value: newSortType }}
 					events={{
@@ -224,9 +225,9 @@
 
 			<div class="grid gap-4 sm:grid-cols-2">
 				<div class="space-y-1">
-					<label for="templateLabel" class="text-xs font-semibold"
-						>{m['pages.config.templates.form.label']()}</label
-					>
+					<label for="templateLabel" class="text-xs font-semibold">
+						{m['pages.config.templates.form.label']()}
+					</label>
 					<AcerolaInput
 						state={{ value: newLabel }}
 						events={{ onValueChange: (value) => (newLabel = value) }}
@@ -239,9 +240,9 @@
 				</div>
 
 				<div class="space-y-1">
-					<label for="templatePattern" class="text-xs font-semibold"
-						>{m['pages.config.templates.form.pattern']()}</label
-					>
+					<label for="templatePattern" class="text-xs font-semibold">
+						{m['pages.config.templates.form.pattern']()}
+					</label>
 
 					<div class="relative">
 						<AcerolaInput
@@ -354,16 +355,16 @@
 						{group.empty}
 					</div>
 				{:else}
-					<div class="space-y-2" use:autoAnimateList>
+					<div class="space-y-2" {@attach fromAction(autoAnimateList, () => undefined)}>
 						{#each group.items as template (template.id)}
 							<div
 								class="flex items-center justify-between gap-3 rounded-tile bg-surface p-3 transition-[filter] duration-200 ease-brand hover:brightness-110"
 							>
 								<div class="min-w-0">
 									<div class="flex items-center gap-2">
-										<span class="truncate font-black tracking-tight"
-											>{template.label}</span
-										>
+										<span class="truncate font-black tracking-tight">
+											{template.label}
+										</span>
 										{#if template.is_default}
 											<span
 												title={m[
@@ -376,9 +377,9 @@
 											</span>
 										{/if}
 									</div>
-									<code class="block truncate text-xs text-muted-foreground"
-										>{template.pattern}</code
-									>
+									<code class="block truncate text-xs text-muted-foreground">
+										{template.pattern}
+									</code>
 								</div>
 
 								{#if !template.is_default}

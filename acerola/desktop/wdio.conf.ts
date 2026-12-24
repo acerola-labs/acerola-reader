@@ -44,6 +44,8 @@ export const config: Options.Testrunner & Capabilities.WithRequestedTestrunnerCa
 	logLevel: 'info',
 	framework: 'mocha',
 	reporters: ['spec'],
+	// The specs look elements up by text with an XPath that also matches their parents.
+	strictSelectors: false,
 	waitforTimeout: 30_000,
 	connectionRetryTimeout: 30_000,
 	connectionRetryCount: 1,

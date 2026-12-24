@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
-	import { goto, replaceState } from '$app/navigation';
+	import { browser } from '$app/env';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { ReaderChapterPayload } from '#lib/contracts/reader/reader.payloads.ts';
 	import { useReader } from '#lib/hooks/store/use-reader.svelte.ts';

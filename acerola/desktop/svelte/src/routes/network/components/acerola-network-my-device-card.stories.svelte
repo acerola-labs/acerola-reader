@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaNetworkMyDeviceCard from './acerola-network-my-device-card.svelte';
 
 	const { Story } = defineMeta({

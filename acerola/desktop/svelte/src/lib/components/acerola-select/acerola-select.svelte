@@ -71,7 +71,9 @@
 	>
 		<div class="flex items-center gap-2">
 			{#if selectedOption?.color != null}
-				{@const hex = (selectedOption.color & 0xffffff).toString(16).padStart(6, '0')}
+				{const hex = $derived(
+					(selectedOption.color & 0xffffff).toString(16).padStart(6, '0')
+				)}
 				<div
 					class="flex items-center gap-2 rounded-full px-2.5 py-0.5"
 					style="background-color: #{hex}26; color: #{hex}"
@@ -90,7 +92,9 @@
 			<SelectItem value={option.value} label={option.label} class="cursor-pointer">
 				<div class="flex items-center gap-2 py-0.5">
 					{#if option.color != null}
-						{@const hex = (option.color & 0xffffff).toString(16).padStart(6, '0')}
+						{const hex = $derived(
+							(option.color & 0xffffff).toString(16).padStart(6, '0')
+						)}
 						<div
 							class="flex items-center gap-2 rounded-inner px-2 py-0.5 transition-colors"
 							style="background-color: #{hex}15; color: #{hex}"

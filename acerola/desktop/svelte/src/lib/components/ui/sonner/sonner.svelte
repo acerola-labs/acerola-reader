@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { Toaster as Sonner, type ToasterProps as SonnerProps } from 'svelte-sonner';
 	import { mode } from 'mode-watcher';
 	import { fade } from 'svelte/transition';
@@ -36,27 +37,42 @@
 	{...restProps}
 >
 	{#snippet loadingIcon()}
-		<span use:toastIconEnter={'loading'} out:fade={{ duration: 120 }}>
+		<span
+			{@attach fromAction(toastIconEnter, () => 'loading' as const)}
+			out:fade={{ duration: 120 }}
+		>
 			<Loader2Icon class="size-4 animate-spin" />
 		</span>
 	{/snippet}
 	{#snippet successIcon()}
-		<span use:toastIconEnter={'success'} out:fade={{ duration: 120 }}>
+		<span
+			{@attach fromAction(toastIconEnter, () => 'success' as const)}
+			out:fade={{ duration: 120 }}
+		>
 			<CircleCheckIcon class="size-4" />
 		</span>
 	{/snippet}
 	{#snippet errorIcon()}
-		<span use:toastIconEnter={'error'} out:fade={{ duration: 120 }}>
+		<span
+			{@attach fromAction(toastIconEnter, () => 'error' as const)}
+			out:fade={{ duration: 120 }}
+		>
 			<OctagonXIcon class="size-4" />
 		</span>
 	{/snippet}
 	{#snippet infoIcon()}
-		<span use:toastIconEnter={'info'} out:fade={{ duration: 120 }}>
+		<span
+			{@attach fromAction(toastIconEnter, () => 'info' as const)}
+			out:fade={{ duration: 120 }}
+		>
 			<InfoIcon class="size-4" />
 		</span>
 	{/snippet}
 	{#snippet warningIcon()}
-		<span use:toastIconEnter={'warning'} out:fade={{ duration: 120 }}>
+		<span
+			{@attach fromAction(toastIconEnter, () => 'warning' as const)}
+			out:fade={{ duration: 120 }}
+		>
 			<TriangleAlertIcon class="size-4" />
 		</span>
 	{/snippet}

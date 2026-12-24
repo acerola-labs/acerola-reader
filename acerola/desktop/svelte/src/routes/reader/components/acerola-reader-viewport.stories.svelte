@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import type { ReaderZoomController } from '../hooks/use-reader-zoom.svelte';
 	import AcerolaReaderViewport from './acerola-reader-viewport.svelte';
 

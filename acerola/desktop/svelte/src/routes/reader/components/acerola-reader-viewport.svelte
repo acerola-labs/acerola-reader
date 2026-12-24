@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { cn } from '#lib/utils/cn.util.ts';
 
 	let { children, context, data }: ReaderViewportProps = $props();
@@ -32,7 +33,7 @@
 </script>
 
 <main
-	use:mountViewport
+	{@attach fromAction(mountViewport)}
 	class={cn(
 		'scrollbar-hide flex-1 bg-crust',
 		zoom.isZoomed && 'touch-none overflow-hidden select-none',

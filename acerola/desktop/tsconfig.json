@@ -1,7 +1,7 @@
 {
-	"extends": "./.svelte-kit/tsconfig.json",
+	"extends": "$app/tsconfig",
 	"compilerOptions": {
-		"types": ["@testing-library/jest-dom"],
+		"types": ["$app/types", "@testing-library/jest-dom", "vitest/globals"],
 		"strict": true,
 		"allowJs": true,
 		"checkJs": true,
@@ -13,6 +13,7 @@
 		"moduleResolution": "bundler",
 		"allowImportingTsExtensions": true
 	},
+	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
 	"include": [
 		"svelte/src/**/*.d.ts",
 		"svelte/src/**/*.ts",

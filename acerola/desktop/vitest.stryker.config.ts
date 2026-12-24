@@ -38,11 +38,8 @@ export default defineConfig({
 	},
 	resolve: {
 		alias: {
-			$lib: path.resolve('./svelte/src/lib'),
-			$theme: path.resolve('./svelte/src/theme'),
-			$services: path.resolve('./svelte/src/services'),
 			'$app/state': path.resolve('./svelte/tests/mocks/app-state.ts'),
-			'$app/environment': path.resolve('./svelte/tests/mocks/app-environment.ts'),
+			'$app/env': path.resolve('./svelte/tests/mocks/app-env.ts'),
 			'$app/navigation': path.resolve('./svelte/tests/mocks/app-navigation.ts')
 		},
 		conditions: ['browser', 'svelte', 'development'],

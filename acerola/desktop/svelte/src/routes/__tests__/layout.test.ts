@@ -10,9 +10,7 @@ const { mockGoto } = vi.hoisted(() => ({ mockGoto: vi.fn() }));
 
 vi.mock('$app/navigation', () => ({ goto: mockGoto }));
 
-vi.mock('$app/stores', async () => {
-	const { writable: makeWritable } = await import('svelte/store');
-	const store = makeWritable({ url: new URL('http://localhost/home') });
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/home'), error: null } }));
 	return { page: store };
 });
 

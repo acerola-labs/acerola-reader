@@ -65,9 +65,9 @@
 			</Item.Title>
 
 			{#if data?.description}
-				<Item.Description class="block w-full truncate text-xs text-muted-foreground"
-					>{data.description}</Item.Description
-				>
+				<Item.Description class="block w-full truncate text-xs text-muted-foreground">
+					{data.description}
+				</Item.Description>
 			{/if}
 		</Item.Content>
 	</div>

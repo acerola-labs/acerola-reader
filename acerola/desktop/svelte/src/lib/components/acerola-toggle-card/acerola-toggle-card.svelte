@@ -38,6 +38,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { slide } from 'svelte/transition';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import { cn } from '#lib/utils/cn.util.ts';
@@ -84,7 +85,7 @@
 		</div>
 		{#if state.active}
 			<div
-				use:checkBadgePop
+				{@attach fromAction(checkBadgePop, () => undefined)}
 				class="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
 			>
 				<CheckIcon size={12} strokeWidth={3} />

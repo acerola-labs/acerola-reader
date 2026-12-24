@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { replaceState } from '$app/navigation';
 import { page } from '$app/state';
 import { invoke } from '@tauri-apps/api/core';
@@ -160,7 +160,7 @@ export function useReaderNavigation() {
 						};
 
 						state = newState;
-						replaceState(page.url, newState);
+						replaceState('', newState);
 
 						initializing = false;
 						pendingAction = null;

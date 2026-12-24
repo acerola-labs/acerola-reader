@@ -1,16 +1,16 @@
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
-import path from 'path';
 import svg from '@poppanator/sveltekit-svg';
 import { defineConfig } from 'vite';
+import { kit } from './sveltekit.config.ts';
 
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig(async () => ({
 	clearScreen: false,
 	plugins: [
-		sveltekit(),
+		sveltekit(kit),
 		tailwindcss(),
 		svg({
 			includePaths: ['./svelte/src/lib/assets/'],
@@ -24,7 +24,6 @@ export default defineConfig(async () => ({
 			outdir: './svelte/src/lib/paraglide'
 		})
 	],
-	resolve: { alias: { $theme: path.resolve('./svelte/src/theme') } },
 	server: {
 		port: 1420,
 		strictPort: true,

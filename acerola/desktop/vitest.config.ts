@@ -2,13 +2,9 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import { playwright } from '@vitest/browser-playwright';
-import { fileURLToPath } from 'node:url';
 import path from 'path';
 import { defineConfig } from 'vitest/config';
 import svg from '@poppanator/sveltekit-svg';
-
-const dirname =
-	typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
 	plugins: [
@@ -39,12 +35,8 @@ export default defineConfig({
 	},
 	resolve: {
 		alias: {
-			$lib: path.resolve('./svelte/src/lib'),
-			$theme: path.resolve('./svelte/src/theme'),
-			$services: path.resolve('./svelte/src/services'),
 			'$app/state': path.resolve('./svelte/tests/mocks/app-state.ts'),
-			'$app/stores': path.resolve('./svelte/tests/mocks/app-stores.ts'),
-			'$app/environment': path.resolve('./svelte/tests/mocks/app-environment.ts'),
+			'$app/env': path.resolve('./svelte/tests/mocks/app-env.ts'),
 			'$app/navigation': path.resolve('./svelte/tests/mocks/app-navigation.ts')
 		},
 		// Crucial for Svelte 5 Browser Mode
@@ -111,7 +103,7 @@ export default defineConfig({
 				extends: true,
 				plugins: [
 					storybookTest({
-						configDir: path.join(dirname, '.storybook')
+						configDir: path.join(import.meta.dirname, '.storybook')
 					})
 				],
 				test: {

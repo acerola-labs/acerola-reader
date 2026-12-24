@@ -27,6 +27,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils/cn.util.ts';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -108,10 +109,10 @@
 		)}
 	>
 		{#each Array.from({ length: data.pageCount }) as _, pageIndex}
-			{@const pageItem = services.pageAt(pageIndex)}
+			{const pageItem = $derived(services.pageAt(pageIndex))}
 
 			<section
-				use:trackPage={pageIndex}
+				{@attach fromAction(trackPage, () => pageIndex)}
 				class={cn(
 					data.mode === 'horizontal' &&
 						'flex h-full w-screen shrink-0 snap-center items-center justify-center px-5 py-6',
@@ -130,7 +131,7 @@
 						)}
 					>
 						<img
-							use:trackPageImage={pageIndex}
+							{@attach fromAction(trackPageImage, () => pageIndex)}
 							in:fade={{ duration: 120 }}
 							src={pageItem.url}
 							alt={m['pages.reader.pages.imageAlt']({ page: pageIndex + 1 })}
@@ -146,7 +147,7 @@
 					</div>
 				{:else}
 					<div
-						use:loadIfMissing={pageIndex}
+						{@attach fromAction(loadIfMissing, () => pageIndex)}
 						class={cn(
 							data.mode !== 'webtoon' &&
 								'h-full w-full max-w-4xl animate-pulse rounded-tile bg-surface',

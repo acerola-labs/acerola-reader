@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaFilterPanel from './acerola-filter-panel.svelte';
 	import type { Category } from '#lib/contracts/bookmarks/bookmarks.payloads.ts';
 

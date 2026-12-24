@@ -37,14 +37,14 @@
 		<div
 			class="flex items-center justify-between gap-3 text-xs font-semibold text-muted-foreground tabular-nums"
 		>
-			<span class="shrink-0"
-				>{m['pages.reader.progress.readPercent']({
+			<span class="shrink-0">
+				{m['pages.reader.progress.readPercent']({
 					percent: data.pageProgressPercent
-				})}</span
-			>
-			<span class="hidden min-w-0 truncate md:inline"
-				>{data.modeLabel} - {data.zoomStatusLabel}</span
-			>
+				})}
+			</span>
+			<span class="hidden min-w-0 truncate md:inline">
+				{data.modeLabel} - {data.zoomStatusLabel}
+			</span>
 			<span class="min-w-0 truncate text-right">{data.chaptersRemainingLabel}</span>
 		</div>
 
@@ -70,9 +70,9 @@
 						onclick={events.onPreviousChapter}
 					>
 						<ChevronLeft size={16} />
-						<span class="hidden md:inline"
-							>{m['pages.reader.actions.chapter.previous']()}</span
-						>
+						<span class="hidden md:inline">
+							{m['pages.reader.actions.chapter.previous']()}
+						</span>
 					</button>
 				{/if}
 

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import AcerolaEmptyState from './acerola-empty-state.svelte';
 

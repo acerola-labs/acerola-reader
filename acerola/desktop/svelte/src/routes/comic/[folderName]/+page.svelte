@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { goto, invalidateAll } from '$app/navigation';
 	import AcerolaButton from '#lib/components/acerola-button/acerola-button.svelte';
 	import AcerolaButtonIcon from '#lib/components/acerola-button/acerola-button-icon.svelte';
@@ -728,10 +729,10 @@
 					     bg-foreground and slides with GSAP. -->
 					<div
 						class="relative isolate rounded-full bg-surface p-1"
-						use:slidingIndicator={{
+						{@attach fromAction(slidingIndicator, () => ({
 							selector: '[data-state="on"]',
 							indicatorClass: 'rounded-full bg-foreground'
-						}}
+						}))}
 					>
 						<AcerolaToggleGroup
 							config={{ type: 'single' }}
@@ -816,9 +817,9 @@
 										{:else}
 											<div class="w-4"></div>
 										{/if}
-										<span class="min-w-0 flex-1 truncate"
-											>{m['pages.comic.sort.number.asc']()}</span
-										>
+										<span class="min-w-0 flex-1 truncate">
+											{m['pages.comic.sort.number.asc']()}
+										</span>
 									</AcerolaButton>
 									<AcerolaButton
 										ui={{
@@ -837,9 +838,9 @@
 										{:else}
 											<div class="w-4"></div>
 										{/if}
-										<span class="min-w-0 flex-1 truncate"
-											>{m['pages.comic.sort.number.desc']()}</span
-										>
+										<span class="min-w-0 flex-1 truncate">
+											{m['pages.comic.sort.number.desc']()}
+										</span>
 									</AcerolaButton>
 									<AcerolaButton
 										ui={{
@@ -858,9 +859,9 @@
 										{:else}
 											<div class="w-4"></div>
 										{/if}
-										<span class="min-w-0 flex-1 truncate"
-											>{m['pages.comic.sort.modified.desc']()}</span
-										>
+										<span class="min-w-0 flex-1 truncate">
+											{m['pages.comic.sort.modified.desc']()}
+										</span>
 									</AcerolaButton>
 									<AcerolaButton
 										ui={{
@@ -879,9 +880,9 @@
 										{:else}
 											<div class="w-4"></div>
 										{/if}
-										<span class="min-w-0 flex-1 truncate"
-											>{m['pages.comic.sort.modified.asc']()}</span
-										>
+										<span class="min-w-0 flex-1 truncate">
+											{m['pages.comic.sort.modified.asc']()}
+										</span>
 									</AcerolaButton>
 								{/snippet}
 							</AcerolaPopover>

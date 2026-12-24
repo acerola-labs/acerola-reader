@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { notificationStore } from '#lib/components/acerola-notification/acerola-notification.svelte';
 import { STORE_FILE, STORE_KEYS } from '#lib/constants/store-plugin.ts';
 import { LIBRARY_COMMANDS } from '#lib/contracts/library/library.commands.ts';
