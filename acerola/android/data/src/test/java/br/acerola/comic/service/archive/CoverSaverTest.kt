@@ -39,10 +39,13 @@ class CoverSaverTest {
         MockKAnnotations.init(this)
         service = CoverSaver(directoryDao, fileStorageHandler, context)
         mockkStatic(DocumentFile::class)
+        // The android.jar stub returns null here, and core-ktx's `toUri()` rejects null since 1.20.
+        mockkStatic(Uri::class)
+        every { Uri.parse(any()) } returns mockk()
     }
 
     @After
-    fun tearDown() = unmockkStatic(DocumentFile::class)
+    fun tearDown() = unmockkStatic(DocumentFile::class, Uri::class)
 
     @Test
     fun `processCover should save image to disk and update database successfully`() =
