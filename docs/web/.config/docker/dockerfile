@@ -15,6 +15,11 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 # Caps the Node heap so the build stays within the runner's memory.
 ENV NODE_OPTIONS=--max-old-space-size=1024
+# Public links (links.config.ts); empty keeps the default of the code.
+ARG MICROSOFT_STORE_URL=""
+ARG SUPPORT_EMAIL=""
+ARG PORTFOLIO_URL=""
+ENV MICROSOFT_STORE_URL=${MICROSOFT_STORE_URL} SUPPORT_EMAIL=${SUPPORT_EMAIL} PORTFOLIO_URL=${PORTFOLIO_URL}
 RUN npm run build
 
 FROM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
