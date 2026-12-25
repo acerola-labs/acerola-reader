@@ -13,17 +13,17 @@ order: 1
 
 O Storybook cataloga os componentes de UI do Acerola isolados por variante e estado, fora do fluxo normal do app — útil para revisão visual e testes de componente.
 
-O Storybook público é um só, o do design system, mantido no [acerola-brand](https://github.com/acerola-labs/acerola-brand):
+O Storybook público é um só e reúne os componentes do design system, do Reader (desktop e site de docs) e do Sync. Ele é montado no [acerola-brand](https://github.com/acerola-labs/acerola-brand):
 
 <CardGrid>
 	<Card title="Storybook" href={STORYBOOK_URL}>
-		Componentes do design system Acerola, no escuro e no claro.
+		Componentes de todos os apps Acerola, no escuro e no claro.
 	</Card>
 </CardGrid>
 
 ## Storybooks do Reader
 
-O site de docs e o app desktop têm cada um o seu Storybook, com os componentes que só existem neles. Eles não são publicados: rodam na sua máquina, e o CI executa cada story como teste.
+O site de docs e o app desktop têm cada um o seu Storybook, que entra no público a cada versão do acerola-brand. Você também pode abrir cada um na sua máquina, e o CI executa cada story como teste.
 
 | Projeto | Pasta | Abrir | Testar |
 | --- | --- | --- | --- |
