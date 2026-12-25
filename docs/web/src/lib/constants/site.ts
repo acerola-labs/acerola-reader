@@ -9,7 +9,7 @@ export const BRAND_MASCOT_URL = `${BRAND_CDN_URL}/logos/mascot/default/svg/foreg
 /** Share image of the Reader (banner with the app's prints), from the brand CDN. */
 export const OG_IMAGE_URL = `${BRAND_CDN_URL}/banners/reader/share/1200x630.png`;
 export const BRAND_TOUCH_ICON_URL = `${BRAND_CDN_URL}/icons/acerola/default/web/apple-touch-icon.png`;
-export const STORYBOOK_WEB_URL = 'https://storybook-web.reader.acerola.app';
-export const STORYBOOK_DESKTOP_URL = 'https://storybook-desktop.reader.acerola.app';
+/** The one public Storybook: the design system's, published by acerola-brand. */
+export const STORYBOOK_URL = 'https://storybook.acerola.app';
 export const APK_BINARY_BASE_URL = 'https://binary.reader.acerola.app';
 export const APK_URL = '/api/apk-latest';

@@ -1,9 +1,0 @@
-name = "acerola-reader-storybook-web"
-compatibility_date = "2024-09-23"
-
-routes = [
-	{ pattern = "storybook-web.reader.acerola.app", custom_domain = true }
-]
-
-[assets]
-directory = "storybook-static"
