@@ -6,6 +6,16 @@ para quem instala o app continua no [`RELEASE.md`](RELEASE.md).
 Cada mudança entra em `## Não lançado` no mesmo PR que a faz. Na `release/X.Y.Z`, a seção vira
 `## X.Y.Z · data`.
 
+## Não lançado
+
+### Mudado
+
+- **Ícone maior no Windows:** o fundo ocupa o quadro inteiro (era 80%) e a acerola cresceu 30%.
+  - **Por quê:** o ícone usava a arte de macOS, com margem em volta, e na barra de tarefas ficava
+    menor que os outros apps.
+  - **Como:** a fonte agora é `src-tauri/icons/icon.svg` (o `foreground.svg` da marca, sem
+    alteração). O MSIX copia o `icon.png`. O `icon.icns` não mudou: no macOS a margem é o padrão.
+
 ## 1.2.2 · 19 dez 2026
 
 ### Segurança
