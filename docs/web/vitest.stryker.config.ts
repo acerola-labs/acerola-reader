@@ -3,6 +3,7 @@ import { mdsvex } from 'mdsvex';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import svg from '@poppanator/sveltekit-svg';
 import { defineConfig } from 'vitest/config';
+import { links } from './links.config.ts';
 import { markdown } from './mdsvex.config.ts';
 import { kit } from './sveltekit.config.ts';
 
@@ -11,6 +12,7 @@ import { kit } from './sveltekit.config.ts';
 // vitest.config.ts uses a real browser via Playwright, which would only make each mutant
 // slower to run without adding meaningful mutation signal.
 export default defineConfig({
+	define: links,
 	plugins: [
 		mdsvex(markdown),
 		sveltekit(kit),

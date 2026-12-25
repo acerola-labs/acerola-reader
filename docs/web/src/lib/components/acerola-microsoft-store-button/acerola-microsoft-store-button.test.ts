@@ -9,7 +9,7 @@ describe('AcerolaMicrosoftStoreButton', () => {
 		const link = screen.getByRole('link');
 		expect(link).toHaveAttribute(
 			'href',
-			'https://apps.microsoft.com/store/detail/9N9SL3P7F8GC?cid=DevShareMCLPCS'
+			'https://apps.microsoft.com/detail/9ngfr81q429z?cid=DevShareMCLPCS'
 		);
 		expect(link).toHaveAttribute('target', '_blank');
 		expect(link).toHaveAttribute('rel', 'noopener noreferrer');

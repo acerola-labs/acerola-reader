@@ -5,10 +5,12 @@ import { mdsvex } from 'mdsvex';
 import svg from '@poppanator/sveltekit-svg';
 import { defineConfig } from 'vite';
 import { paraglide } from './paraglide.config.ts';
+import { links } from './links.config.ts';
 import { markdown } from './mdsvex.config.ts';
 import { kit } from './sveltekit.config.ts';
 
 export default defineConfig({
+	define: links,
 	server: {
 		host: true
 	},

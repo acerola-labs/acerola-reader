@@ -6,10 +6,12 @@ import { playwright } from '@vitest/browser-playwright';
 import path from 'path';
 import { defineConfig } from 'vitest/config';
 import svg from '@poppanator/sveltekit-svg';
+import { links } from './links.config.ts';
 import { markdown } from './mdsvex.config.ts';
 import { kit } from './sveltekit.config.ts';
 
 export default defineConfig({
+	define: links,
 	plugins: [
 		mdsvex(markdown),
 		sveltekit(kit),
