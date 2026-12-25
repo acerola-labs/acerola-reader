@@ -23,7 +23,6 @@
 		"check:watch": "npm run paraglide:compile && svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --watch",
 		"storybook": "npm run paraglide:compile && storybook dev -p 6006",
 		"build-storybook": "npm run paraglide:compile && storybook build",
-		"deploy:storybook": "npm run build-storybook && npx wrangler deploy --config wrangler.storybook.toml",
 		"paraglide:compile": "paraglide-js compile --project ./svelte/project.inlang --outdir ./svelte/src/lib/paraglide",
 		"test": "npm run paraglide:compile && svelte-kit sync && vitest run",
 		"test:watch": "npm run paraglide:compile && svelte-kit sync && vitest",
