@@ -25,6 +25,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
 	import MoreVerticalIcon from '@lucide/svelte/icons/more-vertical';
 	import HistoryIcon from '@lucide/svelte/icons/history';
@@ -106,7 +107,7 @@
 		lead: m['pages.network.peers.lead']()
 	}}
 >
-	<div class="grid gap-2" use:autoAnimateList>
+	<div class="grid gap-2" {@attach fromAction(autoAnimateList, () => undefined)}>
 		{#if peers.length === 0}
 			<AcerolaEmptyState
 				data={{
@@ -118,10 +119,10 @@
 			/>
 		{:else}
 			{#each peers as peer (peer.peerId)}
-				{@const addrs = data.addrFor(peer.peerId)}
-				{@const historySyncing = data.isSyncing(peer.peerId, 'history')}
-				{@const filesSyncing = data.isSyncing(peer.peerId, 'files')}
-				{@const anySyncing = historySyncing || filesSyncing}
+				{const addrs = $derived(data.addrFor(peer.peerId))}
+				{const historySyncing = $derived(data.isSyncing(peer.peerId, 'history'))}
+				{const filesSyncing = $derived(data.isSyncing(peer.peerId, 'files'))}
+				{const anySyncing = $derived(historySyncing || filesSyncing)}
 
 				{#if editingPeerId === peer.peerId}
 					<form
@@ -196,9 +197,9 @@
 										class="flex size-11 items-center justify-center rounded-full bg-card text-foreground transition-[filter] hover:brightness-110"
 									>
 										<MoreVerticalIcon size={16} />
-										<span class="sr-only"
-											>{m['pages.network.peers.moreActions']()}</span
-										>
+										<span class="sr-only">
+											{m['pages.network.peers.moreActions']()}
+										</span>
 									</span>
 								{/snippet}
 

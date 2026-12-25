@@ -282,9 +282,12 @@
 								</p>
 							{:else}
 								{#each filteredBookmarks as category (category.id)}
-									{@const hexColor =
+									{const hexColor = $derived(
 										'#' +
-										(category.color & 0xffffff).toString(16).padStart(6, '0')}
+											(category.color & 0xffffff)
+												.toString(16)
+												.padStart(6, '0')
+									)}
 									<button
 										type="button"
 										class="group/item flex min-h-11 w-full min-w-0 items-center gap-3 rounded-full px-3 text-left text-sm transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none enabled:hover:bg-card disabled:cursor-not-allowed disabled:opacity-60"

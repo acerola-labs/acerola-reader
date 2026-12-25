@@ -71,6 +71,6 @@ Android needs Android Studio + the NDK to build the native Rust side — the ful
 
 <Callout type="tip" title="No local network?">
 
-When devices aren't on the same network, Acerola uses `acerola/relay` to make the P2P connection work without manually opening ports.
+When devices aren't on the same network, Acerola uses `acerola-relay` to make the P2P connection work without manually opening ports.
 
 </Callout>

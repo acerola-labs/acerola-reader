@@ -10,7 +10,7 @@ order: 1
 	import LibraryTable from '#lib/mdsvex/library-table.svelte';
 
 	const desktopRust = [
-		{ name: 'acerola-p2p', url: 'https://github.com/acerola-labs/acerola-reader/tree/main/lib/p2p', license: 'MPL-2.0' },
+		{ name: 'acerola-p2p', url: 'https://github.com/acerola-labs/acerola-p2p', license: 'MPL-2.0' },
 		{ name: 'anyhow', url: 'https://github.com/dtolnay/anyhow', license: 'MIT OR Apache-2.0' },
 		{ name: 'async-trait', url: 'https://github.com/dtolnay/async-trait', license: 'MIT OR Apache-2.0' },
 		{ name: 'axum', url: 'https://github.com/tokio-rs/axum', license: 'MIT' },
@@ -131,13 +131,13 @@ A lista cobre as dependências diretas de cada projeto (não a árvore transitiv
 
 ¹ Licença própria da RARLAB (NRL) — uso livre, com restrição de não criar um compressor compatível com o formato RAR.
 
-## lib/p2p
+## acerola-p2p
 
 <LibraryTable libraries={p2p} nameLabel="Biblioteca" licenseLabel="Licença" />
 
-## lib/relay
+## acerola-relay
 
-`lib/relay` é o código do relay do [iroh](https://github.com/n0-computer/iroh) vendorizado (MIT OR Apache-2.0) — ainda não tem dependências próprias além dele.
+[`acerola-relay`](https://github.com/acerola-labs/acerola-relay) é o código do relay do [iroh](https://github.com/n0-computer/iroh) vendorizado (MIT OR Apache-2.0) — ainda não tem dependências próprias além dele.
 
 <Callout type="tip" title="Algo faltando ou errado?">
 

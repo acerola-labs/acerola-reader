@@ -432,7 +432,7 @@ mod tests {
     use acerola_p2p::api::peer::PeerIdentity;
 
     use super::*;
-    use crate::infra::sync::protocol::transfer::InMemoryChapterTransfer;
+    use crate::infra::{hash::sha256_hex, sync::protocol::transfer::InMemoryChapterTransfer};
 
     type RecordedEvents = Arc<Mutex<Vec<(String, String)>>>;
 
@@ -716,11 +716,6 @@ mod tests {
             payload["conflicts"], 1,
             "a different checksum for the same chapter on both sides is a real conflict"
         );
-    }
-
-    fn sha256_hex(bytes: &[u8]) -> String {
-        use sha2::{Digest, Sha256};
-        format!("{:x}", Sha256::digest(bytes))
     }
 
     struct DirectedScenario {

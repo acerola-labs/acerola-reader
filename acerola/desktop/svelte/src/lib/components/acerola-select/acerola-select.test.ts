@@ -48,7 +48,8 @@ describe('AcerolaSelect', () => {
 
 		await user.click(option);
 
-		// After clicking the option, the trigger must now show "Inglês"
-		expect(screen.getByText('Inglês')).toBeInTheDocument();
+		// After clicking the option, the trigger must now show "Inglês". The list leaves the DOM
+		// after its close animation, so this waits until the trigger is the only match.
+		expect(await screen.findByText('Inglês')).toBeInTheDocument();
 	});
 });

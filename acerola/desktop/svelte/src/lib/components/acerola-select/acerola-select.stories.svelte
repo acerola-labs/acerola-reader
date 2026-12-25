@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaSelect from './acerola-select.svelte';
 	import type { AcerolaSelectOption } from './acerola-select.svelte';
 

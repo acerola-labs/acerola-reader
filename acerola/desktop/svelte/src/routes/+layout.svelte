@@ -47,7 +47,7 @@
 	import { CONTEXT_KEYS } from '#lib/constants/context-keys.ts';
 	import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 	import { onDestroy, onMount, setContext } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolveCover } from '#lib/utils/artwork.util.ts';
 
@@ -66,7 +66,7 @@
 
 	import AcerolaNotification from '#lib/components/acerola-notification/acerola-notification.svelte';
 	import AcerolaOnboarding from './(onboarding)/acerola-onboarding.svelte';
-	import '$theme/layout.css';
+	import '../theme/layout.css';
 	import Search from '@lucide/svelte/icons/search';
 	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import CheckIcon from '@lucide/svelte/icons/check';
@@ -165,7 +165,7 @@
 	function handleGlobalKeydown(event: KeyboardEvent) {
 		const key = event.key.toLowerCase();
 		if ((event.ctrlKey || event.metaKey) && key === 'k') {
-			if ($page.url.pathname.startsWith('/reader')) return;
+			if (page.url.pathname.startsWith('/reader')) return;
 			event.preventDefault();
 			isSearchDialogOpen = !isSearchDialogOpen;
 			if (isSearchDialogOpen && !summary.comics) summary.fetch();
@@ -225,7 +225,7 @@
 	<div class="relative flex flex-1 overflow-hidden">
 		<AcerolaSonner />
 
-		{#if onboarding.isCompleted && !$page.error}
+		{#if onboarding.isCompleted && !page.error}
 			<AcerolaSidebar data={{ items: navItems }}>
 				{#snippet brand()}
 					<AcerolaLogo class="h-full w-full" />
@@ -234,7 +234,7 @@
 		{/if}
 
 		<main class="h-full flex-1 overflow-y-auto">
-			{#if $page.error}
+			{#if page.error}
 				<!-- Acerola standard: only the error on screen, no navigation; its two actions are the way out. -->
 				{@render children()}
 			{:else if onboarding.isLoading}
@@ -288,8 +288,8 @@
 						{/if}
 
 						{#if headerSync.activeSession()}
-							{@const session = headerSync.activeSession()}
-							{@const progress = headerSync.activeProgressMessage()}
+							{const session = $derived(headerSync.activeSession())}
+							{const progress = $derived(headerSync.activeProgressMessage())}
 							<button
 								type="button"
 								class="flex h-11 max-w-56 items-center gap-2 rounded-full bg-primary-soft px-4 text-xs font-black text-primary transition-[filter] hover:brightness-110"
@@ -420,9 +420,9 @@
 					<!-- Same cover card as the Home grid, just smaller; the item handles click and Enter. -->
 					<div class="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2 pt-2">
 						{#each summary.comics.comics as comic (comic.relations.directoryId)}
-							{@const cover = resolveCover(comic.artwork)}
-							{@const comicBookmark = bookmarkStore.getBookmarkForComic(
-								comic.relations.directoryId
+							{const cover = $derived(resolveCover(comic.artwork))}
+							{const comicBookmark = $derived(
+								bookmarkStore.getBookmarkForComic(comic.relations.directoryId)
 							)}
 							<Command.Item
 								value={`${comic.metadata.title ?? ''} ${comic.filesystem.folderName}`}

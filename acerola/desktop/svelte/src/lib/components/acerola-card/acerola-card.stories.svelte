@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaCard from './acerola-card.svelte';
 
 	const { Story } = defineMeta({
@@ -55,9 +55,9 @@
 
 			{#snippet footer()}
 				<div class="flex w-full gap-2">
-					<AcerolaButton ui={{ variant: 'outline', class: 'flex-1' }}
-						>Cancelar</AcerolaButton
-					>
+					<AcerolaButton ui={{ variant: 'outline', class: 'flex-1' }}>
+						Cancelar
+					</AcerolaButton>
 					<AcerolaButton ui={{ class: 'flex-1' }}>Salvar</AcerolaButton>
 				</div>
 			{/snippet}

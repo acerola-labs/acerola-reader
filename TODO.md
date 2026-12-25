@@ -1,7 +1,7 @@
 # TODO — Acerola
 
-Monorepo com 4 componentes versionados independentemente (`lib/p2p`, `acerola/android`,
-`acerola/desktop`, `docs/web`). Este arquivo é o **TODO único e centralizado** do monorepo —
+Monorepo com 3 componentes versionados independentemente (`acerola/android`, `acerola/desktop`,
+`docs/web`); as pendências da biblioteca P2P estão no `TODO.md` do [acerola-p2p](https://github.com/acerola-labs/acerola-p2p). Este arquivo é o **TODO único e centralizado** do monorepo —
 até 17/09/2026 cada componente tinha seu próprio `TODO.md`, mas manter 4 arquivos sincronizados
 ficou ruim de manipular; tudo foi migrado pra cá, organizado por componente.
 
@@ -43,62 +43,6 @@ Levantado em auditoria de release (11/09/2026), revisado em 18/09/2026.
 
 ---
 
-## lib/p2p
-
-### Crítico
-
-- [ ] **`FsStore` do iroh-blobs trava ao abrir store em disco (mitigado; persistência fora de
-  escopo)** — Causa raiz não encontrada em `FsStore::load_with_opts` (crate `iroh-blobs`).
-  Reproduzido isolado em `core/blobs/iroh/mod.rs::tests::fs_store_load_does_not_hang`.
-  Mitigado nos apps consumidores (Android e Desktop) com `.blobs(IrohBlobsConfig::mem())` —
-  blobs não persistem entre reinícios. **Decisão (18/09/2026): persistência entre reinícios
-  fica de fora do escopo do beta**, a mitigação em memória é o comportamento aceito pra prod;
-  a causa raiz no `iroh-blobs` continua rastreada aqui só como referência, sem ser bloqueio.
-
-### Alta
-
-- [ ] **Troca dinâmica de relay em runtime** — Hoje `RelayModeConfig` (4 variantes:
-  `MdnsOnly`, `Custom`, `AcerolaOwn`, `IrohDefault`) só é configurável no builder, antes do
-  node subir (`IrohTransportBuilder::relay_mode`, `core/transport/iroh/relay_mode.rs`). Falta:
-  - [ ] `NetworkCommand::SwitchRelay` no `NetworkManager`
-  - [ ] `node.switch_relay(mode).await` público em `AcerolaP2p`, preservando identidade e
-    `known_peers`
-  - [ ] Persistência da preferência de relay no `P2PStorage`
-  - [ ] Evento `"network:relay_changed"` via `EventEmitter`
-  - [ ] Testes de troca dinâmica + persistência
-  - Nota: enquanto isso não existe, Android e Desktop mitigam o sintoma (perda de alcance ao
-    trocar de relay) com um aviso na UI antes de trocar — ver itens correspondentes abaixo.
-    Essa feature resolveria o problema na raiz (troca sem reiniciar o node/perder alcance).
-
-### Média
-
-- [ ] **Fechar 51 gaps de mutation testing** — `cargo mutants --package acerola-p2p` (job
-  semanal/manual, não bloqueia merge). Por arquivo:
-  - `core/blobs/iroh/mod.rs` — `put`/`get`/`has`/`remove`/`fetch`, `parse_endpoint_addr`
-  - `core/blobs/iroh/config.rs` — `mem`/`fs`/`build_store`, `gc_config`
-  - `core/blobs/iroh/gc.rs` — `untag`/`tags_for_hash`
-  - `core/transport/iroh/blobs_bridge.rs` — `wants_alpn`/`configure`/`as_capability`/`try_accept`
-  - `core/transport/iroh/transport.rs` — `open_bi`, `latency`, `blobs()`, `is_connected`
-  - `core/transport/iroh/builder.rs` — `blobs()`
-  - `api/acerola_p2p.rs` — `connected_peers`/`blobs`
-  - `infra/error/iroh_blobs.rs` — conversões `From<...> for ConnectionError`
-  - `src/tests/mock_transport.rs`, `api/acerola_builder.rs` — mutantes sobrevivendo em código
-    auxiliar de teste
-
-### Referência: itens que o doc dizia em aberto mas já estão implementados (auditoria 11/09/2026)
-
-- `Interface de configuração de relay (modo estático)` — **já implementado**, com design
-  diferente do rascunho original: `RelayModeConfig` (`core/transport/iroh/relay_mode.rs`),
-  `.relay_mode()` no `IrohTransportBuilder`, exportado em `api::mod`. Só falta a troca
-  *dinâmica* em runtime (ver "Alta" acima).
-- `Abstração de blobs` — **concluída**: `P2pBlobStore`, `IrohBlobStore`, `InMemoryBlobStore`,
-  transferência real via `fetch`/`put`/`get`, suíte de testes (unitários, round-trip real,
-  estresse, mutation testing).
-- `Race de GC causando BlobNotFound esporádico` — **corrigida**: tag permanente do blob criada
-  antes do fetch começar, não depois.
-
----
-
 ## Android
 
 ### Crítico
@@ -107,7 +51,7 @@ Levantado em auditoria de release (11/09/2026), revisado em 18/09/2026.
   trocando `.blobs(IrohBlobsConfig::fs(...))` por `.mem()` em `native/rust/src/api.rs` —
   funciona, o ANR está resolvido. A não-persistência de blobs entre reinícios que isso causa
   **não é mais tratada como bloqueio** (decisão 18/09/2026, ver topo do arquivo) — causa raiz
-  segue rastreada em "lib/p2p > Crítico" só como referência.
+  segue rastreada em "Crítico" do `TODO.md` do acerola-p2p só como referência.
 
 ### Alta
 
@@ -226,7 +170,7 @@ Levantado em auditoria de release (11/09/2026), revisado em 18/09/2026.
   - [ ] **Camada de FFI (`native/rust`) sem harness de teste nenhum** — `P2PNode`
     (`native/rust/src/api.rs`) é glue ligada a `uniffi::Object`/`Runtime` e não tem nenhum
     teste próprio hoje (nem unitário, nem de integração). A lógica de negócio por trás (ex.:
-    `reconnect_known_peers`) já é testada no `lib/p2p`, mas o marshalling da FFI em si —
+    `reconnect_known_peers`) já é testada no `acerola-p2p`, mas o marshalling da FFI em si —
     conversão de tipos, ciclo de vida do `Object`, comportamento em erro do lado Kotlin/JNI —
     não tem cobertura alguma. Precisa de um harness (mesmo que só smoke tests via JNI/JVM).
   - [ ] **Cobertura de teste desigual no resto do código, não só no fluxo P2P** — foi
@@ -262,7 +206,7 @@ Levantado em auditoria de release (11/09/2026), revisado em 18/09/2026.
 - `P2PNode::restart não reconecta com peers pareados` — **corrigido**: `restart()`
   (`native/rust/src/api.rs`) agora chama `acerola_p2p::api::network::reconnect_known_peers`
   com `storage.load_peers()`, igual ao Desktop. Sem teste dedicado (ver "Testes" acima — camada
-  de FFI sem harness) — a função reconectada em si já é testada no `lib/p2p`.
+  de FFI sem harness) — a função reconectada em si já é testada no `acerola-p2p`.
 
 ---
 
@@ -273,7 +217,7 @@ Levantado em auditoria de release (11/09/2026), revisado em 18/09/2026.
 - [x] **`FsStore` do iroh-blobs trava ao abrir store em disco — mitigado, aceito como final** —
   Mitigado com `.blobs(IrohBlobsConfig::mem())` em `bios/network.rs` — blobs não persistem
   entre reinícios. **Decisão (18/09/2026): fora do escopo do beta**, ver nota no topo do
-  arquivo. Causa raiz rastreada em "lib/p2p > Crítico" só como referência.
+  arquivo. Causa raiz rastreada em "Crítico" do `TODO.md` do acerola-p2p só como referência.
 
 ### Alta
 
@@ -288,7 +232,7 @@ Levantado em auditoria de release (11/09/2026), revisado em 18/09/2026.
       `quinn::SendStream::drop` (`quinn-0.11.9/src/send_stream.rs:344`) já chama `finish()`
       automaticamente ao ser descartado (só cai pra `reset()` se o peer já tinha mandado
       `STOP_SENDING`). Também descartada a hipótese de um handler travado bloquear os outros:
-      `NetworkManager::handle_incoming` (`lib/p2p/src/core/network/manager.rs:238-289`) roda
+      `NetworkManager::handle_incoming` (`p2p/src/core/network/manager.rs:238-289`) roda
       cada conexão aceita em uma `tokio::spawn` própria — uma sessão presa não impede novas
       conexões/streams de serem aceitas e despachadas. Causa raiz continua desconhecida; precisa
       de reprodução ao vivo com tracing na camada de conexão do iroh. **Não é um fix de código

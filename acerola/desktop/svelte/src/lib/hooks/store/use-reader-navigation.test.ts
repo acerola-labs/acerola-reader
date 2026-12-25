@@ -190,14 +190,14 @@ describe('useReaderNavigation', () => {
 
 	it('does not read sessionStorage or persist anything when resolving initial state outside a browser environment', async () => {
 		// `browser` is mocked as `true` globally (tests/setup.ts), so to exercise the
-		// `!browser` branch we need a fresh copy of the module with `$app/environment`
+		// `!browser` branch we need a fresh copy of the module with `$app/env`
 		// re-mocked. `vi.resetModules()` also resets the internal `svelte` — that's why we call
 		// the hook OUTSIDE a component, without `render()`: `$effect`/`onMount` require a
 		// component context and throw `effect_orphan` on purpose, but that only happens AFTER
 		// `resolveInitialState()` has already run synchronously, so its side effect (or lack of
 		// it) is already observable before the throw.
 		vi.resetModules();
-		vi.doMock('$app/environment', () => ({
+		vi.doMock('$app/env', () => ({
 			browser: false,
 			dev: true,
 			building: false,
@@ -213,7 +213,7 @@ describe('useReaderNavigation', () => {
 			expect(() => freshModule.useReaderNavigation()).toThrow('effect_orphan');
 			expect(sessionStorageMock.setItem).not.toHaveBeenCalled();
 		} finally {
-			vi.doUnmock('$app/environment');
+			vi.doUnmock('$app/env');
 			vi.resetModules();
 		}
 	});

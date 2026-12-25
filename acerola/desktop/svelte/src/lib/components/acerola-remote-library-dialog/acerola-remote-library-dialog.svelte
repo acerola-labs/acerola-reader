@@ -120,8 +120,8 @@
 				class="grid max-h-[28rem] w-full grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-4 overflow-y-auto p-1"
 			>
 				{#each filteredComics as comic (comic.comicName)}
-					{@const comicSyncing = safeData.isSyncing(comic.comicName)}
-					{@const coverPath = safeData.coverPathFor(comic.comicName)}
+					{const comicSyncing = $derived(safeData.isSyncing(comic.comicName))}
+					{const coverPath = $derived(safeData.coverPathFor(comic.comicName))}
 					<AcerolaCardImage
 						data={{
 							title: comic.comicName,

@@ -9,12 +9,12 @@ import { useTheme } from './use-theme.svelte';
 const getCurrentWindowMock = vi.mocked(getCurrentWindow);
 
 /**
- * Registers a `$app/environment` mock for the module's next dynamic import
+ * Registers a `$app/env` mock for the module's next dynamic import
  * (used with `vi.resetModules()` + `import()`), since the module runs its
  * theme-loading IIFE at the top level, at import time.
  */
 function mockBrowserEnvironment(browserValue: boolean) {
-	vi.doMock('$app/environment', () => ({
+	vi.doMock('$app/env', () => ({
 		browser: browserValue,
 		dev: true,
 		building: false,

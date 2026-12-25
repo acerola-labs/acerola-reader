@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaToggleGroup from './acerola-toggle-group.svelte';
 	import type { AcerolaToggleGroupProps } from './acerola-toggle-group.svelte';
 	import { ToggleGroupItem } from '#lib/components/ui/toggle-group/index.ts';

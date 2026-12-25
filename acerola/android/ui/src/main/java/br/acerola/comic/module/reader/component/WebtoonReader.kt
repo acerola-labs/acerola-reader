@@ -31,8 +31,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import br.acerola.comic.common.ux.theme.AcerolaTheme
 import br.acerola.comic.module.reader.Reader
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 
 @Composable
 fun Reader.Component.WebtoonReader(

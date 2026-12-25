@@ -75,8 +75,8 @@
 
 			<div class="flex w-full items-center gap-1 rounded-full bg-surface p-1">
 				{#each STEPS as step, it (it)}
-					{@const isCompleted = it < currentStepIndex}
-					{@const isCurrent = it === currentStepIndex}
+					{const isCompleted = $derived(it < currentStepIndex)}
+					{const isCurrent = $derived(it === currentStepIndex)}
 					<div
 						class={[
 							'flex h-9 flex-1 items-center justify-center gap-2 rounded-full px-3 text-xs font-bold transition-colors duration-300 ease-brand',

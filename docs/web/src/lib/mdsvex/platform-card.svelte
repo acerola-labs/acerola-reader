@@ -19,7 +19,7 @@
      font-black title, one muted phrase. -->
 <article data-slot="card" class="grid content-start gap-4 rounded-card bg-card p-5 shadow-lift">
 	{#if icon}
-		{@const Icon = icon}
+		{const Icon = $derived(icon)}
 		<span class="ac-icon-tile">
 			<!-- class sizes both a .svg logo (?component) and a Lucide icon. -->
 			<Icon class="size-6" aria-hidden="true" />

@@ -66,7 +66,9 @@
 	},
 	"footer": {
 		"editPage": "Edit this page on GitHub",
-		"license": "Code under the MPL-2.0 license"
+		"license": "Code under the MPL-2.0 license",
+		"support": "Support: {email}",
+		"author": "Made by Vinícius GPL"
 	},
 	"landing": {
 		"heroKicker": "Local-first comic & manga reader",
@@ -120,12 +122,12 @@
 				"desc": "Remote access service with no port forwarding, deployable to a VPS."
 			},
 			"p2p": {
-				"title": "lib/p2p",
+				"title": "acerola-p2p",
 				"desc": "Shared P2P library in Rust, built on iroh/QUIC."
 			},
 			"relayLib": {
-				"title": "lib/relay",
-				"desc": "Vendored iroh relay code, the base for the relay service."
+				"title": "acerola-relay",
+				"desc": "The relay code, built on top of iroh, in its own repository."
 			}
 		},
 		"architecture": {

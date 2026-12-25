@@ -164,7 +164,7 @@ async fn compute_checksum(path: &Path) -> Result<String, ComicError> {
             hasher.update(&buffer[..read]);
         }
 
-        Ok::<String, std::io::Error>(format!("{:x}", hasher.finalize()))
+        Ok::<String, std::io::Error>(crate::infra::hash::to_hex(&hasher.finalize()))
     })
     .await
     .map_err(|join_error| {

@@ -33,7 +33,7 @@
 		setLocale(selectedLocale);
 	}
 
-	let { onNext, onPrev } = $props<{ onNext: () => void; onPrev: () => void }>();
+	let { onNext, onPrev }: { onNext: () => void; onPrev: () => void } = $props();
 </script>
 
 <div class="flex h-full w-full items-center justify-center p-6 sm:p-8">
@@ -56,7 +56,7 @@
 		<!-- Language cards: the selected one goes to the primary tone (no colored border). -->
 		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 			{#each localeOptions as opt (opt.value)}
-				{@const isSelected = selectedLocale === opt.value}
+				{const isSelected = $derived(selectedLocale === opt.value)}
 				<button
 					type="button"
 					aria-pressed={isSelected}

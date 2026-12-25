@@ -23,9 +23,18 @@ class SyncLibraryUseCase
             baseUri: Uri?,
         ): Either<LibrarySyncError, Unit> =
             when (type) {
-                SyncType.INCREMENTAL -> scanGateway.incrementalScan(baseUri)
-                SyncType.REFRESH -> scanGateway.refreshLibrary(baseUri)
-                SyncType.REBUILD -> rebuildGateway.rebuildLibrary(baseUri)
+                SyncType.INCREMENTAL -> {
+                    scanGateway.incrementalScan(baseUri)
+                }
+
+                SyncType.REFRESH -> {
+                    scanGateway.refreshLibrary(baseUri)
+                }
+
+                SyncType.REBUILD -> {
+                    rebuildGateway.rebuildLibrary(baseUri)
+                }
+
                 SyncType.SPECIFIC -> {
                     if (comicId != -1L) {
                         singleSync.refreshManga(comicId, baseUri)
@@ -33,6 +42,9 @@ class SyncLibraryUseCase
                         Either.Left(LibrarySyncError.UnexpectedError(Exception("Comic ID not found")))
                     }
                 }
-                else -> scanGateway.incrementalScan(baseUri)
+
+                else -> {
+                    scanGateway.incrementalScan(baseUri)
+                }
             }
     }

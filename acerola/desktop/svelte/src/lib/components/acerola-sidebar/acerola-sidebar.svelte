@@ -19,6 +19,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { page } from '$app/state';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { slidingIndicator } from '#lib/utils/sliding-indicator.util.ts';
@@ -29,10 +30,10 @@
 <Tooltip.Provider delayDuration={200}>
 	<nav
 		aria-label="Navigation"
-		use:slidingIndicator={{
+		{@attach fromAction(slidingIndicator, () => ({
 			selector: '[aria-current="page"]',
 			indicatorClass: 'rounded-full bg-primary'
-		}}
+		}))}
 		class="flex w-[4.6rem] shrink-0 flex-col items-center gap-2 bg-mantle py-4"
 	>
 		{#if brand}

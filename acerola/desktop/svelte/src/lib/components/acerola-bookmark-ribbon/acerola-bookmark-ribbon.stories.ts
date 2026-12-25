@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/svelte';
+import type { Meta, StoryObj } from '@storybook/sveltekit';
 import AcerolaBookmarkRibbon from './acerola-bookmark-ribbon.svelte';
 
 const meta = {

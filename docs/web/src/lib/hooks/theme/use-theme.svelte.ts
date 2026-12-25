@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { THEME_COOKIE, watchCookie, writeCookie } from '#lib/utils/preference.util.ts';
 
 export type ThemeMode = 'light' | 'dark';

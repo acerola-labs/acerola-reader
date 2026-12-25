@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,10 +46,11 @@ import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaShapes
 import br.acerola.comic.common.ux.tokens.SizeTokens
 import br.acerola.comic.common.ux.tokens.SpacingTokens
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 
 private val navDestinations =
     listOf(
@@ -71,6 +73,15 @@ fun Acerola.Component.BottomBar(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val brand = AcerolaExtendedTheme.colors
+    // Haze styles compare by identity: without `remember`, every recomposition would replace it.
+    val blurStyle =
+        remember(brand.card) {
+            HazeBlurStyle {
+                backgroundColor(brand.card)
+                colorEffects(listOf(HazeColorEffect.tint(brand.card.copy(alpha = 0.95f))))
+                blurRadius(24.dp)
+            }
+        }
 
     Box(
         modifier =
@@ -85,14 +96,9 @@ fun Acerola.Component.BottomBar(
                 Modifier
                     .float(AcerolaShapes.Full)
                     .clip(AcerolaShapes.Full)
-                    .hazeEffect(
-                        state = hazeState,
-                        style =
-                            HazeStyle(
-                                backgroundColor = brand.card,
-                                tints = listOf(HazeTint(color = brand.card.copy(alpha = 0.95f))),
-                                blurRadius = 24.dp,
-                            ),
+                    .hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = blurStyle,
                     ).padding(6.dp),
             horizontalArrangement = Arrangement.spacedBy(SpacingTokens.ExtraSmall),
             verticalAlignment = Alignment.CenterVertically,

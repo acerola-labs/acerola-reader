@@ -354,9 +354,9 @@
 											<span class="min-w-0 flex-1 truncate font-semibold">
 												{lang.label}
 											</span>
-											<span class="text-xs text-muted-foreground"
-												>{lang.code}</span
-											>
+											<span class="text-xs text-muted-foreground">
+												{lang.code}
+											</span>
 										</Command.Item>
 									{/each}
 								</Command.Group>

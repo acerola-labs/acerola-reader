@@ -1,9 +1,9 @@
 <!doctype html>
 <!--
   Presentation art of the Reader (README covers, store banners and the brag video images), built
-  from the real prints in docs/github/ptbr/prints/{android,desktop}/.
+  from the real prints in docs/github/<locale>/prints/{android,desktop}/.
 
-  showcase.html?layout=duo-overlap   (render-showcase.mjs renders every layout)
+  showcase.html?locale=ptbr&layout=duo-overlap   (render-showcase.mjs renders every layout)
 -->
 <html lang="pt-BR">
 	<head>
@@ -103,7 +103,10 @@
 	<body>
 		<div class="stage" id="stage"></div>
 		<script>
-			const P = '../ptbr';
+			const params = new URLSearchParams(location.search);
+			const locale = params.get('locale') ?? 'ptbr';
+			document.documentElement.lang = locale === 'en' ? 'en' : 'pt-BR';
+			const P = `../${locale}`;
 			const SHOTS = {
 				androidHome: `${P}/prints/android/library.png`,
 				androidReader: `${P}/prints/android/reader.png`,
@@ -141,37 +144,37 @@
 				},
 				'android-01-library': {
 					w: 1080, h: 1920, brand: [64, 64, 50],
-					copy: [64, 190, 68, 'Sua biblioteca, organizada', 'Quadrinhos organizados automaticamente, prontos para ler.'],
+					copy: [64, 190, 68, { ptbr: ['Sua biblioteca, organizada', 'Quadrinhos organizados automaticamente, prontos para ler.'], en: ['Your library, organized', 'Comics organized automatically, ready to read.'] }],
 					devices: [{ kind: 'phone', src: 'androidHome', x: 190, y: 520, h: 1500 }]
 				},
 				'android-02-reader': {
 					w: 1080, h: 1920, brand: [64, 64, 50],
-					copy: [64, 190, 68, 'Leitura simples e fluida', 'Navegação por página, com zoom e paginação.'],
+					copy: [64, 190, 68, { ptbr: ['Leitura simples e fluida', 'Navegação por página, com zoom e paginação.'], en: ['Simple, smooth reading', 'Page by page navigation, with zoom and paging.'] }],
 					devices: [{ kind: 'phone', src: 'androidReader', x: 190, y: 520, h: 1500 }]
 				},
 				'android-03-history': {
 					w: 1080, h: 1920, brand: [64, 64, 50],
-					copy: [64, 190, 68, 'De onde você parou', 'Volte direto ao ponto exato de cada quadrinho.'],
+					copy: [64, 190, 68, { ptbr: ['De onde você parou', 'Volte direto ao ponto exato de cada quadrinho.'], en: ['Right where you left off', 'Jump back to the exact spot in every comic.'] }],
 					devices: [{ kind: 'phone', src: 'androidHistory', x: 190, y: 520, h: 1500 }]
 				},
 				'desktop-01-library': {
 					w: 1920, h: 1080, brand: [90, 90, 54],
-					copy: [90, 230, 64, 'Sua biblioteca no desktop', 'Leia e organize sua coleção local de quadrinhos.'],
+					copy: [90, 230, 64, { ptbr: ['Sua biblioteca no desktop', 'Leia e organize sua coleção local de quadrinhos.'], en: ['Your library on desktop', 'Read and organize your local comic collection.'] }],
 					devices: [{ kind: 'window', src: 'desktopHome', x: 1010, y: 220, w: 1180 }]
 				},
 				'desktop-02-reader': {
 					w: 1920, h: 1080, brand: [90, 90, 54],
-					copy: [90, 230, 64, 'Leia do seu jeito', 'Vertical, horizontal ou webtoon — três modos, um arquivo.'],
+					copy: [90, 230, 64, { ptbr: ['Leia do seu jeito', 'Vertical, horizontal ou webtoon — três modos, um arquivo.'], en: ['Read your way', 'Vertical, horizontal or webtoon: three modes, one file.'] }],
 					devices: [{ kind: 'window', src: 'desktopReader', x: 1010, y: 220, w: 1180 }]
 				},
 				'desktop-03-history': {
 					w: 1920, h: 1080, brand: [90, 90, 54],
-					copy: [90, 230, 64, 'De onde você parou', 'Progresso salvo automaticamente a cada página.'],
+					copy: [90, 230, 64, { ptbr: ['De onde você parou', 'Progresso salvo automaticamente a cada página.'], en: ['Right where you left off', 'Progress saved automatically on every page.'] }],
 					devices: [{ kind: 'window', src: 'desktopHistory', x: 1010, y: 220, w: 1180 }]
 				}
 			};
 
-			const layout = LAYOUTS[new URLSearchParams(location.search).get('layout') ?? 'duo-overlap'];
+			const layout = LAYOUTS[params.get('layout') ?? 'duo-overlap'];
 			const stage = document.getElementById('stage');
 			Object.assign(stage.style, { width: `${layout.w}px`, height: `${layout.h}px` });
 
@@ -181,7 +184,8 @@
 				`<div class="brand" style="left:${bx}px;top:${by}px;font-size:${bs}px"><span><img src="https://cdn.acerola.app/logos/acerola/default/svg/foreground.svg" alt=""></span>Acerola</div>`
 			);
 			if (layout.copy) {
-				const [cx, cy, cs, title, text] = layout.copy;
+				const [cx, cy, cs, copy] = layout.copy;
+				const [title, text] = copy[locale];
 				stage.insertAdjacentHTML(
 					'beforeend',
 					`<div class="copy" style="left:${cx}px;top:${cy}px;font-size:${cs}px"><h1>${title}</h1><p>${text}</p></div>`

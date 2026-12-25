@@ -47,7 +47,7 @@ import br.acerola.comic.error.message.SyncProtocolError
 import br.acerola.comic.module.main.Main
 import br.acerola.comic.service.network.ComicSummary
 import br.acerola.comic.ui.R
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 
 /**
  * Lists a peer's library (name + chapter count only, via `acerola/browse-library/1`) and lets
@@ -121,14 +121,15 @@ fun Main.Sync.Component.RemoteLibrarySheet(
                 }
             }
 
-            comics.isEmpty() ->
+            comics.isEmpty() -> {
                 Acerola.Component.EmptyState(
                     title = stringResource(id = R.string.label_sync_remote_library_empty),
                     icon = Icons.Rounded.AutoStories,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = SpacingTokens.Huge),
                 )
+            }
 
-            else ->
+            else -> {
                 LazyColumn(
                     contentPadding = listPadding,
                     verticalArrangement = Arrangement.spacedBy(SpacingTokens.Small),
@@ -159,6 +160,7 @@ fun Main.Sync.Component.RemoteLibrarySheet(
                         )
                     }
                 }
+            }
         }
 
         Spacer(modifier = Modifier.navigationBarsPadding().padding(bottom = SpacingTokens.Large).size(0.dp))

@@ -17,14 +17,14 @@ impl Entity for Category {
 
 impl Bindable for Category {
     fn bind_insert<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query.bind(self.id).bind(&self.name).bind(self.color)
     }
 
     fn bind_update<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query.bind(&self.name).bind(self.color).bind(self.id)
     }
 }

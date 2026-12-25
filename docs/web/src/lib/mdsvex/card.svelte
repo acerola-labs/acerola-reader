@@ -25,7 +25,7 @@
 {#snippet body()}
 	<div class="flex items-center gap-3">
 		{#if icon}
-			{@const Icon = icon}
+			{const Icon = $derived(icon)}
 			<span
 				class="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary"
 			>

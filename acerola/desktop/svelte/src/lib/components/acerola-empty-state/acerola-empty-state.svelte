@@ -16,6 +16,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { cn } from '#lib/utils/cn.util.ts';
 	import { revealIn } from '#lib/utils/motion.util.ts';
 
@@ -24,7 +25,10 @@
 
 <!-- Acerola standard empty state: mascot (or round icon) + font-black title + one phrase + one action.
      The mascot is a local asset: the app is open source and does not depend on the brand CDN. -->
-<div use:revealIn class={cn('flex flex-col items-center gap-2 py-10 text-center', ui?.class)}>
+<div
+	{@attach fromAction(revealIn, () => undefined)}
+	class={cn('flex flex-col items-center gap-2 py-10 text-center', ui?.class)}
+>
 	{#if data.icon}
 		<span
 			class="mb-1 flex size-14 items-center justify-center rounded-full bg-surface text-muted-foreground"

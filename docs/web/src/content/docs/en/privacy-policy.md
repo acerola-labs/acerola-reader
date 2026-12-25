@@ -40,30 +40,29 @@ Acerola syncs library, history, and reading progress directly between the user's
 
 <CardGrid>
 	<Card title="Local discovery only">
-		Default, free. No connectivity data leaves the local network.
+		Default. No connectivity data leaves the local network.
 	</Card>
-	<Card title="iroh's public relay">
-		The relay only forwards end-to-end encrypted QUIC traffic (TLS 1.3) — it doesn't access the content, but the devices' IP addresses pass through <a href="https://iroh.computer" target="_blank" rel="noopener noreferrer">iroh</a>'s third-party infrastructure during forwarding.
+	<Card title="iroh's relay">
+		Optional, with the ticket from your own Iroh Services account. The relay only forwards end-to-end encrypted QUIC traffic (TLS 1.3) — it doesn't access the content, but the devices' IP addresses pass through <a href="https://iroh.computer" target="_blank" rel="noopener noreferrer">iroh</a>'s third-party infrastructure during forwarding.
 	</Card>
 	<Card title="User's own relay">
 		Running your own instance of <code>acerola-relay</code> (MPL-2.0), no third-party or Acerola-developer infrastructure is involved in the connection.
 	</Card>
-	<Card title="Acerola-hosted relay (paid)">
-		Content stays end-to-end encrypted; only connection metadata (IPs, timing, traffic volume) passes through the developer's infrastructure. Payment data is handled by the payment provider used at checkout.
-	</Card>
 </CardGrid>
 
-In none of the four modes is library content (files, progress, history) ever stored on relay servers — the relay only ever acts as a network traffic intermediary.
+Acerola doesn't offer a relay of its own: to connect outside the local network, you run your own or use iroh's. Versions before 1.2.0 could use a relay operated by the developer. Anyone still on one of those versions with that option on has connection metadata (IPs, timing, and traffic volume) passing through that infrastructure, never the content.
+
+In none of the three modes is library content (files, progress, history) ever stored on relay servers — the relay only ever acts as a network traffic intermediary.
 
 <Callout type="note" title="See for yourself">
 
-This isn't asking for blind trust: the relay code is open source (MPL-2.0) and lives at [`lib/relay/`](https://github.com/acerola-labs/acerola-reader/tree/main/lib/relay) in the repository — anyone can read exactly what it does with the traffic that passes through it.
+This isn't asking for blind trust: the relay code is open source (MPL-2.0) and lives in the [`acerola-relay`](https://github.com/acerola-labs/acerola-relay) repository — anyone can read exactly what it does with the traffic that passes through it.
 
 </Callout>
 
 <Callout type="tip" title="Legal basis">
 
-Processing connection metadata is based on the controller's legitimate interest in enabling the sync functionality the user requested (Art. 7, IX, LGPD); for the paid tier, the subscription itself is based on the user's consent when signing up (Art. 7, I, LGPD).
+Processing connection metadata is based on the controller's legitimate interest in enabling the sync functionality the user requested (Art. 7, IX, LGPD).
 
 </Callout>
 
@@ -89,7 +88,7 @@ The app doesn't collect personal data from any user, regardless of age, and isn'
 
 ## 7. Data subject rights (Art. 18, LGPD)
 
-Since no personal data is stored by us, exercising rights like access, correction, and deletion happens directly through the user, locally, by managing or uninstalling the app, or by disabling remote sync (item 3). Questions about data eventually processed by MangaDex, AniList, iroh's relay infrastructure, or the payment provider should be directed to those services.
+Since no personal data is stored by us, exercising rights like access, correction, and deletion happens directly through the user, locally, by managing or uninstalling the app, or by disabling remote sync (item 3). Questions about data eventually processed by MangaDex, AniList, or iroh's relay infrastructure should be directed to those services.
 
 ## 8. Security
 

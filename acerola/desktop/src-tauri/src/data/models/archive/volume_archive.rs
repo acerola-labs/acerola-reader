@@ -27,8 +27,8 @@ impl Entity for VolumeArchive {
 
 impl Bindable for VolumeArchive {
     fn bind_insert<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(self.id)
             .bind(&self.name)
@@ -42,8 +42,8 @@ impl Bindable for VolumeArchive {
     }
 
     fn bind_update<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(&self.name)
             .bind(&self.path)

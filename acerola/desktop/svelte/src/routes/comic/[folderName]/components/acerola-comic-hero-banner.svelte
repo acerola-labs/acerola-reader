@@ -48,8 +48,9 @@
 					class="flex h-12 items-center gap-3 rounded-full bg-scrim/50 px-5 text-on-scrim"
 				>
 					<Star size={20} class="fill-warning text-warning" />
-					<span class="text-xl font-black tracking-tighter">{data.rating.toFixed(1)}</span
-					>
+					<span class="text-xl font-black tracking-tighter">
+						{data.rating.toFixed(1)}
+					</span>
 				</div>
 			{/if}
 
@@ -58,11 +59,11 @@
 					class="flex h-12 items-center gap-3 rounded-full bg-scrim/50 px-5 text-on-scrim"
 				>
 					<BookOpen size={20} class="text-primary" />
-					<span class="text-xl font-black tracking-tighter"
-						>{m['pages.comic.metadata.chapters.count']({
+					<span class="text-xl font-black tracking-tighter">
+						{m['pages.comic.metadata.chapters.count']({
 							count: data.chapterCount
-						})}</span
-					>
+						})}
+					</span>
 				</div>
 			{/if}
 		</div>
@@ -77,8 +78,9 @@
 					{#each genres as genre}
 						<span
 							class="rounded-full bg-scrim/50 px-4 py-1.5 text-[11px] font-bold whitespace-nowrap text-on-scrim"
-							>{genre}</span
 						>
+							{genre}
+						</span>
 					{/each}
 				</div>
 			</ScrollArea>

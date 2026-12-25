@@ -57,8 +57,9 @@ import br.acerola.comic.dto.archive.ComicDirectoryDto
 import br.acerola.comic.dto.history.ReadingHistoryDto
 import br.acerola.comic.module.main.Main
 import br.acerola.comic.ui.R
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import kotlin.math.roundToInt
 
 private val BannerExpandedHeightPortrait = 280.dp

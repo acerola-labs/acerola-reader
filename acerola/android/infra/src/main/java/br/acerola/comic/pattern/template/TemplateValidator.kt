@@ -40,14 +40,17 @@ object TemplateValidator {
                         chapterCount++
                         if (chapterIdx == -1) chapterIdx = cursor
                     }
+
                     TemplateMacro.VOLUME -> {
                         volumeCount++
                         if (volumeIdx == -1) volumeIdx = cursor
                     }
+
                     TemplateMacro.DECIMAL -> {
                         decimalCount++
                         if (decimalIdx == -1) decimalIdx = cursor
                     }
+
                     TemplateMacro.EXTENSION -> {
                         extensionCount++
                         if (extensionIdx == -1) extensionIdx = cursor

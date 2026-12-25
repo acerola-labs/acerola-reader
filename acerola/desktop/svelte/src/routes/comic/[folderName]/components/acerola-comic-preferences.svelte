@@ -304,7 +304,7 @@
 			/>
 		{:else}
 			{#each data.pairedPeers as peer (peer.peerId)}
-				{@const syncing = (preferences.syncingPeerIds ?? []).includes(peer.peerId)}
+				{const syncing = $derived((preferences.syncingPeerIds ?? []).includes(peer.peerId))}
 				<AcerolaSettingRow data={{ title: peer.label, description: null }}>
 					{#snippet icon()}
 						{#if syncing}

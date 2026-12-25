@@ -15,12 +15,13 @@ Todos os dados gerados pelo uso do aplicativo (biblioteca, progresso de leitura,
 
 O Acerola sincroniza biblioteca, histórico e progresso de leitura diretamente entre os dispositivos do próprio usuário (ex.: desktop e Android), sem passar por uma conta ou banco de dados central. Essa sincronização é opcional e a forma como a conexão é estabelecida depende da configuração escolhida pelo usuário:
 
-- **Somente descoberta local (padrão, gratuito)**: os dispositivos se encontram via mDNS na mesma rede local (Wi-Fi/LAN). Nenhum dado de conectividade sai da rede local.
-- **Relay público do iroh**: quando os dispositivos não estão na mesma rede, o app pode usar a infraestrutura de relay pública do projeto [iroh](https://iroh.computer) para viabilizar a conexão (NAT traversal). O relay apenas retransmite tráfego QUIC criptografado ponta a ponta (TLS 1.3) entre os dispositivos — não tem acesso ao conteúdo da biblioteca, histórico ou progresso, mas, como em qualquer relay de rede, os endereços IP dos dispositivos conectados passam por essa infraestrutura de terceiros durante a retransmissão.
+- **Somente descoberta local (padrão)**: os dispositivos se encontram via mDNS na mesma rede local (Wi-Fi/LAN). Nenhum dado de conectividade sai da rede local.
+- **Relay do iroh (opcional)**: se o usuário ativar essa opção, com o ticket da própria conta na Iroh Services, o app usa a infraestrutura de relay do projeto [iroh](https://iroh.computer) para conectar dispositivos que não estão na mesma rede (NAT traversal). O relay apenas retransmite tráfego QUIC criptografado ponta a ponta (TLS 1.3) entre os dispositivos — não tem acesso ao conteúdo da biblioteca, histórico ou progresso, mas, como em qualquer relay de rede, os endereços IP dos dispositivos conectados passam por essa infraestrutura de terceiros durante a retransmissão.
 - **Relay do próprio usuário (self-hosted)**: o usuário pode rodar sua própria instância do `acerola-relay` (código aberto, MPL-2.0) em uma VPS própria. Nesse modo, nenhuma infraestrutura de terceiros ou do desenvolvedor do Acerola participa da conexão — o usuário é o único operador do relay.
-- **Relay hospedado pelo Acerola (tier pago, opcional)**: alternativa paga em que o desenvolvedor do Acerola opera a infraestrutura de relay. Como nos demais modos, o conteúdo da biblioteca, histórico e progresso permanece criptografado ponta a ponta (TLS 1.3) e não é acessível ao relay — apenas metadados de conexão (endereços IP dos dispositivos, horário e volume de tráfego, necessários para rotear a conexão) passam pela infraestrutura do desenvolvedor enquanto a sincronização remota está em uso. Dados de pagamento da assinatura são tratados pelo provedor de pagamentos utilizado no momento da contratação — a política específica desse provedor será apresentada na tela de assinatura.
 
-Em nenhum dos modos acima o conteúdo da biblioteca (arquivos, progresso, histórico) é armazenado em servidores de relay, sejam eles públicos, do usuário ou do desenvolvedor — o relay atua apenas como intermediário de tráfego de rede, nunca como local de armazenamento. O tratamento de metadados de conexão nesse contexto se baseia no legítimo interesse do controlador em viabilizar a funcionalidade de sincronização solicitada pelo usuário (Art. 7º, IX, LGPD); no caso do tier pago, a contratação em si se baseia no consentimento do usuário ao assinar o serviço (Art. 7º, I, LGPD).
+O Acerola não oferece relay próprio: para conectar fora da rede local, o usuário roda o seu ou usa o do iroh. Versões anteriores à 1.2.0 podiam usar um relay operado pelo desenvolvedor. Quem ainda usa uma dessas versões com essa opção ligada tem os metadados de conexão (endereços IP dos dispositivos, horário e volume de tráfego) passando por essa infraestrutura, nunca o conteúdo.
+
+Em nenhum dos modos acima o conteúdo da biblioteca (arquivos, progresso, histórico) é armazenado em servidores de relay — o relay atua apenas como intermediário de tráfego de rede, nunca como local de armazenamento. O tratamento de metadados de conexão nesse contexto se baseia no legítimo interesse do controlador em viabilizar a funcionalidade de sincronização solicitada pelo usuário (Art. 7º, IX, LGPD).
 
 ## 4. Requisições a terceiros
 
@@ -47,7 +48,7 @@ O aplicativo não coleta dados pessoais de nenhum usuário, independentemente da
 
 ## 7. Direitos do titular (Art. 18, LGPD)
 
-Como nenhum dado pessoal é armazenado por nós, o exercício de direitos como acesso, correção e eliminação se dá diretamente pelo usuário, localmente, ao gerenciar ou desinstalar o aplicativo, ou desativando a sincronização remota (item 3). Dúvidas sobre dados eventualmente processados por MangaDex, AniList, pela infraestrutura de relay do iroh ou pelo provedor de pagamentos devem ser dirigidas a esses serviços.
+Como nenhum dado pessoal é armazenado por nós, o exercício de direitos como acesso, correção e eliminação se dá diretamente pelo usuário, localmente, ao gerenciar ou desinstalar o aplicativo, ou desativando a sincronização remota (item 3). Dúvidas sobre dados eventualmente processados por MangaDex, AniList ou pela infraestrutura de relay do iroh devem ser dirigidas a esses serviços.
 
 ## 8. Segurança
 

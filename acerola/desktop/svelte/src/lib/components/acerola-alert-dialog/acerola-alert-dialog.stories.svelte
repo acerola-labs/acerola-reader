@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaAlertDialog from './acerola-alert-dialog.svelte';
 	import AcerolaButton from '../acerola-button/acerola-button.svelte';
 

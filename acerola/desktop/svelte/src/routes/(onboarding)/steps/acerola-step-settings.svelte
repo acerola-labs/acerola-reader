@@ -17,7 +17,7 @@
 		folder.loadSavedPath();
 	});
 
-	let { onNext, onPrev } = $props<{ onNext: () => void; onPrev: () => void }>();
+	let { onNext, onPrev }: { onNext: () => void; onPrev: () => void } = $props();
 </script>
 
 <div class="flex h-full w-full items-center justify-center overflow-y-auto p-6 sm:p-8">

@@ -7,17 +7,22 @@
 # Every package is a devDependency, so adapter-node bundles them all into build/ and the
 # runtime needs nothing else.
 
-# Debian (glibc) for the build: the native bits (rollup, Pagefind) ship as glibc binaries.
-FROM node:26.14.0-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c AS build
+# Debian (glibc) for the build: the native bits (rolldown, Pagefind) ship as glibc binaries.
+FROM node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 # Caps the Node heap so the build stays within the runner's memory.
 ENV NODE_OPTIONS=--max-old-space-size=1024
+# Public links (links.config.ts); empty keeps the default of the code.
+ARG MICROSOFT_STORE_URL=""
+ARG SUPPORT_EMAIL=""
+ARG PORTFOLIO_URL=""
+ENV MICROSOFT_STORE_URL=${MICROSOFT_STORE_URL} SUPPORT_EMAIL=${SUPPORT_EMAIL} PORTFOLIO_URL=${PORTFOLIO_URL}
 RUN npm run build
 
-FROM node:26.14.0-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb
+FROM node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=3000

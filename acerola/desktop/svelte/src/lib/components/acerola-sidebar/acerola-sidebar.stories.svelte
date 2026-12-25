@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaSidebar from './acerola-sidebar.svelte';
 	import HouseIcon from '@lucide/svelte/icons/house';
 	import HistoryIcon from '@lucide/svelte/icons/history';

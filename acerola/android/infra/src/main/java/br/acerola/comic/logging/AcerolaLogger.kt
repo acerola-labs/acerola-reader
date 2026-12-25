@@ -67,11 +67,26 @@ object AcerolaLogger {
         val formatted = "[${source.name}] $msg"
 
         when (level) {
-            LogLevel.VERBOSE -> Log.v(fullTag, formatted)
-            LogLevel.DEBUG -> Log.d(fullTag, formatted)
-            LogLevel.INFO -> Log.i(fullTag, formatted)
-            LogLevel.WARN -> Log.w(fullTag, formatted, throwable)
-            LogLevel.ERROR -> Log.e(fullTag, formatted, throwable)
+            LogLevel.VERBOSE -> {
+                Log.v(fullTag, formatted)
+            }
+
+            LogLevel.DEBUG -> {
+                Log.d(fullTag, formatted)
+            }
+
+            LogLevel.INFO -> {
+                Log.i(fullTag, formatted)
+            }
+
+            LogLevel.WARN -> {
+                Log.w(fullTag, formatted, throwable)
+            }
+
+            LogLevel.ERROR -> {
+                Log.e(fullTag, formatted, throwable)
+            }
+
             LogLevel.AUDIT -> { // use audit() directly
             }
         }

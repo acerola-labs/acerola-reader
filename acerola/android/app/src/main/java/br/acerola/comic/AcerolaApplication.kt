@@ -6,9 +6,10 @@ import androidx.work.Configuration
 import br.acerola.comic.coil.PageFetcherFactory
 import br.acerola.comic.common.activity.ErrorActivity
 import br.acerola.comic.service.reader.ReaderProcessor
-import coil.ImageLoader
-import coil.ImageLoaderFactory
-import coil.decode.SvgDecoder
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.svg.SvgDecoder
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -16,7 +17,7 @@ import javax.inject.Inject
 class AcerolaApplication :
     Application(),
     Configuration.Provider,
-    ImageLoaderFactory {
+    SingletonImageLoader.Factory {
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
@@ -37,9 +38,9 @@ class AcerolaApplication :
                 .setWorkerFactory(workerFactory)
                 .build()
 
-    override fun newImageLoader(): ImageLoader =
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader
-            .Builder(this)
+            .Builder(context)
             .components {
                 add(SvgDecoder.Factory())
                 add(PageFetcherFactory(readerProcessor))

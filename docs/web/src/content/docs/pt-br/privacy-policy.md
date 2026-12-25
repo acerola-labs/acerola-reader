@@ -47,30 +47,29 @@ O Acerola sincroniza biblioteca, histórico e progresso de leitura diretamente e
 
 <CardGrid>
 	<Card title="Somente descoberta local">
-		Padrão, gratuito. Nenhum dado de conectividade sai da rede local.
+		Padrão. Nenhum dado de conectividade sai da rede local.
 	</Card>
-	<Card title="Relay público do iroh">
-		O relay retransmite apenas tráfego QUIC criptografado ponta a ponta (TLS 1.3) — não acessa o conteúdo, mas os endereços IP dos dispositivos passam pela infraestrutura de terceiros do <a href="https://iroh.computer" target="_blank" rel="noopener noreferrer">iroh</a> durante a retransmissão.
+	<Card title="Relay do iroh">
+		Opcional, com o ticket da sua conta na Iroh Services. O relay retransmite apenas tráfego QUIC criptografado ponta a ponta (TLS 1.3) — não acessa o conteúdo, mas os endereços IP dos dispositivos passam pela infraestrutura de terceiros do <a href="https://iroh.computer" target="_blank" rel="noopener noreferrer">iroh</a> durante a retransmissão.
 	</Card>
 	<Card title="Relay do próprio usuário">
 		Rodando a própria instância do <code>acerola-relay</code> (MPL-2.0), nenhuma infraestrutura de terceiros ou do desenvolvedor do Acerola participa da conexão.
 	</Card>
-	<Card title="Relay hospedado pelo Acerola (pago)">
-		Conteúdo continua criptografado ponta a ponta; apenas metadados de conexão (IPs, horário, volume de tráfego) passam pela infraestrutura do desenvolvedor. Dados de pagamento são tratados pelo provedor de pagamentos usado na contratação.
-	</Card>
 </CardGrid>
 
-Em nenhum dos quatro modos o conteúdo da biblioteca (arquivos, progresso, histórico) é armazenado em servidores de relay — o relay atua só como intermediário de tráfego de rede.
+O Acerola não oferece relay próprio: para conectar fora da rede local, você roda o seu ou usa o do iroh. Versões anteriores à 1.2.0 podiam usar um relay operado pelo desenvolvedor. Quem ainda usa uma dessas versões com essa opção ligada tem os metadados de conexão (IPs, horário e volume de tráfego) passando por essa infraestrutura, nunca o conteúdo.
+
+Em nenhum dos três modos o conteúdo da biblioteca (arquivos, progresso, histórico) é armazenado em servidores de relay — o relay atua só como intermediário de tráfego de rede.
 
 <Callout type="note" title="Confira você mesmo">
 
-Essa afirmação não pede confiança cega: o código do relay é aberto (MPL-2.0) e está em [`lib/relay/`](https://github.com/acerola-labs/acerola-reader/tree/main/lib/relay) no repositório — qualquer pessoa pode ler exatamente o que ele faz com o tráfego que passa por ele.
+Essa afirmação não pede confiança cega: o código do relay é aberto (MPL-2.0) e está no repositório [`acerola-relay`](https://github.com/acerola-labs/acerola-relay) — qualquer pessoa pode ler exatamente o que ele faz com o tráfego que passa por ele.
 
 </Callout>
 
 <Callout type="tip" title="Base legal">
 
-O tratamento de metadados de conexão se baseia no legítimo interesse do controlador em viabilizar a sincronização solicitada pelo usuário (Art. 7º, IX, LGPD); no tier pago, a contratação em si se baseia no consentimento do usuário ao assinar o serviço (Art. 7º, I, LGPD).
+O tratamento de metadados de conexão se baseia no legítimo interesse do controlador em viabilizar a sincronização solicitada pelo usuário (Art. 7º, IX, LGPD).
 
 </Callout>
 
@@ -96,7 +95,7 @@ O aplicativo não coleta dados pessoais de nenhum usuário, independentemente da
 
 ## 7. Direitos do titular (Art. 18, LGPD)
 
-Como nenhum dado pessoal é armazenado por nós, o exercício de direitos como acesso, correção e eliminação se dá diretamente pelo usuário, localmente, ao gerenciar ou desinstalar o aplicativo, ou desativando a sincronização remota (item 3). Dúvidas sobre dados eventualmente processados por MangaDex, AniList, pela infraestrutura de relay do iroh ou pelo provedor de pagamentos devem ser dirigidas a esses serviços.
+Como nenhum dado pessoal é armazenado por nós, o exercício de direitos como acesso, correção e eliminação se dá diretamente pelo usuário, localmente, ao gerenciar ou desinstalar o aplicativo, ou desativando a sincronização remota (item 3). Dúvidas sobre dados eventualmente processados por MangaDex, AniList ou pela infraestrutura de relay do iroh devem ser dirigidas a esses serviços.
 
 ## 8. Segurança
 

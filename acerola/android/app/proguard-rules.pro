@@ -8,12 +8,13 @@
 -keep class kotlin.Metadata { *; }
 
 # 2. Android entry points (keep everything)
--keep public class * extends android.app.Activity
--keep public class * extends android.app.Service
--keep public class * extends android.app.Application
--keep public class * extends androidx.lifecycle.ViewModel
--keep public class * extends android.content.ContentProvider
--keep public class * extends android.content.BroadcastReceiver
+# `<init>()` is explicit because, since AGP 9, R8 no longer keeps the default constructor on its own.
+-keep public class * extends android.app.Activity { <init>(); }
+-keep public class * extends android.app.Service { <init>(); }
+-keep public class * extends android.app.Application { <init>(); }
+-keep public class * extends androidx.lifecycle.ViewModel { <init>(); }
+-keep public class * extends android.content.ContentProvider { <init>(); }
+-keep public class * extends android.content.BroadcastReceiver { <init>(); }
 -keepclasseswithmembers class * {
     public <init>(android.content.Context, android.util.AttributeSet);
     public <init>(android.content.Context, android.util.AttributeSet, int);

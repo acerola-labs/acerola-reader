@@ -46,11 +46,15 @@ class CbzPageResolver
                     localZip.getInputStream(entry)
                 }.mapLeft { exception ->
                     when (exception) {
-                        is FileNotFoundException ->
+                        is FileNotFoundException -> {
                             ChapterError.InvalidChapterData(
                                 reason = exception.message ?: "File not found",
                             )
-                        else -> ChapterError.ExtractionFailed(cause = exception)
+                        }
+
+                        else -> {
+                            ChapterError.ExtractionFailed(cause = exception)
+                        }
                     }
                 }
         }

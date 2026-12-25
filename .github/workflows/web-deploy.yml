@@ -11,13 +11,14 @@ concurrency:
   group: web-deploy-${{ github.ref }}
   cancel-in-progress: false
 
-# The Storybooks go out with the tag docs/<channel>/vX.Y.Z, made on the release merge on main
+# The docs site goes out with the tag docs/<channel>/vX.Y.Z, made on the release merge on main
 # (the version is written in the release PR, release/X.Y.Z, CLAUDE.md):
 # 1. release: checks that the tag is on main and matches docs/web/package.json (no GitHub release:
 #    in this repository only Android and desktop have one, CLAUDE.md);
-# 2. the Storybooks go to Cloudflare Workers;
-# 3. the docs site image goes to ghcr.io/acerola-labs/acerola-reader-docs (amd64 and arm64), which the
+# 2. the docs site image goes to ghcr.io/acerola-labs/acerola-reader-docs (amd64 and arm64), which the
 #    cluster (acerola-labs/acerola-gitops, Argo CD) picks up.
+# The Storybooks here are internal (local and CI, web-tests.yml and desktop-tests.yml): the public
+# one is the design system's, https://storybook.acerola.app, published by acerola-labs/acerola-brand.
 # Only GitHub's own actions, pinned by SHA (acerola-labs refuses any other).
 permissions:
   contents: read
@@ -62,68 +63,6 @@ jobs:
             exit 1
           fi
 
-  deploy-storybook-web:
-    name: Deploy Storybook (Web)
-    needs: release
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: docs/web
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24.20.0
-          cache: npm
-          cache-dependency-path: docs/web/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build Storybook
-        run: npm run build-storybook
-
-      - name: Deploy to Cloudflare
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy --config wrangler.storybook.toml
-
-  deploy-storybook-desktop:
-    name: Deploy Storybook (Desktop)
-    needs: release
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: acerola/desktop
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24.20.0
-          cache: npm
-          cache-dependency-path: acerola/desktop/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build Storybook
-        run: npm run build-storybook
-
-      - name: Deploy to Cloudflare
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy --config wrangler.storybook.toml
-
   # The image, one per architecture on its native runner, then one manifest with both. The prod
   # channel publishes X.Y.Z (what the cluster follows); alpha and beta publish X.Y.Z-<channel>.
   # Only GitHub's own actions, so the build and the push are plain docker.
@@ -152,6 +91,9 @@ jobs:
       - name: Build and push
         env:
           ARCH: ${{ matrix.arch }}
+          MICROSOFT_STORE_URL: ${{ vars.MICROSOFT_STORE_URL }}
+          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+          PORTFOLIO_URL: ${{ vars.PORTFOLIO_URL }}
         run: |
           channel="$(printf '%s' "$GITHUB_REF_NAME" | cut -d/ -f2)"
           version="${GITHUB_REF_NAME##*/v}"
@@ -160,6 +102,9 @@ jobs:
           # changed. The docker-container driver is the one that exports cache to a registry.
           docker buildx create --use --driver docker-container >/dev/null
           docker buildx build --pull --push --provenance=false --sbom=false -f docs/web/.config/docker/dockerfile \
+            --build-arg "MICROSOFT_STORE_URL=$MICROSOFT_STORE_URL" \
+            --build-arg "SUPPORT_EMAIL=$SUPPORT_EMAIL" \
+            --build-arg "PORTFOLIO_URL=$PORTFOLIO_URL" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.version=$version" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \

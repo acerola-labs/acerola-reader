@@ -46,9 +46,18 @@ fun Reader.Component.HorizontalPagedReader(
             },
             onAreaTap = { area ->
                 when (area) {
-                    TapArea.LEFT -> onPrevClick()
-                    TapArea.RIGHT -> onNextClick()
-                    TapArea.CENTER -> onUiToggle()
+                    TapArea.LEFT -> {
+                        onPrevClick()
+                    }
+
+                    TapArea.RIGHT -> {
+                        onNextClick()
+                    }
+
+                    TapArea.CENTER -> {
+                        onUiToggle()
+                    }
+
                     else -> {}
                 }
             },

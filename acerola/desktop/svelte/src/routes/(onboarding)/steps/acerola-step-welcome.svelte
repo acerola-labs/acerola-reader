@@ -6,7 +6,7 @@
 	import Share2Icon from '@lucide/svelte/icons/share-2';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 
-	let { onNext } = $props<{ onNext: () => void }>();
+	let { onNext }: { onNext: () => void } = $props();
 
 	const highlights = $derived([
 		{

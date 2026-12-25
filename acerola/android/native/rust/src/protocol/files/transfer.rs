@@ -52,7 +52,7 @@ impl ChapterTransfer for BlobChapterTransfer {
         let store = self.context.blob_store().await?;
         // `P2pBlobStore::put` already returns `ConnectionError` (= `P2pError`, same type — see
         // `acerola_p2p::api::error`), already correctly classified at the source
-        // (`classify_connection_error`/`classify_get_error` in `lib/p2p`). Propagate it directly
+        // (`classify_connection_error`/`classify_get_error` in `acerola-p2p`). Propagate it directly
         // instead of flattening into `StreamFailed(err.to_string())` — that threw away the
         // classification and forced `classify_sync_error` (`mod.rs`) to guess the cause via
         // substring matching on the text, fragile and with no guarantee of covering real cases.

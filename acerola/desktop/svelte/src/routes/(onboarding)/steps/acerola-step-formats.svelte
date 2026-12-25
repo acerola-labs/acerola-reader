@@ -7,7 +7,7 @@
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import CheckCircle2Icon from '@lucide/svelte/icons/check-circle-2';
 
-	let { onNext, onPrev } = $props<{ onNext: () => void; onPrev: () => void }>();
+	let { onNext, onPrev }: { onNext: () => void; onPrev: () => void } = $props();
 
 	// Each format keeps one tone: soft background + text of the tone (brand book state rule).
 	const formats = $derived([

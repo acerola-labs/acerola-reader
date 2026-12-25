@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -59,9 +60,11 @@ import br.acerola.comic.dto.history.ReadingHistoryDto
 import br.acerola.comic.module.comic.Comic
 import br.acerola.comic.pattern.metadata.ComicStatus
 import br.acerola.comic.ui.R
-import coil.compose.AsyncImage
-import coil.compose.rememberAsyncImagePainter
-import coil.request.ImageRequest
+import coil3.compose.AsyncImage
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Dimension
 
 @Composable
 fun Comic.Template.Header(
@@ -88,12 +91,15 @@ fun Comic.Template.Header(
             val context = LocalContext.current
             val bannerModel = comic.directory.bannerUri ?: comic.directory.coverUri
 
+            val placeholderHeight = with(LocalDensity.current) { SizeTokens.ComicHeaderBannerHeight.roundToPx() }
             val placeholderPainter =
                 rememberAsyncImagePainter(
                     model =
                         ImageRequest
                             .Builder(context)
                             .data(data = R.raw.placeholder_comic)
+                            // Without a size Coil 3 rasterizes the SVG at its intrinsic 120x170 px.
+                            .size(width = Dimension.Undefined, height = Dimension.Pixels(placeholderHeight))
                             .build(),
                 )
 

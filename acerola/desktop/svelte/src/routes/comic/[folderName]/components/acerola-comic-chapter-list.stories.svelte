@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaComicChapterList, { type Chapter } from './acerola-comic-chapter-list.svelte';
 
 	const { Story } = defineMeta({

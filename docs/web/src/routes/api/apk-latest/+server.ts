@@ -18,5 +18,7 @@ export const GET: RequestHandler = async () => {
 	}
 	if (key === null) error(404, 'No APK available');
 
-	redirect(302, `${APK_BINARY_BASE_URL}/${key}`);
+	redirect(302, `${APK_BINARY_BASE_URL}/${key}`, {
+		external: [new URL(APK_BINARY_BASE_URL).origin]
+	});
 };

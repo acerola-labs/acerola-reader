@@ -274,12 +274,19 @@ fun Acerola.Component.SettingRow(
                     }
                     control?.invoke()
                     when {
-                        actions.isEmpty() || actionsBelow -> Unit
-                        wide ->
+                        actions.isEmpty() || actionsBelow -> {
+                            Unit
+                        }
+
+                        wide -> {
                             Row(horizontalArrangement = Arrangement.spacedBy(SpacingTokens.Small)) {
                                 actions.forEach { SettingActionPill(it) }
                             }
-                        else -> SettingActionIconButton(actions.single())
+                        }
+
+                        else -> {
+                            SettingActionIconButton(actions.single())
+                        }
                     }
                     if (expanded != null) {
                         Icon(

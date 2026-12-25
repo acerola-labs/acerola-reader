@@ -16,6 +16,7 @@ use futures::SinkExt;
 use serde::{de::DeserializeOwned, Serialize};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_stream::StreamExt;
+use tokio_util::bytes::Bytes;
 use tokio_util::codec::{FramedRead, FramedWrite, LengthDelimitedCodec};
 
 pub(crate) type Recv = FramedRead<Box<dyn AsyncRead + Send + Unpin>, LengthDelimitedCodec>;
@@ -26,7 +27,7 @@ pub(crate) type Writer = FramedWrite<Box<dyn AsyncWrite + Send + Unpin>, LengthD
 /// Elapsed>`) becomes a DIFFERENT cause: time ran out, the stream closed before anything
 /// arrived, or reading/decoding the frame itself failed. `P2pError::Timeout` (not
 /// `StreamFailed`) on purpose only for the first case — it is the variant `classify_sync_error`
-/// already recognizes and that `handle_connect_command` (lib/p2p) already treats as transient enough
+/// already recognizes and that `handle_connect_command` (acerola-p2p) already treats as transient enough
 /// to retry the whole session (new dial + handler again); the other two stay
 /// `StreamFailed`, which is not retried today.
 pub(crate) async fn read_bytes(recv: &mut Recv, timeout: Duration) -> Result<Vec<u8>, P2pError> {
@@ -56,7 +57,7 @@ pub(crate) async fn write_json<T: Serialize>(
     let bytes = serde_json::to_vec(value)
         .map_err(|err| P2pError::StreamFailed(format!("failed to encode frame: {err}")))?;
     writer
-        .send(bytes.into())
+        .send(Bytes::from(bytes))
         .await
         .map_err(|err| P2pError::StreamFailed(format!("failed to write frame: {err}")))
 }
@@ -91,7 +92,7 @@ mod tests {
     }
 
     /// Core regression: a read timeout must become `P2pError::Timeout` — not
-    /// `StreamFailed` — so `handle_connect_command` (lib/p2p) knows it is worth retrying the
+    /// `StreamFailed` — so `handle_connect_command` (acerola-p2p) knows it is worth retrying the
     /// whole session.
     #[tokio::test]
     async fn read_json_times_out_as_a_typed_timeout_not_a_generic_stream_failure() {
@@ -127,7 +128,7 @@ mod tests {
     async fn read_json_reports_malformed_json_as_stream_failed() {
         let (mut writer, mut reader) = framed_pair();
 
-        writer.send(b"not valid json".to_vec().into()).await.unwrap();
+        writer.send(Bytes::from_static(b"not valid json")).await.unwrap();
 
         let result: Result<Ping, P2pError> =
             read_json(&mut reader, Duration::from_secs(1)).await;

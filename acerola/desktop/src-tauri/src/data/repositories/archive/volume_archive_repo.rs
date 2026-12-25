@@ -1,4 +1,4 @@
-use sqlx::SqlitePool;
+use sqlx::{AssertSqlSafe, SqlitePool};
 
 use crate::{
     data::{
@@ -49,10 +49,10 @@ impl VolumeRepository {
         &self, comic_directory_fk: i64,
     ) -> Result<Vec<VolumeArchive>, DbError> {
         let cols = VolumeArchive::columns().join(", ");
-        let result = sqlx::query_as::<_, VolumeArchive>(&format!(
+        let result = sqlx::query_as::<_, VolumeArchive>(AssertSqlSafe(format!(
             "SELECT {} FROM volume_archive WHERE comic_directory_fk = ? ORDER BY CAST(volume_sort AS INTEGER) ASC",
             cols
-        ))
+        )))
         .bind(comic_directory_fk)
         .fetch_all(&self.pool)
         .await?;
@@ -64,10 +64,10 @@ impl VolumeRepository {
     pub async fn update_cover(&self, id: i64, cover: &str) -> Result<VolumeArchive, DbError> {
         let cols = VolumeArchive::columns().join(", ");
 
-        let result = sqlx::query_as::<_, VolumeArchive>(&format!(
+        let result = sqlx::query_as::<_, VolumeArchive>(AssertSqlSafe(format!(
             "UPDATE volume_archive SET cover = ? WHERE id = ? RETURNING {}",
             cols
-        ))
+        )))
         .bind(cover)
         .bind(id)
         .fetch_one(&self.pool)
@@ -94,7 +94,7 @@ impl VolumeRepository {
             order
         );
 
-        sqlx::query_as::<_, VolumeWithCount>(&sql)
+        sqlx::query_as::<_, VolumeWithCount>(AssertSqlSafe(sql))
             .bind(comic_directory_fk)
             .fetch_all(&self.pool)
             .await

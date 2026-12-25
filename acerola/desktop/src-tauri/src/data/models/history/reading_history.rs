@@ -19,8 +19,8 @@ impl Entity for ReadingHistory {
 /// Ensures the code can deserialize the SQL row into the object.
 impl Bindable for ReadingHistory {
     fn bind_insert<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(self.comic_directory_id)
             .bind(self.chapter_archive_id)
@@ -30,8 +30,8 @@ impl Bindable for ReadingHistory {
     }
 
     fn bind_update<'query>(
-        &'query self, query: Query<'query, Sqlite, SqliteArguments<'query>>,
-    ) -> Query<'query, Sqlite, SqliteArguments<'query>> {
+        &'query self, query: Query<'query, Sqlite, SqliteArguments>,
+    ) -> Query<'query, Sqlite, SqliteArguments> {
         query
             .bind(self.chapter_archive_id)
             .bind(self.last_page)

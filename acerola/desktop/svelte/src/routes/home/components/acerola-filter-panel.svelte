@@ -193,7 +193,7 @@
 					aria-label={m['pages.home.filterPanel.sortRadiogroupAria']()}
 				>
 					{#each sortOptions as option (option.value)}
-						{@const isSelected = localSortBy === option.value}
+						{const isSelected = $derived(localSortBy === option.value)}
 						<button
 							type="button"
 							role="radio"
@@ -309,8 +309,9 @@
 						{m['pages.home.filterPanel.bookmarkFilter.none']()}
 					</button>
 					{#each data.bookmarks as category (category.id)}
-						{@const hexColor =
-							'#' + (category.color & 0xffffff).toString(16).padStart(6, '0')}
+						{const hexColor = $derived(
+							'#' + (category.color & 0xffffff).toString(16).padStart(6, '0')
+						)}
 						<button
 							type="button"
 							aria-pressed={localBookmarkFilter === category.id}

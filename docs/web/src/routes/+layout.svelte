@@ -1,5 +1,6 @@
 <script lang="ts">
-	import '$theme/layout.css';
+	import '../theme/layout.css';
+	import AcerolaFooter from '#lib/components/acerola-footer/acerola-footer.svelte';
 	import AcerolaMobileNav from '#lib/components/acerola-mobile-nav/acerola-mobile-nav.svelte';
 	import AcerolaScrollProgress from '#lib/components/acerola-scroll-progress/acerola-scroll-progress.svelte';
 	import AcerolaSplash from '#lib/components/acerola-splash/acerola-splash.svelte';
@@ -139,4 +140,6 @@
 	<AcerolaMobileNav bind:open={mobileNavOpen} {groups} {activeSlug} />
 
 	{@render children()}
+
+	<AcerolaFooter />
 {/if}

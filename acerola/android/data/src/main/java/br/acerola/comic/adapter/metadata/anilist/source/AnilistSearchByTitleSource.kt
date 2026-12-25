@@ -61,13 +61,20 @@ class AnilistSearchByTitleSource
                             .mapNotNull { it?.toViewDto() }
                     }.mapLeft { throwable ->
                         when (throwable) {
-                            is ApolloNetworkException -> NetworkError.ConnectionFailed(cause = throwable)
-                            is ApolloHttpException ->
+                            is ApolloNetworkException -> {
+                                NetworkError.ConnectionFailed(cause = throwable)
+                            }
+
+                            is ApolloHttpException -> {
                                 NetworkError.HttpError(
                                     code = throwable.statusCode,
                                     cause = throwable,
                                 )
-                            else -> NetworkError.UnexpectedError(cause = throwable)
+                            }
+
+                            else -> {
+                                NetworkError.UnexpectedError(cause = throwable)
+                            }
                         }
                     }
             }

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaSearchDialog from './acerola-search-dialog.svelte';
 
 	// `open: true` as the initial arg (instead of opening via real interaction) leaves bits-ui's

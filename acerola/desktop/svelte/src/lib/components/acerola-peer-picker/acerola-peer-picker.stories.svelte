@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { defineMeta } from '@storybook/addon-svelte-csf';
+	import { defineMeta } from '@storybook/sveltekit';
 	import AcerolaPeerPicker from './acerola-peer-picker.svelte';
 	import type { PairedPeerPayload } from '#lib/contracts/network/network.payloads.ts';
 

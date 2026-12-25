@@ -4,13 +4,9 @@ import { defineConfig, devices } from '@playwright/test';
 // `npm run dev` or `npm run preview`. This is deliberate:
 //   - `search-dialog.svelte` shows an "unavailable" placeholder whenever
 //     `import.meta.env.DEV` is true, skipping Pagefind entirely in dev mode.
-//   - The Pagefind index (`pagefind.js` + data files) is built into
-//     `build/client/pagefind` (`pagefind --site build/prerendered --output-path
-//     build/client/pagefind`, part of the `build` script) — the static directory the
-//     Node server serves in production.
-//   - `vite preview` serves the adapter-agnostic `.svelte-kit/output/client`, so it
-//     404s on `/pagefind/*` even after a real build — only `node build` serves exactly
-//     what production does, pagefind included.
+//   - The Pagefind index (`pagefind.js` + data files) is written by scripts/adapter.ts while
+//     `npm run build` adapts the site, into the static files the Node server serves in
+//     production — `node build` serves exactly what production does, pagefind included.
 // So a real `npm run build` must happen before `npx playwright test` for the search
 // spec to have anything real to hit.
 export default defineConfig({

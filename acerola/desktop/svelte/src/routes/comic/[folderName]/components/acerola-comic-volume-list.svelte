@@ -51,6 +51,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { cn } from '#lib/utils/cn.util.ts';
 	import { slide } from 'svelte/transition';
 	import AcerolaHeroButton from '#lib/components/acerola-hero-button/acerola-hero-button.svelte';
@@ -202,31 +203,32 @@
 			/>
 
 			{#if expandedVolumeId === volume.id}
-				{@const totalPages = Math.ceil(volume.totalChapters / pageSize)}
+				{const totalPages = $derived(Math.ceil(volume.totalChapters / pageSize))}
 
 				<div transition:slide class="ml-6 p-4 pt-0">
 					<div class="relative flex w-full flex-col">
 						{#if volume.totalChapters > 0}
 							{#each Array(totalPages) as _, pageIndex}
 								<!-- prettier-ignore -->
-								{@const itemsInThisPage = pageIndex === totalPages - 1? volume.totalChapters % pageSize || pageSize: pageSize}
+								{const itemsInThisPage = $derived(pageIndex === totalPages - 1? volume.totalChapters % pageSize || pageSize: pageSize)}
 
 								<!-- Spacer: only reserves the height in the document flow and triggers the
 								     IntersectionObserver — the real content comes from the recycled pool below. -->
 								<div
-									use:trackPage={pageIndex}
+									{@attach fromAction(trackPage, () => pageIndex)}
 									style:height="{itemsInThisPage * ITEM_HEIGHT}px"
 								></div>
 							{/each}
 
 							{#each slots as slot, slotIndex (slotIndex)}
-								{@const blockData =
+								{const blockData = $derived(
 									slot.pageIndex !== null
 										? pagesData.find((page) => page.page === slot.pageIndex)
-										: undefined}
+										: undefined
+								)}
 
 								{#each Array(pageSize) as _, itemIndex (itemIndex)}
-									{@const chapter = blockData?.items[itemIndex]}
+									{const chapter = $derived(blockData?.items[itemIndex])}
 
 									{#if chapter}
 										<div

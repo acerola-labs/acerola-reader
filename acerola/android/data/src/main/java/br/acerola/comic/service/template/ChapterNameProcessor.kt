@@ -114,7 +114,10 @@ class ChapterNameProcessor
                     val connector = if (trimmed.endsWith("*") || trimmed.endsWith(".")) "" else "*"
                     "$trimmed$connector$extensionTag"
                 }
-                else -> trimmed.substring(0, trimmed.indexOf(extensionTag) + extensionTag.length)
+
+                else -> {
+                    trimmed.substring(0, trimmed.indexOf(extensionTag) + extensionTag.length)
+                }
             }
         }
     }

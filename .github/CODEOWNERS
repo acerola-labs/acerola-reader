@@ -4,9 +4,6 @@
 # Uma linha por pasta de app (mesmas fronteiras dos locais de commit)
 /acerola/android/    @vinicius-gpl
 /acerola/desktop/    @vinicius-gpl
-/acerola/relay/      @vinicius-gpl
-/lib/p2p/            @vinicius-gpl
-/lib/relay/          @vinicius-gpl
 /docs/web/           @vinicius-gpl
 
 # CI/CD e configuração do repositório

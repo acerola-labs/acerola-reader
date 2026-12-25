@@ -3,6 +3,8 @@ import org.jlleitschuh.gradle.ktlint.reporter.ReporterType
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
+    // AGP 9 compiles Kotlin on its own, so no module applies this plugin; declared here only to put
+    // the catalog's Kotlin Gradle plugin on the classpath instead of the older one AGP bundles.
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.ksp) apply false
@@ -37,7 +39,7 @@ subprojects {
             mapOf(
                 "ktlint_function_naming_ignore_when_annotated_with" to "Composable",
                 "max_line_length" to "150",
-            )
+            ),
         )
         reporters {
             reporter(ReporterType.PLAIN)

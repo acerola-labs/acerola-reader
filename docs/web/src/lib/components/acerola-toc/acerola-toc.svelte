@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils/cn.util.ts';
-	import { slidingIndicator } from '#lib/utils/sliding-indicator.util.ts';
+	import { slidingIndicator, type TrackedProp } from '#lib/utils/sliding-indicator.util.ts';
 
 	type Heading = { id: string; text: string; depth: 2 | 3 };
 
@@ -52,11 +53,11 @@
 			{m['toc.title']()}
 		</p>
 		<ul
-			use:slidingIndicator={{
+			{@attach fromAction(slidingIndicator, () => ({
 				selector: '[aria-current="true"]',
 				indicatorClass: 'w-0.5 rounded-full bg-primary',
-				track: ['y', 'height']
-			}}
+				track: ['y', 'height'] as TrackedProp[]
+			}))}
 			class="flex flex-col gap-1.5 border-l border-border"
 		>
 			{#each headings as heading (heading.id)}

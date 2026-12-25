@@ -1,15 +1,21 @@
 import { sveltekit } from '@sveltejs/kit/vite';
+import { mdsvex } from 'mdsvex';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import svg from '@poppanator/sveltekit-svg';
 import { defineConfig } from 'vitest/config';
+import { links } from './links.config.ts';
+import { markdown } from './mdsvex.config.ts';
+import { kit } from './sveltekit.config.ts';
 
 // Lean config used only by Stryker (stryker.conf.json) — mutation testing only makes sense
 // for the `unit` project (pure logic in .ts/.svelte.ts). The `storybook` project in the main
 // vitest.config.ts uses a real browser via Playwright, which would only make each mutant
 // slower to run without adding meaningful mutation signal.
 export default defineConfig({
+	define: links,
 	plugins: [
-		sveltekit(),
+		mdsvex(markdown),
+		sveltekit(kit),
 		svelteTesting(),
 		// The .svg?component imports, as in vite.config.ts: icons optimized, the splash logo as it is.
 		svg({
