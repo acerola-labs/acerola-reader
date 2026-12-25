@@ -40,26 +40,22 @@ flowchart TD
     LAN -->|Yes| MDNS["mDNS discovery<br/>free, fully local"]
     LAN -->|No| Relay{"Relay configured?"}
     Relay -->|None| NoSync["No remote sync"]
-    Relay -->|iroh's public relay| IrohRelay["iroh's public relay<br/>NAT traversal, free"]
+    Relay -->|iroh's| IrohRelay["iroh's relay<br/>with an Iroh Services ticket"]
     Relay -->|User's own| UserRelay["User's own acerola-relay<br/>self-hosted, MPL-2.0"]
-    Relay -->|Acerola-hosted| PaidRelay["Acerola-hosted relay<br/>paid tier"]
 ```
 
-The four connectivity modes:
+The three connectivity modes:
 
 <CardGrid>
 	<Card title="Local discovery (mDNS)">
-		Default and free. Devices find each other on their own on the same Wi-Fi/LAN network — no traffic leaves the local network.
+		Default. Devices find each other on their own on the same Wi-Fi/LAN network — no traffic leaves the local network.
 	</Card>
-	<Card title="iroh's public relay">
-		When devices aren't on the same network, <a href="https://iroh.computer" target="_blank" rel="noopener noreferrer">iroh</a>'s public infrastructure enables the connection (NAT traversal). It only forwards end-to-end encrypted QUIC traffic — it never sees the content.
+	<Card title="iroh's relay">
+		When devices aren't on the same network and you turn this option on with the ticket from your Iroh Services account, <a href="https://iroh.computer" target="_blank" rel="noopener noreferrer">iroh</a>'s infrastructure enables the connection (NAT traversal). It only forwards end-to-end encrypted QUIC traffic — it never sees the content.
 	</Card>
 	<Card title="User's own relay">
 		Anyone can run their own instance of <code>acerola-relay</code> (open source, MPL-2.0) on their own VPS. No third-party infrastructure is involved.
 	</Card>
-	<Card title="Acerola-hosted relay">
-		A paid alternative where the relay infrastructure is operated by the Acerola team — same end-to-end encryption guarantee as the other modes.
-	</Card>
 </CardGrid>
 
-In all four cases the handshake and transport are the same (QUIC + TLS 1.3 via iroh) — only who brokers the connection changes when devices aren't on the same network. Details on what metadata each mode exposes live in the [Privacy Policy](/en/docs/privacy-policy).
+In all three cases the handshake and transport are the same (QUIC + TLS 1.3 via iroh) — only who brokers the connection changes when devices aren't on the same network. Details on what metadata each mode exposes live in the [Privacy Policy](/en/docs/privacy-policy).

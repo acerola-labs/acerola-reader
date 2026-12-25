@@ -40,26 +40,22 @@ flowchart TD
     LAN -->|Sim| MDNS["Descoberta via mDNS<br/>gratuito, 100% local"]
     LAN -->|Não| Relay{"Relay configurado?"}
     Relay -->|Nenhum| NoSync["Sem sincronização remota"]
-    Relay -->|Público do iroh| IrohRelay["Relay público do iroh<br/>NAT traversal, gratuito"]
+    Relay -->|Do iroh| IrohRelay["Relay do iroh<br/>com ticket da Iroh Services"]
     Relay -->|Do usuário| UserRelay["acerola-relay próprio<br/>self-hosted, MPL-2.0"]
-    Relay -->|Hospedado pelo Acerola| PaidRelay["Relay do Acerola<br/>tier pago"]
 ```
 
-Os quatro formatos de conexão:
+Os três formatos de conexão:
 
 <CardGrid>
 	<Card title="Descoberta local (mDNS)">
-		Padrão e gratuito. Os dispositivos se encontram sozinhos na mesma rede Wi-Fi/LAN — nenhum tráfego sai da rede local.
+		Padrão. Os dispositivos se encontram sozinhos na mesma rede Wi-Fi/LAN — nenhum tráfego sai da rede local.
 	</Card>
-	<Card title="Relay público do iroh">
-		Quando os dispositivos não estão na mesma rede, a infraestrutura pública do <a href="https://iroh.computer" target="_blank" rel="noopener noreferrer">iroh</a> viabiliza a conexão (NAT traversal). Só retransmite tráfego QUIC criptografado ponta a ponta — nunca vê o conteúdo.
+	<Card title="Relay do iroh">
+		Quando os dispositivos não estão na mesma rede, e você ativa essa opção com o ticket da sua conta na Iroh Services, a infraestrutura do <a href="https://iroh.computer" target="_blank" rel="noopener noreferrer">iroh</a> viabiliza a conexão (NAT traversal). Só retransmite tráfego QUIC criptografado ponta a ponta — nunca vê o conteúdo.
 	</Card>
 	<Card title="Relay do próprio usuário">
 		Qualquer um pode rodar sua própria instância do <code>acerola-relay</code> (open source, MPL-2.0) numa VPS própria. Nenhuma infraestrutura de terceiros entra na jogada.
 	</Card>
-	<Card title="Relay hospedado pelo Acerola">
-		Alternativa paga em que a infraestrutura de relay é operada pelo time do Acerola — mesma garantia de criptografia ponta a ponta dos outros modos.
-	</Card>
 </CardGrid>
 
-Nos quatro casos o handshake e o transporte são os mesmos (QUIC + TLS 1.3 via iroh) — só muda quem intermedeia a conexão quando os dispositivos não estão na mesma rede. Detalhes sobre quais metadados cada modo expõe estão na [Política de Privacidade](/pt-br/docs/privacy-policy).
+Nos três casos o handshake e o transporte são os mesmos (QUIC + TLS 1.3 via iroh) — só muda quem intermedeia a conexão quando os dispositivos não estão na mesma rede. Detalhes sobre quais metadados cada modo expõe estão na [Política de Privacidade](/pt-br/docs/privacy-policy).
