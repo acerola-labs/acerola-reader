@@ -143,11 +143,11 @@ The local network is the default. In all three cases traffic is encrypted end to
 
 acerola-desktop works on its own. The other projects complete the ecosystem:
 
-| Project                                                        | Language              | Role                                               |
-| -------------------------------------------------------------- | --------------------- | -------------------------------------------------- |
+| Project                                                        | Language              | Role                                                |
+| -------------------------------------------------------------- | --------------------- | --------------------------------------------------- |
 | [acerola-android](../android/README.en.md)                     | Kotlin                | Android app, which reads and syncs with the desktop |
-| acerola-desktop                                                | Rust + Tauri + Svelte | This project                                       |
-| [acerola-p2p](https://github.com/acerola-labs/acerola-p2p)     | Rust                  | P2P library used by both apps                      |
-| [acerola-relay](https://github.com/acerola-labs/acerola-relay) | Rust + Svelte         | Relay to connect devices outside the same network  |
+| acerola-desktop                                                | Rust + Tauri + Svelte | This project                                        |
+| [acerola-p2p](https://github.com/acerola-labs/acerola-p2p)     | Rust                  | P2P library used by both apps                       |
+| [acerola-relay](https://github.com/acerola-labs/acerola-relay) | Rust + Svelte         | Relay to connect devices outside the same network   |
 
 MPL-2.0 license, the same across the whole ecosystem.

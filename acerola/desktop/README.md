@@ -129,11 +129,11 @@ flowchart TD
 
 ## Conectividade
 
-| Modo          | Mecanismo                                                              | Requisito                                |
-| ------------- | ---------------------------------------------------------------------- | ---------------------------------------- |
-| Rede local    | mDNS + P2P direto na LAN                                               | Os dois dispositivos na mesma rede       |
-| Relay próprio | Iroh + [acerola-relay](https://github.com/acerola-labs/acerola-relay)  | Um relay seu, configurado nos dois lados |
-| Iroh Services | Iroh + rede pública de relays                                          | Ticket da sua conta na Iroh Services     |
+| Modo          | Mecanismo                                                             | Requisito                                |
+| ------------- | --------------------------------------------------------------------- | ---------------------------------------- |
+| Rede local    | mDNS + P2P direto na LAN                                              | Os dois dispositivos na mesma rede       |
+| Relay próprio | Iroh + [acerola-relay](https://github.com/acerola-labs/acerola-relay) | Um relay seu, configurado nos dois lados |
+| Iroh Services | Iroh + rede pública de relays                                         | Ticket da sua conta na Iroh Services     |
 
 A rede local é o padrão. Nos três casos o tráfego é criptografado de ponta a ponta: o relay só encaminha a conexão e nunca vê o conteúdo.
 
@@ -143,11 +143,11 @@ A rede local é o padrão. Nos três casos o tráfego é criptografado de ponta 
 
 O acerola-desktop funciona sozinho. Os outros projetos completam o ecossistema:
 
-| Projeto                                                        | Linguagem             | Papel                                           |
-| -------------------------------------------------------------- | --------------------- | ----------------------------------------------- |
-| [acerola-android](../android/README.md)                        | Kotlin                | App Android, que lê e sincroniza com o desktop  |
-| acerola-desktop                                                | Rust + Tauri + Svelte | Este projeto                                    |
-| [acerola-p2p](https://github.com/acerola-labs/acerola-p2p)     | Rust                  | Biblioteca P2P usada pelos dois apps            |
+| Projeto                                                        | Linguagem             | Papel                                               |
+| -------------------------------------------------------------- | --------------------- | --------------------------------------------------- |
+| [acerola-android](../android/README.md)                        | Kotlin                | App Android, que lê e sincroniza com o desktop      |
+| acerola-desktop                                                | Rust + Tauri + Svelte | Este projeto                                        |
+| [acerola-p2p](https://github.com/acerola-labs/acerola-p2p)     | Rust                  | Biblioteca P2P usada pelos dois apps                |
 | [acerola-relay](https://github.com/acerola-labs/acerola-relay) | Rust + Svelte         | Relay para conectar dispositivos fora da mesma rede |
 
 Licença MPL-2.0 — mesma licença de todo o ecossistema.
