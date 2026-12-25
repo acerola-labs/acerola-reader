@@ -1,5 +1,7 @@
 # acerola-android
 
+**Português** · [English](README.en.md)
+
 Acerola é um leitor de mangá para Android focado em coleções locais. Basta apontar para uma pasta no dispositivo que o aplicativo encontra os arquivos, organiza automaticamente sua biblioteca e deixa tudo pronto para leitura.
 
 ---
@@ -54,25 +56,23 @@ flowchart LR
 
 * **Biblioteca**
 
-  * Escaneia automaticamente uma ou mais pastas.
+  * Escaneia automaticamente a pasta que você escolher.
   * Detecta novos arquivos.
   * Visualização em grade ou lista.
   * Busca rápida.
-  * Organização por categorias.
+  * Organização por marcadores.
 
 * **Metadados**
 
   * Busca automaticamente capa, sinopse, autor e gênero.
   * Integração com MangaDex, AniList e ComicInfo.
-  * Alteração manual das informações.
   * Troca da fonte de metadados quando desejar.
 
 * **Leitura**
 
   * Suporte nativo para `.cbz` e `.cbr`.
   * Conversão automática de `.pdf` para `.cbz`.
-  * Diversos modos de leitura.
-  * Paginação configurável.
+  * Três modos de leitura: paginado, vertical e webtoon.
   * Salvamento automático do progresso.
 
 * **Histórico**
@@ -82,7 +82,15 @@ flowchart LR
 * **Personalização**
 
   * Tema claro e escuro (seguindo o sistema).
-  * Outras opções de customização da interface.
+  * Padrões de nome para reconhecer capítulos e volumes.
+
+* **Sincronização entre dispositivos**
+
+  * Pareamento por QR code ou código de conexão, sem conta.
+  * Descoberta automática na mesma rede.
+  * Histórico, progresso e capítulos sincronizados direto entre os aparelhos.
+  * Biblioteca do outro dispositivo acessível pelo Android.
+  * Acesso fora da rede pelo seu próprio relay ou pela Iroh Services.
 
 ---
 
@@ -119,21 +127,18 @@ flowchart TD
 | ------- | ---------------------------------------------------------- |
 | `.cbz`  | Comic Book ZIP (ZIP contendo imagens)                      |
 | `.cbr`  | Comic Book RAR (RAR contendo imagens)                      |
-| `.pdf`  | Convertido automaticamente para `.cbz` na primeira leitura |
+| `.pdf`  | Convertido automaticamente para `.cbz` no escaneamento     |
 
 ---
 
-## Futuro do ecossistema
+## Ecossistema
 
 ### acerola-desktop
 
-O Acerola para Android fará parte do ecossistema **acerola-desktop**, permitindo que a biblioteca seja compartilhada entre computador e celular.
+O Acerola para Android conversa direto com o [acerola-desktop](../desktop/README.md), e com outros aparelhos Android, por P2P criptografado:
 
-Os recursos planejados incluem:
-
-* Biblioteca do computador acessível diretamente pelo Android.
-* Sincronização de progresso de leitura.
-* Sincronização de histórico.
-* Envio de mangás entre dispositivos.
-* Descoberta automática na mesma rede.
-* Acesso remoto utilizando **acerola-relay**, sem necessidade de abrir portas no roteador ou configurar VPN.
+* A biblioteca do computador aparece no Android, e você escolhe o que trazer.
+* O progresso e o histórico de leitura seguem com você.
+* Quadrinhos e capítulos vão de um dispositivo para o outro.
+* Na mesma rede, os dispositivos se encontram sozinhos (mDNS).
+* Fora dela, o acesso usa o seu [acerola-relay](https://github.com/acerola-labs/acerola-relay) ou um ticket da Iroh Services, sem abrir portas no roteador nem configurar VPN.

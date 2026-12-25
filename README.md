@@ -1,5 +1,7 @@
 # Acerola
 
+**Português** · [English](README.en.md)
+
 <p align="center">
   <img src="docs/github/ptbr/showcase/duo-overlap.png" alt="Acerola Reader no Android e no desktop" width="85%">
 </p>
@@ -17,7 +19,7 @@ Este é um monorepo: cada plataforma vive isolada em `acerola/`, com sua própri
 
 ## Ferramentas necessárias
 
-- [`cargo-make`](https://github.com/sagiegurari/cargo-make) (`cargo install cargo-make`) — usado pelos crates Rust individualmente (veja o `CONTRIBUTING.md` de cada plataforma) e pelas tarefas de manutenção do monorepo inteiro, definidas no [`Makefile.toml`](Makefile.toml) da raiz. Com ele instalado: `cargo make clean` limpa o `target/` de todos os crates Rust do repo (`acerola/desktop/src-tauri`, `acerola/android/native/rust`) de uma vez.
+- [`cargo-make`](https://github.com/sagiegurari/cargo-make) (`cargo install cargo-make`) — usado pelos crates Rust individualmente (veja o [CONTRIBUTING.md](CONTRIBUTING.md)) e pelas tarefas de manutenção do monorepo inteiro, definidas no [`makefile.toml`](makefile.toml) da raiz. Com ele instalado: `cargo make clean` limpa o `target/` de todos os crates Rust do repo (`acerola/desktop/src-tauri`, `acerola/android/native/rust`) de uma vez.
 
 | Pasta | Plataforma | Stack | Leia mais |
 | --- | --- | --- | --- |
@@ -29,7 +31,7 @@ A biblioteca P2P e o relay têm repositório próprio: [acerola-p2p](https://git
 ## Instalação
 
 - **Android**: APK assinado, disponível nos [GitHub Releases](https://github.com/acerola-labs/acerola-reader/releases). Ainda não publicado na Play Store.
-- **Desktop (Windows)**: só o pacote da **Microsoft Store** é assinado com certificado confiável. Os binários soltos publicados nos GitHub Releases (`.exe`, `.msi`, `.msix`) **não têm certificado** — o Windows SmartScreen vai avisar ao instalar.
+- **Desktop (Windows)**: [Microsoft Store](https://apps.microsoft.com/detail/9ngfr81q429z), o único pacote assinado com certificado confiável. Os binários soltos publicados nos [GitHub Releases](https://github.com/acerola-labs/acerola-reader/releases) (`.exe`, `.msi`, `.msix`) **não têm certificado** — o Windows SmartScreen vai avisar ao instalar.
 
 ## Como as peças se conectam
 
@@ -37,10 +39,10 @@ A biblioteca P2P e o relay têm repositório próprio: [acerola-p2p](https://git
 flowchart LR
     Android["acerola/android/"] --> P2P["acerola-p2p\n(biblioteca compartilhada)"]
     Desktop["acerola/desktop/"] --> P2P
-    P2P -.->|"acesso remoto\nsem abrir portas"| Relay["acerola-relay"]
+    P2P -.->|"acesso remoto\nsem abrir portas"| Relay["acerola-relay\n(seu próprio relay)"]
 ```
 
-`acerola/android/` e `acerola/desktop/` nunca se enxergam diretamente — cada um implementa sua própria FFI/binding para consumir o `acerola-p2p`. Toda comunicação entre dispositivos é P2P direta (LAN via mDNS) ou via o relay (`acerola-relay`) quando fora da mesma rede.
+`acerola/android/` e `acerola/desktop/` nunca se enxergam diretamente — cada um implementa sua própria FFI/binding para consumir o `acerola-p2p`. Toda comunicação entre dispositivos é P2P direta na mesma rede (LAN via mDNS). Fora dela, a conexão passa pelo seu próprio relay ([acerola-relay](https://github.com/acerola-labs/acerola-relay)) ou pela rede da Iroh Services, com um ticket da sua conta.
 
 ## Documentação
 
@@ -50,3 +52,5 @@ flowchart LR
 - TODO centralizado do monorepo (todos os componentes): [TODO.md](TODO.md)
 - Assets usados nos READMEs (GitHub): [`docs/github/`](docs/github/)
 - Site de documentação: [docs.reader.acerola.app](https://docs.reader.acerola.app) (código em [`docs/web/`](docs/web/))
+- Suporte: [support@acerola.app](mailto:support@acerola.app)
+- Contato geral: [contact@acerola.app](mailto:contact@acerola.app)

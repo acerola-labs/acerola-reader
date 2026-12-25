@@ -38,6 +38,16 @@ A biblioteca P2P e o relay têm repositório próprio: [acerola-p2p](https://git
 - `acerola-p2p` é dependência por tag git do Android e do desktop: a mudança sai numa release de lá, e a tag
   sobe nos dois `Cargo.toml` no mesmo PR.
 
+## Documentação em dois idiomas
+
+O README da raiz e os do Android e do desktop existem em português (`README.md`) e em inglês
+(`README.en.md`), com a mesma estrutura e um link cruzado no topo. **O que muda em um idioma muda no
+outro, no mesmo PR.** Vale também para as imagens: `docs/github/ptbr/` e `docs/github/en/` têm os
+mesmos nomes, cada um com o app no seu idioma.
+
+- Prints do desktop: `acerola/desktop/tests/visual/prints.spec.ts` (o comando está no topo do arquivo).
+- Artes e banners, a partir dos prints: `node docs/github/source/render-showcase.mjs`.
+
 ## Antes do PR
 
 ```bash
