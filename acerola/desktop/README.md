@@ -1,6 +1,8 @@
 # acerola-desktop
 
-Cliente desktop multiplataforma do ecossistema **acerola**. Aponte para uma pasta local com `.cbz`, `.cbr` ou `.pdf` e o app organiza a biblioteca, serve para o Android na rede e, opcionalmente, traduz com IA via plugin.
+**Português** · [English](README.en.md)
+
+Cliente desktop do ecossistema **acerola**. Aponte para uma pasta local com `.cbz`, `.cbr` ou `.pdf`: o app organiza a biblioteca, abre os quadrinhos e sincroniza direto com os seus outros dispositivos, sem conta e sem nuvem.
 
 ---
 
@@ -49,9 +51,9 @@ Cliente desktop multiplataforma do ecossistema **acerola**. Aponte para uma past
 flowchart LR
     Pasta[Pasta local<br/>no computador] --> Scan[Desktop escaneia]
     Scan --> Biblioteca[Biblioteca organizada]
-    Biblioteca --> Servidor[Servidor axum local]
-    Servidor --> Android[android-acerola<br/>via LAN ou relay]
     Biblioteca --> Leitura[Leitura nativa]
+    Biblioteca <--> P2P[acerola-p2p]
+    P2P <--> Dispositivos[Android e outros desktops<br/>na rede local ou via relay]
 ```
 
 ---
@@ -60,33 +62,36 @@ flowchart LR
 
 - **Biblioteca**
 
-  - Escaneia automaticamente uma ou mais pastas locais.
+  - Escaneia automaticamente a pasta que você escolher.
   - Detecta novos arquivos.
-  - Deduplicação por hash BLAKE3.
-  - Busca rápida e organização por categorias.
+  - Busca rápida e organização por marcadores.
+  - Padrões de nome para reconhecer capítulos e volumes.
+
+- **Metadados**
+
+  - Capa, sinopse e autor pelo MangaDex, AniList ou ComicInfo.
+  - Gera o `ComicInfo.xml` na pasta, se você quiser.
 
 - **Leitura**
 
   - Suporte nativo para `.cbz` e `.cbr`.
   - Conversão automática de `.pdf` para `.cbz`.
-  - Cache LRU por bytes + prefetch das próximas páginas.
+  - Três modos de leitura: vertical, horizontal e webtoon.
+  - Cache das páginas abertas e pré-carregamento das próximas.
   - Salvamento automático do progresso.
 
-- **Conectividade com o Android**
+- **Sincronização entre dispositivos**
 
-  - Descoberta automática na mesma rede via mDNS (tier gratuito).
-  - Acesso remoto via Iroh + acerola-relay, sem abrir portas no roteador (tier pago).
-  - Sincronização bidirecional de biblioteca, histórico e progresso via GraphQL Subscriptions.
-
-- **Tradução (opcional)**
-
-  - Plugin conecta ao acerola-translator — selfhost ou servidor pago.
-  - Progresso em tempo real via SSE durante a tradução.
+  - Pareamento por QR code ou código de conexão, sem conta.
+  - Descoberta automática na mesma rede via mDNS.
+  - Histórico, progresso e quadrinhos sincronizados direto entre os aparelhos, por P2P criptografado.
+  - Biblioteca do outro dispositivo acessível pelo desktop.
+  - Capítulos conferidos por SHA-256 na transferência.
 
 - **Personalização**
 
-  - Interface em Svelte 5 + Tailwind + shadcn-svelte.
-  - Configuração de endpoints (translator e relay) direto nas configurações.
+  - Tema claro e escuro.
+  - Interface em português e em inglês.
 
 ---
 
@@ -97,52 +102,52 @@ flowchart TD
     A[Abrir o aplicativo] --> B[Selecionar pasta da coleção]
     B --> C[Escaneamento automático]
     C --> D[Biblioteca pronta]
-    D --> E[Servidor axum sobe em background]
-    E --> F{Próximo passo}
+    D --> F{Próximo passo}
     F --> G[Ler localmente]
-    F --> H[Conectar Android na LAN via mDNS]
-    F --> I[Conectar Android remoto via acerola-relay]
+    F --> H[Parear outro dispositivo na LAN via mDNS]
+    F --> I[Parear fora da rede pelo seu relay]
 ```
 
 1. Abra o aplicativo.
 2. Selecione a pasta onde sua coleção está armazenada.
 3. Aguarde o escaneamento automático da biblioteca.
-4. O servidor local sobe automaticamente — o Android descobre via mDNS na LAN.
-5. Fora da LAN, ative o relay pago nas configurações para acesso remoto.
-6. Abra um mangá e comece a leitura, com progresso sincronizado entre dispositivos.
+4. Abra um quadrinho e comece a leitura.
+5. Para sincronizar, abra a tela **Rede** nos dois dispositivos e use o QR code ou o código de conexão.
+6. Fora da mesma rede, configure antes o seu próprio relay ou um ticket da Iroh Services na tela **Rede**.
 
 ---
 
 ## Formatos suportados
 
-| Formato | Descrição                                                  |
-| ------- | ---------------------------------------------------------- |
-| `.cbz`  | Comic Book ZIP (ZIP contendo imagens)                      |
-| `.cbr`  | Comic Book RAR (RAR contendo imagens)                      |
-| `.pdf`  | Convertido automaticamente para `.cbz` na primeira leitura |
+| Formato | Descrição                                              |
+| ------- | ------------------------------------------------------ |
+| `.cbz`  | Comic Book ZIP (ZIP contendo imagens)                  |
+| `.cbr`  | Comic Book RAR (RAR contendo imagens)                  |
+| `.pdf`  | Convertido automaticamente para `.cbz` no escaneamento |
 
 ---
 
-## Conectividade — tier gratuito vs pago
+## Conectividade
 
-| Tier     | Mecanismo                 | Requisito                       | Custo             |
-| -------- | ------------------------- | ------------------------------- | ----------------- |
-| Gratuito | mDNS + HTTP direto na LAN | Desktop e Android na mesma rede | Zero infra        |
-| Pago     | Iroh + acerola-relay      | Conta no serviço, qualquer rede | Subscrição mensal |
+| Modo          | Mecanismo                                                              | Requisito                                |
+| ------------- | ---------------------------------------------------------------------- | ---------------------------------------- |
+| Rede local    | mDNS + P2P direto na LAN                                               | Os dois dispositivos na mesma rede       |
+| Relay próprio | Iroh + [acerola-relay](https://github.com/acerola-labs/acerola-relay)  | Um relay seu, configurado nos dois lados |
+| Iroh Services | Iroh + rede pública de relays                                          | Ticket da sua conta na Iroh Services     |
 
-Trocar entre os dois tiers é mudar uma URL nas configurações — o protocolo de aplicação (GraphQL, streaming de páginas) é idêntico nos dois casos.
+A rede local é o padrão. Nos três casos o tráfego é criptografado de ponta a ponta: o relay só encaminha a conexão e nunca vê o conteúdo.
 
 ---
 
 ## Ecossistema acerola
 
-O acerola-desktop funciona sozinho, sem dependência do translator ou do relay. Quando conectado ao restante do ecossistema, atua como servidor local para o Android:
+O acerola-desktop funciona sozinho. Os outros projetos completam o ecossistema:
 
-| Projeto            | Linguagem             | Papel                                       |
-| ------------------ | --------------------- | ------------------------------------------- |
-| android-acerola    | Kotlin                | Cliente que consome a biblioteca do desktop |
-| acerola-desktop    | Rust + Tauri + Svelte | Este projeto — servidor local + leitor      |
-| acerola-translator | Go + Python           | Serviço de tradução com IA                  |
-| acerola-relay      | Rust + Svelte         | Coordenação P2P (tier pago)                 |
+| Projeto                                                        | Linguagem             | Papel                                           |
+| -------------------------------------------------------------- | --------------------- | ----------------------------------------------- |
+| [acerola-android](../android/README.md)                        | Kotlin                | App Android, que lê e sincroniza com o desktop  |
+| acerola-desktop                                                | Rust + Tauri + Svelte | Este projeto                                    |
+| [acerola-p2p](https://github.com/acerola-labs/acerola-p2p)     | Rust                  | Biblioteca P2P usada pelos dois apps            |
+| [acerola-relay](https://github.com/acerola-labs/acerola-relay) | Rust + Svelte         | Relay para conectar dispositivos fora da mesma rede |
 
 Licença MPL-2.0 — mesma licença de todo o ecossistema.
