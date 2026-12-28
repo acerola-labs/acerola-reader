@@ -80,7 +80,6 @@ order: 1
 		{ name: 'Arrow', url: 'https://github.com/arrow-kt/arrow', license: 'Apache-2.0' },
 		{ name: 'kotlinx.coroutines', url: 'https://github.com/Kotlin/kotlinx.coroutines', license: 'Apache-2.0' },
 		{ name: 'kotlinx.collections.immutable', url: 'https://github.com/Kotlin/kotlinx.collections.immutable', license: 'Apache-2.0' },
-		{ name: 'Haze', url: 'https://github.com/chrisbanes/haze', license: 'Apache-2.0' },
 		{ name: 'JNA', url: 'https://github.com/java-native-access/jna', license: 'Apache-2.0 OR LGPL-2.1' },
 		{ name: 'ZXing', url: 'https://github.com/zxing/zxing', license: 'Apache-2.0' },
 		{ name: 'Junrar', url: 'https://github.com/junrar/junrar', license: 'UnRAR License', note: '¹' },

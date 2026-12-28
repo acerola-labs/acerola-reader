@@ -39,8 +39,6 @@ android {
 dependencies {
     implementation(project(":core"))
     implementation(project(":infra"))
-    implementation(libs.haze)
-    implementation(libs.haze.blur)
     implementation(libs.androidx.compose.foundation)
 
     implementation(libs.androidx.core.ktx)

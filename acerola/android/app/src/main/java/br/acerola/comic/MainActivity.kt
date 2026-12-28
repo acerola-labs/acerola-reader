@@ -35,7 +35,6 @@ import br.acerola.comic.module.main.sync.Screen
 import br.acerola.comic.module.main.tutorial.Screen
 import br.acerola.comic.ui.R
 import dagger.hilt.android.AndroidEntryPoint
-import dev.chrisbanes.haze.HazeState
 
 @AndroidEntryPoint
 class MainActivity(
@@ -98,10 +97,7 @@ class MainActivity(
     }
 
     @Composable
-    override fun BottomBar(
-        navController: NavHostController,
-        hazeState: HazeState,
-    ) {
+    override fun BottomBar(navController: NavHostController) {
         val currentEntry by navController.currentBackStackEntryAsState()
         val currentRoute = currentEntry?.destination?.route
         val hiddenRoutes =
@@ -111,7 +107,7 @@ class MainActivity(
                 getString(Destination.PATTERN.route),
             )
         if (currentRoute !in hiddenRoutes) {
-            Acerola.Component.BottomBar(navController, hazeState)
+            Acerola.Component.BottomBar(navController)
         }
     }
 

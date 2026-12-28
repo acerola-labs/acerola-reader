@@ -25,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -33,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import br.acerola.comic.common.ux.Acerola
-import br.acerola.comic.common.ux.theme.AcerolaColors
 import br.acerola.comic.common.ux.theme.AcerolaDimens
 import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaShapes
@@ -133,32 +131,6 @@ fun Acerola.Component.IconButton(
     }
 }
 
-/**
- * Round button over a cover or page art: `bg-scrim/50` with `text-on-scrim`, the same in both
- * modes on purpose so it reads on any image.
- */
-@Composable
-fun Acerola.Component.ScrimButton(
-    icon: ImageVector,
-    contentDescription: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = AcerolaShapes.Full,
-        color = AcerolaColors.Scrim.copy(alpha = 0.5f),
-        contentColor = AcerolaColors.OnScrim,
-        modifier = modifier.size(AcerolaDimens.ControlHeight).alpha(if (enabled) 1f else 0.6f),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(imageVector = icon, contentDescription = contentDescription, modifier = Modifier.size(SizeTokens.IconSmall))
-        }
-    }
-}
-
 /** The pill every button variant shares: fill, pressed scale (0.98) and disabled opacity (0.6). */
 @Composable
 fun Acerola.Component.ButtonSurface(
@@ -209,7 +181,6 @@ private fun ButtonVariantsPreview() {
                 Acerola.Component.Button(text = variant.name, onClick = {}, variant = variant, icon = Icons.Default.Add)
             }
             Acerola.Component.IconButton(icon = Icons.Default.Star, contentDescription = null, onClick = {})
-            Acerola.Component.ScrimButton(icon = Icons.Default.Star, contentDescription = null, onClick = {})
         }
     }
 }
