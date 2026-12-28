@@ -15,6 +15,8 @@
 -keep public class * extends androidx.lifecycle.ViewModel { <init>(); }
 -keep public class * extends android.content.ContentProvider { <init>(); }
 -keep public class * extends android.content.BroadcastReceiver { <init>(); }
+# ML Kit (the QR scanner) finds these by name and creates them by reflection.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
 -keepclasseswithmembers class * {
     public <init>(android.content.Context, android.util.AttributeSet);
     public <init>(android.content.Context, android.util.AttributeSet, int);
