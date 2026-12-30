@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,22 +31,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import br.acerola.comic.common.ux.Acerola
 import br.acerola.comic.common.ux.component.Button
 import br.acerola.comic.common.ux.component.ButtonVariant
 import br.acerola.comic.common.ux.component.IconButton
 import br.acerola.comic.common.ux.modifier.lift
-import br.acerola.comic.common.ux.theme.AcerolaColors
 import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaShapes
 import br.acerola.comic.common.ux.theme.AcerolaTheme
@@ -60,7 +55,6 @@ import br.acerola.comic.ui.R
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import kotlin.math.roundToInt
 
 private val BannerExpandedHeightPortrait = 280.dp
 private val BannerExpandedHeightLandscape = 180.dp
@@ -97,7 +91,7 @@ fun Main.Home.Component.HomeContinueBanner(
         label = "banner_height",
     )
 
-    // Brand card (`rounded-card bg-card shadow-lift`); expanded it shows the banner art under a scrim.
+    // Brand card (`rounded-card bg-card shadow-lift`); expanded it shows the banner art over a solid text panel.
     androidx.compose.material3.Surface(
         shape = AcerolaShapes.Card,
         color = AcerolaExtendedTheme.colors.card,
@@ -153,22 +147,6 @@ fun Main.Home.Component.HomeContinueBanner(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),
-                )
-
-                Box(
-                    modifier =
-                        Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors =
-                                        listOf(
-                                            Color.Transparent,
-                                            AcerolaColors.Scrim.copy(alpha = 0.4f),
-                                            AcerolaColors.Scrim.copy(alpha = 0.8f),
-                                        ),
-                                ),
-                            ),
                 )
             }
 
@@ -240,16 +218,16 @@ fun Main.Home.Component.HomeContinueBanner(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(expandedHeight)
-                            .padding(if (isLandscape) SpacingTokens.Medium else SpacingTokens.Large)
-                            .offset { IntOffset(0, (dragOffset * 0.5f).roundToInt()) },
+                            .align(Alignment.BottomCenter)
+                            .background(AcerolaExtendedTheme.colors.card)
+                            .padding(if (isLandscape) SpacingTokens.Medium else SpacingTokens.Large),
                     verticalArrangement = Arrangement.Bottom,
                 ) {
                     Text(
                         text = title,
                         style =
                             MaterialTheme.typography.headlineSmall.copy(
-                                color = if (bannerUri != null) AcerolaColors.OnScrim else AcerolaExtendedTheme.colors.foreground,
+                                color = AcerolaExtendedTheme.colors.foreground,
                             ),
                         maxLines = if (isLandscape) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
@@ -261,14 +239,7 @@ fun Main.Home.Component.HomeContinueBanner(
                         text = stringResource(R.string.label_banner_chapter_progress, history.chapterSort),
                         style =
                             MaterialTheme.typography.bodyLarge.copy(
-                                color =
-                                    if (bannerUri !=
-                                        null
-                                    ) {
-                                        AcerolaColors.OnScrim.copy(alpha = 0.8f)
-                                    } else {
-                                        AcerolaExtendedTheme.colors.mutedForeground
-                                    },
+                                color = AcerolaExtendedTheme.colors.mutedForeground,
                             ),
                         maxLines = 1,
                     )
@@ -294,13 +265,8 @@ fun Main.Home.Component.HomeContinueBanner(
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 12.dp)
                             .clip(AcerolaShapes.Full)
-                            .background(
-                                if (isExpanded && bannerUri != null) {
-                                    AcerolaColors.OnScrim.copy(alpha = 0.4f)
-                                } else {
-                                    AcerolaExtendedTheme.colors.mutedForeground.copy(alpha = 0.4f)
-                                },
-                            ).size(width = 36.dp, height = 4.dp),
+                            .background(AcerolaExtendedTheme.colors.mutedForeground)
+                            .size(width = 36.dp, height = 4.dp),
                 )
             }
         }

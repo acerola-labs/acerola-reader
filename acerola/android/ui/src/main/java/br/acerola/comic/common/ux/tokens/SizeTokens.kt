@@ -31,7 +31,7 @@ object SizeTokens {
 
     // Comic Header
     val ComicHeaderHeight = 420.dp
-    val ComicHeaderBannerHeight = 350.dp
+    val ComicHeaderBannerHeight = 280.dp
     val ComicHeaderCoverWidth = 130.dp
     val ComicHeaderCoverHeight = 190.dp
     val ComicHeaderInfoHeight = 170.dp

@@ -26,7 +26,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import br.acerola.comic.common.ux.Acerola
 import br.acerola.comic.common.ux.modifier.lift
-import br.acerola.comic.common.ux.theme.AcerolaColors
 import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaShapes
 import br.acerola.comic.common.ux.theme.AcerolaSurfaceLevel
@@ -70,10 +69,10 @@ fun Acerola.Component.ImageCard(
                     Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .background(AcerolaColors.Scrim.copy(alpha = 0.5f))
+                        .background(AcerolaExtendedTheme.colors.card)
                         .padding(horizontal = SpacingTokens.Medium, vertical = SpacingTokens.Small),
             ) {
-                Text(text = footer, style = MaterialTheme.typography.labelMedium, color = AcerolaColors.OnScrim)
+                Text(text = footer, style = MaterialTheme.typography.labelMedium, color = AcerolaExtendedTheme.colors.foreground)
             }
         }
     }

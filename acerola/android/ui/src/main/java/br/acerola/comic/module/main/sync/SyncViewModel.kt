@@ -914,7 +914,11 @@ class SyncViewModel
         /** Calls into the Rust node block the thread (JNI + `runtime.block_on` on that side). */
         private suspend fun refreshLocalInfo() =
             withContext(Dispatchers.IO) {
-                val localAddress = p2pUseCase.getLocalAddress()
+                // Without a node there is nothing to show: the screen stays empty instead of crashing.
+                val localAddress =
+                    runCatching { p2pUseCase.getLocalAddress() }
+                        .onFailure { AcerolaLogger.w("SyncViewModel", "P2P unavailable: ${it.message}", LogSource.UI) }
+                        .getOrNull() ?: return@withContext
                 val pairingCode = PairingCode.encode(localAddress.id, localAddress.deviceId, localAddress.addrs)
                 // Device name comes from getPairedPeers() (which already resolves via the
                 // persistent known_peers() on the native side) -- getConnectedPeersWithInfo()

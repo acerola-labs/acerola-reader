@@ -3,6 +3,7 @@ package br.acerola.comic.module.main.common.component
 import android.content.res.Configuration
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -52,7 +51,6 @@ import br.acerola.comic.common.ux.component.ButtonVariant
 import br.acerola.comic.common.ux.component.IconButton
 import br.acerola.comic.common.ux.component.ImageCard
 import br.acerola.comic.common.ux.component.Tone
-import br.acerola.comic.common.ux.theme.AcerolaColors
 import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaShapes
 import br.acerola.comic.common.ux.theme.AcerolaSurfaceLevel
@@ -154,21 +152,6 @@ fun Main.Common.Component.ComicListItem(
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                // Scrim only at the bottom for the source logo visibility
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(SpacingTokens.Giant)
-                            .align(Alignment.BottomCenter)
-                            .clip(AcerolaShapes.Inner.copy(topStart = CornerSize(0.dp), topEnd = CornerSize(0.dp)))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, AcerolaColors.Scrim.copy(alpha = 0.5f)),
-                                ),
-                            ),
-                )
-
                 // Bottom Right: Source Logo Overlay on Image
                 Box(
                     modifier =
@@ -188,7 +171,11 @@ fun Main.Common.Component.ComicListItem(
                             painter = painterResource(id = sourceIcon),
                             contentDescription = null,
                             tint = Color.Unspecified,
-                            modifier = Modifier.size(SizeTokens.IconExtraSmall),
+                            modifier =
+                                Modifier
+                                    .size(SizeTokens.IconExtraSmall)
+                                    .background(color = AcerolaExtendedTheme.colors.card, shape = AcerolaShapes.Inner)
+                                    .padding(2.dp),
                         )
                     }
                 }
@@ -209,14 +196,14 @@ fun Main.Common.Component.ComicListItem(
                     Icon(
                         imageVector = Icons.Rounded.VisibilityOff,
                         contentDescription = null,
-                        tint = AcerolaColors.OnScrim,
+                        tint = AcerolaExtendedTheme.colors.foreground,
                         modifier =
                             Modifier
                                 .align(Alignment.BottomStart)
                                 .padding(bottom = SpacingTokens.ExtraSmall, start = SpacingTokens.ExtraSmall)
                                 .size(SizeTokens.IconExtraSmall)
                                 .background(
-                                    color = AcerolaColors.Scrim.copy(alpha = 0.5f),
+                                    color = AcerolaExtendedTheme.colors.card,
                                     shape = AcerolaShapes.Inner,
                                 ).padding(2.dp),
                     )
@@ -229,7 +216,7 @@ fun Main.Common.Component.ComicListItem(
                                 Modifier
                                     .fillMaxSize()
                                     .clip(AcerolaShapes.Inner)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                                    .border(width = 3.dp, color = MaterialTheme.colorScheme.primary, shape = AcerolaShapes.Inner),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
@@ -254,16 +241,15 @@ fun Main.Common.Component.ComicListItem(
                         Box(
                             modifier =
                                 Modifier
-                                    .fillMaxSize()
-                                    .clip(AcerolaShapes.Inner)
-                                    .background(AcerolaColors.Scrim.copy(alpha = 0.5f)),
+                                    .fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier =
                                     Modifier
                                         .size(32.dp)
-                                        .background(color = AcerolaColors.OnScrim.copy(alpha = 0.2f), shape = CircleShape),
+                                        .background(color = AcerolaExtendedTheme.colors.card, shape = CircleShape)
+                                        .border(width = 2.dp, color = AcerolaExtendedTheme.colors.mutedForeground, shape = CircleShape),
                             )
                         }
                     }

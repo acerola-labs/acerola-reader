@@ -1,19 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. Keep in sync with backup_rules.xml.
+     The P2P identity never goes into a backup: its Keystore key stays on the device, so a
+     restored copy cannot be opened. "p2p/" is the old plain-text format of the same data. -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- NOTE: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="sharedpref" path="acerola_p2p_secure.xml" />
+        <exclude domain="file" path="p2p/" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="sharedpref" path="acerola_p2p_secure.xml" />
+        <exclude domain="file" path="p2p/" />
     </device-transfer>
-    -->
 </data-extraction-rules>

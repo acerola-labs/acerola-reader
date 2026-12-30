@@ -100,6 +100,9 @@ Antes de mexer, carregue a skill certa e siga-a:
 - **Chaves do Android**: nome de recurso do `strings.xml` não aninha, então a chave é em inglês e
   em snake_case (`action_home_select_folder`), a convenção do Android. O idioma base é o
   `values/` (pt-br) e o inglês fica em `values-en/`, com as mesmas chaves.
+- **Android sem transparência**: botão, etiqueta, barra e texto sobre capa ou arte usam fundo sólido
+  (`card`), nunca `bg-scrim/50`, vidro, desfoque ou degradê sobre a imagem. O `scrim` fica só no
+  fundo escurecido atrás de sheet e diálogo e nas sombras.
 - **Estrutura do Android**: o app é multi-módulo (`app`, `ui`, `core`, `data`, `infra`,
   `native`), não um `app/` só. O tema mora em `ui/…/common/ux/theme/` (`AcerolaColors.kt`, `Shape.kt`,
   `Type.kt`), e as telas em `ui/…/module/<área>/`.

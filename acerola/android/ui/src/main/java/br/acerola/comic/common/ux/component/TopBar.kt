@@ -20,7 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import br.acerola.comic.common.ux.Acerola
-import br.acerola.comic.common.ux.theme.AcerolaColors
+import br.acerola.comic.common.ux.modifier.float
+import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaShapes
 import br.acerola.comic.common.ux.theme.AcerolaTheme
 import br.acerola.comic.common.ux.tokens.SizeTokens
@@ -69,7 +70,7 @@ fun Acerola.Component.TopBar(
     }
 }
 
-/** Title pill over a cover or page art: `bg-scrim/50` with `text-on-scrim`, like the scrim buttons. */
+/** Title pill over a cover or page art: solid `bg-card` with `shadow-float`, like the brand's floating bars. */
 @Composable
 fun Acerola.Component.TitleCapsule(
     text: String,
@@ -80,14 +81,15 @@ fun Acerola.Component.TitleCapsule(
             modifier
                 .fillMaxWidth()
                 .wrapContentWidth(Alignment.CenterHorizontally)
+                .float(AcerolaShapes.Full)
                 .clip(AcerolaShapes.Full)
-                .background(AcerolaColors.Scrim.copy(alpha = 0.5f)),
+                .background(AcerolaExtendedTheme.colors.card),
     ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = SpacingTokens.Large, vertical = SpacingTokens.Small),
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
-            color = AcerolaColors.OnScrim,
+            color = AcerolaExtendedTheme.colors.foreground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

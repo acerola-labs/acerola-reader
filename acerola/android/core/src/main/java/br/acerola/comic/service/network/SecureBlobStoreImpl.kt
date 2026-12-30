@@ -1,6 +1,7 @@
 package br.acerola.comic.service.network
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Base64
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -9,11 +10,31 @@ import br.acerola.comic.logging.LogSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import p2p.SecureBlobStore
 import p2p.SecureBlobStoreException
+import javax.crypto.AEADBadTagException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val PREFS_FILE_NAME = "acerola_p2p_secure"
 private const val TAG = "SecureBlobStore"
+
+/**
+ * Opens the encrypted store, starting over with [reset] only when its key is gone for good.
+ *
+ * The Keystore key never leaves the device and dies with the install, so a file that came from a
+ * backup can never be decrypted again: that is what [AEADBadTagException] means here. Any other
+ * failure may be temporary and is rethrown, because resetting would drop every pairing.
+ */
+internal fun <T> openOrResetLostKey(
+    open: () -> T,
+    reset: () -> Unit,
+): T =
+    try {
+        open()
+    } catch (error: Exception) {
+        if (generateSequence<Throwable>(error) { it.cause }.none { it is AEADBadTagException }) throw error
+        reset()
+        open()
+    }
 
 /**
  * Kotlin implementation of [SecureBlobStore] (foreign `uniffi` trait) used by
@@ -27,7 +48,8 @@ private const val TAG = "SecureBlobStore"
  * as [SecureBlobStoreException] instead of collapsing into `null`/silently swallowed — Rust
  * treats a load failure very differently from "key was never saved" (see the trait doc):
  * a load failure that looked like "never saved" could make the node mint a brand new identity
- * and silently break every existing pairing.
+ * and silently break every existing pairing. The one exception is a key lost for good, see
+ * [openOrResetLostKey].
  */
 @Singleton
 class SecureBlobStoreImpl
@@ -36,13 +58,23 @@ class SecureBlobStoreImpl
         @param:ApplicationContext private val context: Context,
     ) : SecureBlobStore {
         private val prefs by lazy {
+            openOrResetLostKey(
+                open = ::openPrefs,
+                reset = {
+                    AcerolaLogger.w(TAG, "Secure store key is gone, starting with a new identity", LogSource.NETWORK)
+                    context.deleteSharedPreferences(PREFS_FILE_NAME)
+                },
+            )
+        }
+
+        private fun openPrefs(): SharedPreferences {
             val masterKey =
                 MasterKey
                     .Builder(context)
                     .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                     .build()
 
-            EncryptedSharedPreferences.create(
+            return EncryptedSharedPreferences.create(
                 context,
                 PREFS_FILE_NAME,
                 masterKey,

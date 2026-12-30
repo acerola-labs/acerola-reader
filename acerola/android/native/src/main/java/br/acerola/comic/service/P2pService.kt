@@ -128,6 +128,13 @@ class P2pService(
         )
     }
 
+    /** The node, or `null` if it could not start: reading must keep working without sync. The next
+     *  call tries again, since a failed `lazy` does not keep the error. */
+    private fun nodeOrNull(): P2pNode? =
+        runCatching { p2pNode }
+            .onFailure { Log.e("P2pService", "P2P node could not start, sync is unavailable", it) }
+            .getOrNull()
+
     // Iroh (the QUIC transport under `p2pNode`) detects network changes on its own on
     // most systems, but not on Android: the OS does not expose interface monitoring to
     // native code, only to Java/Kotlin via `ConnectivityManager`. Without forwarding this event, a
@@ -140,24 +147,24 @@ class P2pService(
         object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 Log.d("P2pService", "Network available, notifying P2P transport")
-                p2pNode.notifyNetworkChange()
+                nodeOrNull()?.notifyNetworkChange()
             }
 
             override fun onLost(network: Network) {
                 Log.d("P2pService", "Network lost, notifying P2P transport")
-                p2pNode.notifyNetworkChange()
+                nodeOrNull()?.notifyNetworkChange()
             }
 
             override fun onCapabilitiesChanged(
                 network: Network,
                 networkCapabilities: NetworkCapabilities,
             ) {
-                p2pNode.notifyNetworkChange()
+                nodeOrNull()?.notifyNetworkChange()
             }
         }
 
     init {
-        Thread({ p2pNode }, "P2pNode-warmup").apply { isDaemon = true }.start()
+        Thread({ nodeOrNull() }, "P2pNode-warmup").apply { isDaemon = true }.start()
         connectivityManager.registerDefaultNetworkCallback(networkCallback)
     }
 
@@ -167,7 +174,7 @@ class P2pService(
      *  to the P2P node (the next handshake already uses the new name, no app restart needed). */
     fun setLocalDeviceName(name: String) {
         Log.d("P2pService", "Renaming local device to: $name")
-        p2pNode.setLocalDeviceName(name)
+        nodeOrNull()?.setLocalDeviceName(name)
     }
 
     fun getLocalAddress(): PeerAddress {
@@ -190,7 +197,7 @@ class P2pService(
                 deviceId = peerAddress.deviceId,
                 addrs = peerAddress.addrs,
             )
-        p2pNode.connect(ffiAddr, alpn)
+        nodeOrNull()?.connect(ffiAddr, alpn)
     }
 
     /** Syncs a single comic with the peer, in the explicit [direction] chosen by the
@@ -291,7 +298,7 @@ class P2pService(
      * "paired devices" in the UI.
      */
     fun getPairedPeers(): List<PeerAddress> =
-        p2pNode.getPairedPeers().map {
+        nodeOrNull()?.getPairedPeers().orEmpty().map {
             PeerAddress(id = it.id, deviceId = it.deviceId, addrs = it.addrs, deviceName = it.deviceName)
         }
 
@@ -304,7 +311,7 @@ class P2pService(
 
     /** `true` if the user already pasted and saved a ticket of their own account on
      *  `services.iroh.computer` — never returns the value itself (it is a real credential). */
-    fun hasIrohServicesTicket(): Boolean = p2pNode.hasIrohServicesTicket()
+    fun hasIrohServicesTicket(): Boolean = nodeOrNull()?.hasIrohServicesTicket() ?: false
 
     /** Validates the format before persisting. Does not apply the new config by itself — the caller
      *  also invokes [applyRelaySettings] right after (see `P2pUseCase`/`SyncViewModel`).
@@ -351,7 +358,7 @@ class P2pService(
 
     fun shutdown() {
         runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
-        p2pNode.destroy()
+        nodeOrNull()?.destroy()
     }
 
     override fun close() {

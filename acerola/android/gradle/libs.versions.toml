@@ -60,7 +60,6 @@ hiltCompose = "1.4.0"
 appcompat = "1.8.0"
 material = "1.14.0"
 foundation = "1.13.1"
-haze = "2.3.0"
 
 
 [libraries]
@@ -150,8 +149,6 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation", version.ref = "foundation" }
-haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
-haze-blur = { group = "dev.chrisbanes.haze", name = "haze-blur", version.ref = "haze" }
 
 [plugins]
 ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint-gradle" }
