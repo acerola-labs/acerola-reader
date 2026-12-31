@@ -65,6 +65,24 @@ describe('useHistory', () => {
 		notificationStore.clearAll();
 	});
 
+	it('keeps `loaded` during a refresh, so the screen does not flash the skeleton', async () => {
+		invokeMock.mockResolvedValueOnce([]);
+		const hook = await renderHook();
+		expect(hook.loaded).toBe(false);
+		await hook.fetch();
+		expect(hook.loaded).toBe(true);
+
+		let finish: (items: ReadingHistoryPayload[]) => void = () => {};
+		invokeMock.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+		const refresh = hook.fetch();
+		expect(hook.loading).toBe(true);
+		expect(hook.loaded).toBe(true);
+
+		finish([historyItem()]);
+		await refresh;
+		expect(hook.items).toHaveLength(1);
+	});
+
 	it('fetches history items successfully', async () => {
 		const items = [historyItem()];
 		invokeMock.mockResolvedValueOnce(items);

@@ -9,6 +9,7 @@ import br.acerola.comic.module.main.sync.state.SyncAction
 import br.acerola.comic.module.main.sync.state.SyncUiState
 import br.acerola.comic.service.NetworkMode
 import br.acerola.comic.service.PeerAddress
+import br.acerola.comic.service.RelaySettings
 import br.acerola.comic.service.network.P2pEventBus
 import br.acerola.comic.usecase.network.P2pUseCase
 import br.acerola.comic.usecase.network.SyncHistoryLogUseCase
@@ -18,7 +19,9 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -142,6 +145,32 @@ class SyncViewModelTest {
             // Declining mobile data isn't a connection failure — showing `CONNECTION_FAILED`
             // here would be misleading (the global dialog itself already communicated the choice).
             assertThat(finalState.connectError).isNull()
+        }
+
+    @Test
+    fun `changing the relay restarts the node with the new config`() =
+        runTest {
+            val settings = MutableStateFlow(RelayPreference.RelaySettings())
+            every { RelayPreference.relaySettingsFlow(any()) } returns settings
+            createViewModel()
+
+            settings.value = RelayPreference.RelaySettings(customRelayUrls = listOf("https://relay.test.local"))
+
+            verify(timeout = 2000, exactly = 1) {
+                p2pUseCase.restart(RelaySettings(useIrohPublicNetwork = false, customRelayUrls = listOf("https://relay.test.local")))
+            }
+        }
+
+    @Test
+    fun `opening the screen does not restart the node`() =
+        runTest {
+            // The same config emitted twice: the initial read and an unrelated rewrite.
+            every { RelayPreference.relaySettingsFlow(any()) } returns
+                flowOf(RelayPreference.RelaySettings(), RelayPreference.RelaySettings())
+            createViewModel()
+
+            Thread.sleep(300)
+            verify(exactly = 0) { p2pUseCase.restart(any()) }
         }
 
     private fun encodePairingCode(peerId: String) =

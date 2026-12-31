@@ -62,7 +62,7 @@ impl Bindable for ChapterArchive {
 impl ChapterArchive {
     pub fn format_sort(chapter: u64, decimal: Option<String>) -> String {
         match decimal {
-            Some(d) if !d.is_empty() => format!("{chapter}.{d}"),
+            Some(d) if d.chars().any(|digit| digit != '0') => format!("{chapter}.{d}"),
             _ => chapter.to_string(),
         }
     }
@@ -89,7 +89,30 @@ impl ChapterArchive {
                     .to_string()
             })
             .filter(|numeric_sequence| !numeric_sequence.is_empty())
+            .map(|numeric_sequence| Self::normalize_sort(&numeric_sequence))
             .unwrap_or_else(|| (index + 1).to_string())
+    }
+
+    /// Removes the padding of a numeric `chapter_sort` ("01" -> "1", "2.0" -> "2"), exactly like
+    /// Android's `SortNormalizer.formatSort`: it is the key history sync uses to match chapters
+    /// between devices. Anything that is not a plain number is returned as is.
+    pub fn normalize_sort(sort: &str) -> String {
+        let (integer, decimal) = sort.split_once('.').unwrap_or((sort, ""));
+        let is_number = !integer.is_empty()
+            && integer.chars().chain(decimal.chars()).all(|digit| digit.is_ascii_digit());
+        if !is_number {
+            return sort.to_string();
+        }
+
+        let integer = match integer.trim_start_matches('0') {
+            "" => "0",
+            trimmed => trimmed,
+        };
+        if decimal.chars().all(|digit| digit == '0') {
+            integer.to_string()
+        } else {
+            format!("{integer}.{decimal}")
+        }
     }
 }
 
@@ -135,8 +158,36 @@ mod tests {
         assert_eq!(ChapterArchive::format_sort(0, Some("01".to_string())), "0.01");
     }
 
-    // NOTE: Fallback sort
+    #[test]
+    fn test_formatting_drops_zero_only_decimal() {
+        assert_eq!(ChapterArchive::format_sort(2, Some("0".to_string())), "2");
+    }
 
+    // NOTE: Same cases as Android's `SortNormalizerTest`: both apps must reach the same key.
+
+    #[test]
+    fn test_fallback_drops_padding_like_android() {
+        for (name, expected) in [
+            ("Cap 01", "1"),
+            ("001", "1"),
+            ("Witchcraft_002", "2"),
+            ("Out of This World Adventures 01_von", "1"),
+            ("1.10", "1.10"),
+            ("Ch. 0.01", "0.01"),
+            ("Ch. 0.10", "0.10"),
+            ("Cap 2.0", "2"),
+        ] {
+            assert_eq!(ChapterArchive::fallback_sort(name, 0), expected, "input: {name}");
+        }
+    }
+
+    #[test]
+    fn test_normalize_sort_keeps_what_is_not_a_number() {
+        assert_eq!(ChapterArchive::normalize_sort("Ch. 05"), "Ch. 05");
+        assert_eq!(ChapterArchive::normalize_sort("000"), "0");
+    }
+
+    // NOTE: Fallback sort
     #[test]
     fn test_fallback_without_detected_template() {
         assert_eq!(ChapterArchive::fallback_sort("10,5", 0), "10.5");
