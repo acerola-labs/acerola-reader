@@ -46,6 +46,12 @@ fn archive_migrations() -> Vec<Migration> {
             ),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 22,
+            description: "normalize_chapter_sort",
+            sql: include_str!("./migrations/models/archive/006_normalize_chapter_sort.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
@@ -125,6 +131,14 @@ fn history_migrations() -> Vec<Migration> {
             version: 14,
             description: "create_chapter_read",
             sql: include_str!("./migrations/models/history/002_create_chapter_read.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 23,
+            description: "convert_history_timestamps_to_millis",
+            sql: include_str!(
+                "./migrations/models/history/003_convert_history_timestamps_to_millis.sql"
+            ),
             kind: MigrationKind::Up,
         },
     ]
@@ -276,7 +290,48 @@ mod tests {
         .await
         .unwrap();
 
+        for (id, sort) in ["01", "002", "0.5", "00", "10", "3.0", "1.10", "0.01"].iter().enumerate()
+        {
+            sqlx::query(
+                "INSERT INTO chapter_archive (id, chapter, path, chapter_sort, comic_directory_fk)
+                 VALUES (?, ?, 'p', ?, 1)",
+            )
+            .bind(id as i64)
+            .bind(format!("Cap {sort}"))
+            .bind(sort)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        sqlx::raw_sql(
+            "INSERT INTO reading_history VALUES (1, 1, 5, 0, 1798675283);
+             INSERT INTO chapter_read VALUES (1, 1, 1798675283), (1, 2, 1798675260492);",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
         migrator().run(&pool).await.expect("an existing database must keep opening");
+
+        let updated_at: i64 = sqlx::query_scalar("SELECT updated_at FROM reading_history")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(updated_at, 1_798_675_283_000);
+        let read_at: Vec<i64> =
+            sqlx::query_scalar("SELECT created_at FROM chapter_read ORDER BY chapter_archive_id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(read_at, [1_798_675_283_000, 1_798_675_260_492]);
+
+        let sorts: Vec<String> =
+            sqlx::query_scalar("SELECT chapter_sort FROM chapter_archive ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(sorts, ["1", "2", "0.5", "0", "10", "3", "1.10", "0.01"]);
 
         let name: String = sqlx::query_scalar("SELECT name FROM comic_directory WHERE id = 1")
             .fetch_one(&pool)

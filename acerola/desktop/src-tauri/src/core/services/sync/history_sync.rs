@@ -2,7 +2,12 @@ use sqlx::SqlitePool;
 
 use crate::{
     data::{
-        models::history::{chapter_read::ChapterRead, reading_history::ReadingHistory},
+        models::{
+            archive::chapter_archive::ChapterArchive,
+            history::{
+                chapter_read::ChapterRead, reading_history::ReadingHistory, timestamp::to_millis,
+            },
+        },
         repositories::{
             archive::{
                 chapter_archive_repo::ChapterRepository, comic_directory_repo::ComicRepository,
@@ -203,20 +208,22 @@ impl HistorySyncService {
     ) -> Result<ApplyManifestStats, ComicError> {
         let mut entries_applied = 0u32;
         let mut markers_applied = 0u32;
+        let mut unmatched = 0u32;
 
         for entry in &manifest.entries {
             let Some(comic) = self.comic_repo.find_by_name(&entry.comic_name).await? else {
+                unmatched += 1;
                 continue;
             };
-            let Some(chapter) =
-                self.chapter_repo.find_by_comic_and_chapter_sort(comic.id, &entry.chapter).await?
-            else {
+            let Some(chapter) = self.find_chapter(comic.id, &entry.chapter).await? else {
+                unmatched += 1;
                 continue;
             };
 
+            let updated_at = to_millis(entry.updated_at);
             let local = self.reading_repo.find_by_comic_id(comic.id).await?;
             let should_apply = match &local {
-                Some(existing) => entry.updated_at > existing.updated_at,
+                Some(existing) => updated_at > existing.updated_at,
                 None => true,
             };
 
@@ -230,7 +237,7 @@ impl HistorySyncService {
                     chapter_archive_id: chapter.id,
                     last_page: entry.last_page,
                     is_completed: entry.is_completed,
-                    updated_at: entry.updated_at,
+                    updated_at,
                 })
                 .await?;
 
@@ -239,11 +246,11 @@ impl HistorySyncService {
 
         for marker in &manifest.read_markers {
             let Some(comic) = self.comic_repo.find_by_name(&marker.comic_name).await? else {
+                unmatched += 1;
                 continue;
             };
-            let Some(chapter) =
-                self.chapter_repo.find_by_comic_and_chapter_sort(comic.id, &marker.chapter).await?
-            else {
+            let Some(chapter) = self.find_chapter(comic.id, &marker.chapter).await? else {
+                unmatched += 1;
                 continue;
             };
 
@@ -251,14 +258,46 @@ impl HistorySyncService {
                 .insert_or_ignore(&ChapterRead {
                     comic_directory_id: comic.id,
                     chapter_archive_id: chapter.id,
-                    created_at: marker.created_at,
+                    created_at: to_millis(marker.created_at),
                 })
                 .await?;
 
             markers_applied += 1;
         }
 
+        tracing::info!(
+            entries_received = manifest.entries.len(),
+            markers_received = manifest.read_markers.len(),
+            entries_applied,
+            markers_applied,
+            unmatched,
+            "[HistorySync] manifest applied"
+        );
+
         Ok(ApplyManifestStats { entries_applied, markers_applied })
+    }
+
+    /// Finds the local chapter for the key a peer sent. Besides the exact `chapter_sort`, accepts
+    /// the chapter label (Android stores it as the key of a chapter received by file sync) and a
+    /// padded number ("01", from an older version). Never guesses a number out of a label: that
+    /// could write the progress to the wrong chapter.
+    async fn find_chapter(
+        &self, comic_id: i64, key: &str,
+    ) -> Result<Option<ChapterArchive>, ComicError> {
+        if let Some(chapter) =
+            self.chapter_repo.find_by_comic_and_chapter_sort(comic_id, key).await?
+        {
+            return Ok(Some(chapter));
+        }
+        if let Some(chapter) = self.chapter_repo.find_by_comic_and_chapter(comic_id, key).await? {
+            return Ok(Some(chapter));
+        }
+
+        let normalized = ChapterArchive::normalize_sort(key);
+        if normalized == key {
+            return Ok(None);
+        }
+        Ok(self.chapter_repo.find_by_comic_and_chapter_sort(comic_id, &normalized).await?)
     }
 
     /// Only checks that the comic exists (without touching progress/read) — used by the
@@ -323,6 +362,84 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn apply_manifest_matches_label_and_padded_number() {
+        for key in ["1", "01", "Cap 1"] {
+            let (_pool, service) = setup().await;
+            let peer_manifest = HistoryManifest {
+                entries: vec![HistoryEntry {
+                    comic_name: "Test".into(),
+                    chapter: key.into(),
+                    last_page: 8,
+                    is_completed: false,
+                    updated_at: 100,
+                }],
+                read_markers: vec![ReadMarker {
+                    comic_name: "Test".into(),
+                    chapter: key.into(),
+                    created_at: 100,
+                }],
+            };
+
+            let applied = service.apply_manifest(&peer_manifest).await.unwrap();
+            assert_eq!((applied.entries_applied, applied.markers_applied), (1, 1), "key: {key}");
+        }
+    }
+
+    #[tokio::test]
+    async fn apply_manifest_never_guesses_the_chapter_from_another_label() {
+        let (_pool, service) = setup().await;
+        let peer_manifest = HistoryManifest {
+            entries: vec![HistoryEntry {
+                comic_name: "Test".into(),
+                chapter: "Vol. 1 Ch. 9".into(),
+                last_page: 8,
+                is_completed: false,
+                updated_at: 100,
+            }],
+            read_markers: vec![],
+        };
+
+        let applied = service.apply_manifest(&peer_manifest).await.unwrap();
+        assert_eq!(applied.entries_applied, 0);
+    }
+
+    /// An older desktop sends seconds: the newest reading wins whatever the unit it came in.
+    #[tokio::test]
+    async fn apply_manifest_compares_seconds_and_millis() {
+        for (updated_at, expected_page) in
+            [(1_700_000_100, 9), (1_699_999_900, 2), (1_700_000_100_000, 9)]
+        {
+            let (pool, service) = setup().await;
+            ReadingHistoryRepository::new(pool)
+                .upsert(&ReadingHistory {
+                    comic_directory_id: 1,
+                    chapter_archive_id: 1,
+                    last_page: 2,
+                    is_completed: false,
+                    updated_at: 1_700_000_000_000,
+                })
+                .await
+                .unwrap();
+            let peer_manifest = HistoryManifest {
+                entries: vec![HistoryEntry {
+                    comic_name: "Test".into(),
+                    chapter: "1".into(),
+                    last_page: 9,
+                    is_completed: false,
+                    updated_at,
+                }],
+                read_markers: vec![],
+            };
+
+            service.apply_manifest(&peer_manifest).await.unwrap();
+
+            let manifest = service.build_manifest().await.unwrap();
+            assert_eq!(manifest.entries[0].last_page, expected_page, "updated_at: {updated_at}");
+            assert!(manifest.entries[0].updated_at >= 1_700_000_000_000);
+        }
+    }
+
+    #[tokio::test]
     async fn apply_manifest_ignores_older_entry() {
         let (pool, service) = setup().await;
         ReadingHistoryRepository::new(pool)
@@ -331,7 +448,7 @@ mod tests {
                 chapter_archive_id: 1,
                 last_page: 20,
                 is_completed: false,
-                updated_at: 5000,
+                updated_at: 1_700_000_005_000,
             })
             .await
             .unwrap();
@@ -342,7 +459,7 @@ mod tests {
                 chapter: "1".into(),
                 last_page: 1,
                 is_completed: false,
-                updated_at: 100,
+                updated_at: 1_700_000_000_000,
             }],
             read_markers: vec![],
         };
