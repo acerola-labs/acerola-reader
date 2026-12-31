@@ -35,9 +35,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectIndexed
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
@@ -81,6 +85,7 @@ class SyncViewModel
         val uiState: StateFlow<SyncUiState> = _uiState.asStateFlow()
 
         private val nextLogId = AtomicLong(0)
+        private val restartMutex = Mutex()
 
         /** Latest snapshot of [PeerNicknamePreference.nicknamesFlow] — read by
          *  [refreshLocalInfo] so it doesn't wipe the already-applied nicknames while rebuilding
@@ -101,7 +106,7 @@ class SyncViewModel
             viewModelScope.launch { loadPersistedLog() }
 
             viewModelScope.launch {
-                RelayPreference.relaySettingsFlow(context).collect { settings ->
+                RelayPreference.relaySettingsFlow(context).distinctUntilChanged().collectIndexed { index, settings ->
                     // `.copy(...)` on top of the current `relaySettings`, not a brand-new
                     // `RelaySettingsUiState` — `hasIrohServicesTicket` comes from another source (the
                     // node's native vault, see below), not from DataStore, and must not be reset on
@@ -116,11 +121,9 @@ class SyncViewModel
                         )
                     }
 
-                    // Applies to the ALREADY RUNNING node — without this, changing any relay source
-                    // on screen only took effect on the NEXT app boot. Redundant (but harmless, the
-                    // diff becomes a no-op) on the first emission of this Flow, which just repeats
-                    // the config the node was already built with.
-                    withContext(Dispatchers.IO) { applyCurrentRelaySettingsLive() }
+                    // The first emission just repeats the config the node was already built with —
+                    // restarting there would drop the active connections every time the screen opens.
+                    if (index > 0) launch(Dispatchers.IO) { restartNode() }
                 }
             }
 
@@ -347,7 +350,7 @@ class SyncViewModel
                             irohServicesTicketError = false,
                         )
                     }
-                    applyCurrentRelaySettingsLive()
+                    restartNode()
                 } catch (error: IllegalArgumentException) {
                     AcerolaLogger.w("SyncViewModel", "Invalid Iroh Services ticket: ${error.message}", LogSource.UI)
                     _uiState.update { it.copy(irohServicesTicketError = true) }
@@ -361,42 +364,27 @@ class SyncViewModel
                 _uiState.update {
                     it.copy(relaySettings = it.relaySettings.copy(hasIrohServicesTicket = false))
                 }
-                applyCurrentRelaySettingsLive()
+                restartNode()
             }
         }
 
-        /** Reapplies `relaySettings` (current UI state) to the already running node — called after
-         *  saving/removing the ticket, since that changes the result of `resolve()` (e.g. turns the
-         *  "Iroh public network" source on/off) without `RelayPreference.relaySettingsFlow` having
-         *  emitted anything new (the ticket doesn't live in DataStore). Must already run on
-         *  `Dispatchers.IO` (blocking call on the Rust side). */
-        private suspend fun applyCurrentRelaySettingsLive() {
-            val relaySettings = _uiState.value.relaySettings
-            runCatching {
-                p2pUseCase.applyRelaySettings(
-                    RelaySettings(
-                        useIrohPublicNetwork = relaySettings.useIrohPublicNetwork,
-                        customRelayUrls = relaySettings.customRelayUrls,
-                    ),
-                )
-            }.onFailure { error ->
-                AcerolaLogger.w(
-                    "SyncViewModel",
-                    "Failed to apply relay settings live: ${error.message}",
-                    LogSource.UI,
-                )
-            }
-        }
-
-        /** Manual "Restart" button — shuts down the current P2P node and starts a new one from scratch
-         *  (same identity/storage/paired peers, see `P2PNode::restart` in Rust). Passes the CURRENT
-         *  relay config from the UI (same source as [applyCurrentRelaySettingsLive]), since the new
-         *  node must resolve the relay mode from scratch, with no previous `Endpoint` to inherit from. */
+        /** Manual "Restart" button — ignored while another restart is already running. */
         private fun restartP2p() {
             if (_uiState.value.relaySettings.restarting) return
             _uiState.update { it.copy(relaySettings = it.relaySettings.copy(restarting = true, restartError = false)) }
+            viewModelScope.launch(Dispatchers.IO) { restartNode() }
+        }
 
-            viewModelScope.launch(Dispatchers.IO) {
+        /** Shuts down the current P2P node and starts a new one from scratch (same identity/storage/
+         *  paired peers, see `P2PNode::restart` in Rust) with the CURRENT relay config from the UI.
+         *  Also runs after any relay source change: switching the relay on a live `Endpoint` left it
+         *  unable to dial (every attempt timed out until a manual restart) — same rule as Desktop's
+         *  `NetworkService::apply_relay_settings`. Restarts are serialized, and a queued one is never
+         *  dropped, so the last change always reaches the node. Must already run on `Dispatchers.IO`. */
+        private suspend fun restartNode() =
+            restartMutex.withLock {
+                _uiState.update { it.copy(relaySettings = it.relaySettings.copy(restarting = true, restartError = false)) }
+
                 val relaySettings = _uiState.value.relaySettings
                 val result =
                     runCatching {
@@ -425,7 +413,6 @@ class SyncViewModel
                     )
                 }
             }
-        }
 
         /** Fires `acerola/browse-cover/1` in parallel for each comic in the list — streams are
          *  cheap on a connection already pooled by `(peer, alpn)` (see `acerola-p2p`), so there's

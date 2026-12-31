@@ -131,11 +131,6 @@ class P2pUseCase
             p2pService.clearIrohServicesTicket()
         }
 
-        fun applyRelaySettings(relaySettings: RelaySettings) {
-            AcerolaLogger.i("P2pUseCase", "Applying relay settings live", LogSource.NETWORK)
-            p2pService.applyRelaySettings(relaySettings)
-        }
-
         fun restart(relaySettings: RelaySettings) {
             AcerolaLogger.i("P2pUseCase", "Restarting p2p node", LogSource.NETWORK)
             p2pService.restart(relaySettings)
