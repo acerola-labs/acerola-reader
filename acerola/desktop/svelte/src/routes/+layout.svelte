@@ -48,7 +48,7 @@
 	import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 	import { onDestroy, onMount, setContext } from 'svelte';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolveCover } from '#lib/utils/artwork.util.ts';
 
 	import AcerolaModePicker from '#lib/components/acerola-mode-picker/acerola-mode-picker.svelte';
@@ -79,6 +79,7 @@
 	let appWindow = $state<any>(null);
 	let packageIdentity = $state<string | null>(null);
 	let isSearchDialogOpen = $state(false);
+	let mainElement = $state<HTMLElement>();
 
 	const folder = useSelectFolder();
 	const summary = useComicSummary();
@@ -143,6 +144,12 @@
 
 		headerSync.startListening();
 		headerPeers.startListening();
+	});
+
+	// SvelteKit only resets the window scroll, but here <main> is what scrolls: without this, a new
+	// screen opened at the scroll position of the previous one.
+	afterNavigate(({ from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) mainElement?.scrollTo(0, 0);
 	});
 
 	onDestroy(() => {
@@ -233,7 +240,7 @@
 			</AcerolaSidebar>
 		{/if}
 
-		<main class="h-full flex-1 overflow-y-auto">
+		<main bind:this={mainElement} class="h-full flex-1 overflow-y-auto">
 			{#if page.error}
 				<!-- Acerola standard: only the error on screen, no navigation; its two actions are the way out. -->
 				{@render children()}

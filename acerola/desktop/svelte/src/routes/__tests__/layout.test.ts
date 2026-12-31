@@ -8,7 +8,7 @@ import RootLayout from '../+layout.svelte';
 
 const { mockGoto } = vi.hoisted(() => ({ mockGoto: vi.fn() }));
 
-vi.mock('$app/navigation', () => ({ goto: mockGoto }));
+vi.mock('$app/navigation', () => ({ afterNavigate: vi.fn(), goto: mockGoto }));
 
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/home'), error: null } }));
 

@@ -11,6 +11,8 @@ const { notify } = notificationStore;
 export function useHistory() {
 	let items = $state<ReadingHistoryPayload[]>([]);
 	let loading = $state(false);
+	/** The first load already finished: a refresh keeps the current content on screen. */
+	let loaded = $state(false);
 	/** The last load failed: the screen shows the error state with a retry. */
 	let failed = $state(false);
 
@@ -21,6 +23,7 @@ export function useHistory() {
 		try {
 			items = await invoke<ReadingHistoryPayload[]>(HISTORY_COMMANDS.getAll);
 			failed = false;
+			loaded = true;
 		} catch (error) {
 			const errorMessage = extractErrorMessage(error);
 			failed = true;
@@ -141,6 +144,9 @@ export function useHistory() {
 		},
 		get loading() {
 			return loading;
+		},
+		get loaded() {
+			return loaded;
 		},
 		get failed() {
 			return failed;

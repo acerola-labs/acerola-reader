@@ -197,7 +197,8 @@
 	});
 </script>
 
-<div class="flex h-full flex-col overflow-hidden">
+<!-- Full height minus the sticky top bar (h-18), which shares the scroll area of <main>. -->
+<div class="flex h-[calc(100%-4.5rem)] flex-col overflow-hidden">
 	<div class="flex shrink-0 items-center justify-between px-8 py-6">
 		<div>
 			<p class="text-xs font-semibold text-muted-foreground">
@@ -304,8 +305,9 @@
 		</div>
 	</div>
 
-	{#if history.loading}
-		<!-- Loading: skeleton in the shape of the hero and the list. -->
+	{#if history.loading && !history.loaded}
+		<!-- First load only: skeleton in the shape of the hero and the list. A refresh after a sync
+		keeps the current content, otherwise the whole screen flashes. -->
 		<div class="flex-1 space-y-6 p-8" role="status" aria-label={m['pages.history.loading']()}>
 			<div class="h-100 w-full animate-pulse rounded-b-tile bg-surface"></div>
 			{#each Array.from({ length: 4 }, (_, i) => i) as i (i)}
