@@ -123,17 +123,29 @@ export function useRemoteLibrary() {
 		if (!addrs) return;
 
 		await Promise.all(
-			comics.map((comic) => {
+			comics.map(async (comic) => {
 				const key = coverKey(peerId, comic.comicName);
-				if (knownCoverVersions.get(key) === comic.coverVersion) return Promise.resolve();
-				return invoke(NETWORK_COMMANDS.queryRemoteCover, {
-					peerId,
-					addrs,
-					comicName: comic.comicName,
-					knownVersion: knownCoverVersions.get(key) ?? null
-				}).catch(() => {
+				if (knownCoverVersions.get(key) === comic.coverVersion) return;
+				try {
+					// A path means this version was already on disk; otherwise the cover comes
+					// later, via coverQueryResult.
+					const cachedPath = await invoke<string | null>(
+						NETWORK_COMMANDS.queryRemoteCover,
+						{
+							peerId,
+							addrs,
+							comicName: comic.comicName,
+							coverVersion: comic.coverVersion,
+							knownVersion: knownCoverVersions.get(key) ?? null
+						}
+					);
+					const resolved = cachedPath && resolveArtworkPath(cachedPath);
+					if (!resolved) return;
+					knownCoverVersions.set(key, comic.coverVersion);
+					coverPaths.set(key, resolved);
+				} catch {
 					// best-effort, same spirit as coverQueryError above.
-				});
+				}
 			})
 		);
 	}

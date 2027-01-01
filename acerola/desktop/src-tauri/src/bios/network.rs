@@ -44,6 +44,7 @@ use crate::{
             COMIC_SYNC_ALPN, COVER_BROWSE_ALPN, FILE_SYNC_ALPN, HISTORY_ENTRY_SYNC_ALPN,
             HISTORY_SYNC_ALPN, LIBRARY_BROWSE_ALPN,
         },
+        sync::remote_cover_cache::RemoteCoverCache,
     },
 };
 
@@ -113,7 +114,7 @@ struct P2pNodeContext {
     pending_history_entry: Arc<PendingHistoryEntryRegistry>,
     pending_cover_request: Arc<PendingCoverRequestRegistry>,
     chapter_transfer: Arc<dyn ChapterTransfer>,
-    remote_covers_dir: PathBuf,
+    remote_cover_cache: RemoteCoverCache,
     blob_context: Arc<crate::infra::sync::blob_context::BlobContext>,
 }
 
@@ -261,7 +262,7 @@ impl P2pNodeContext {
                     Arc::clone(&self.event_emitter),
                     Arc::clone(&self.chapter_transfer),
                     Arc::clone(&self.pending_cover_request),
-                    self.remote_covers_dir.clone(),
+                    self.remote_cover_cache.clone(),
                 )),
             )
             .build(),
@@ -348,7 +349,9 @@ pub async fn setup_network_services(
     // `library_root` (inside `file_sync_service`) re-evaluates the resolver on every call, not
     // once here — changing `library_path` in `settings.json` keeps working without having to
     // restart anything, P2P included.
-    let remote_covers_dir = app_data_directory.join("remote_covers");
+    // Also read by the `query_remote_cover` command, before it opens any connection.
+    let remote_cover_cache = RemoteCoverCache::new(app_data_directory.join("remote_covers"));
+    app_handle.manage(remote_cover_cache.clone());
 
     let history_sync_service = HistorySyncService::new(database_pool.clone());
     let file_sync_service = FileSyncService::new(database_pool, {
@@ -412,7 +415,7 @@ pub async fn setup_network_services(
         pending_history_entry,
         pending_cover_request,
         chapter_transfer,
-        remote_covers_dir,
+        remote_cover_cache,
         blob_context,
     });
 

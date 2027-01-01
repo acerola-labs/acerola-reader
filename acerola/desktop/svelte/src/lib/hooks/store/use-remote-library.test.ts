@@ -169,8 +169,34 @@ describe('useRemoteLibrary', () => {
 			peerId: 'peer-4',
 			addrs: [9, 9],
 			comicName: 'Naruto',
+			coverVersion: comic().coverVersion,
 			knownVersion: null
 		});
+	});
+
+	it('shows a cover already on disk and does not ask for it again', async () => {
+		const { callbacks } = setupListeners();
+		const hook = await renderHook();
+		await hook.startListening();
+		await hook.queryRemoteLibrary('peer-cached', [1]);
+
+		const sendLibrary = async () => {
+			callbacks.get(NETWORK_EVENTS.libraryQueryResult)?.({
+				payload: JSON.stringify({
+					peerId: 'peer-cached',
+					comics: [comic({ comicName: 'Berserk', coverVersion: 7 })]
+				})
+			});
+			await new Promise((resolve) => setTimeout(resolve));
+		};
+		invokeMock.mockClear();
+		invokeMock.mockResolvedValueOnce('C:\\covers\\berserk.jpg');
+		await sendLibrary();
+
+		expect(hook.coverPathFor('peer-cached', 'Berserk')).toBe('asset://C:/covers/berserk.jpg');
+
+		await sendLibrary();
+		expect(invokeMock).toHaveBeenCalledTimes(1);
 	});
 
 	it('libraryQueryError sets the error message and clears loading for that peer', async () => {
@@ -376,6 +402,7 @@ describe('useRemoteLibrary', () => {
 			peerId: 'peer-nullver',
 			addrs: [7],
 			comicName: 'Null Comic',
+			coverVersion: null,
 			knownVersion: null
 		});
 	});
