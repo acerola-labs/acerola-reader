@@ -8,7 +8,10 @@ use std::{
 use sqlx::SqlitePool;
 
 use crate::{
-    core::services::{archive::path_guard::path_hash, metadata::find_comic_info_path},
+    core::services::{
+        archive::{cover_thumbnail::cover_thumbnail, path_guard::path_hash},
+        metadata::find_comic_info_path,
+    },
     data::{
         models::archive::{
             chapter_archive::{is_special_name, ChapterArchive},
@@ -365,27 +368,33 @@ impl FileSyncService {
         Ok(Some((path, bytes.len() as u64, Some(sha256_hex(&bytes)), file_name)))
     }
 
-    /// Local cover (version + bytes) of `comic_name`, used by `acerola/browse-cover/1`. `None`
+    /// Local cover (version + file) of `comic_name`, used by `acerola/browse-cover/1`. `None`
     /// covers both "comic does not exist" and "exists but has no saved cover" — both cases
-    /// result in the same answer to the peer, there is no need to tell them apart.
-    pub async fn get_local_cover(
+    /// result in the same answer to the peer, there is no need to tell them apart. The bytes come
+    /// from [`Self::read_cover_thumbnail`], only when the peer does not have this version yet.
+    pub async fn find_local_cover(
         &self, comic_name: &str,
-    ) -> Result<Option<(i64, Vec<u8>)>, ComicError> {
+    ) -> Result<Option<(i64, PathBuf)>, ComicError> {
         let Some(comic) = self.comic_repo.find_by_name(comic_name).await? else {
             return Ok(None);
         };
-        let Some(cover_path) = comic.cover else {
+        let Some(cover_path) = comic.cover.map(PathBuf::from) else {
             return Ok(None);
         };
+        if tokio::fs::metadata(&cover_path).await.is_err() {
+            return Ok(None);
+        }
 
-        let bytes = match tokio::fs::read(&cover_path).await {
-            Ok(bytes) => bytes,
-            Err(_) => return Ok(None),
-        };
-
-        Ok(Some((comic.last_modified, bytes)))
+        Ok(Some((comic.last_modified, cover_path)))
     }
 
+    /// Reads a cover already shrunk to thumbnail size (see [`cover_thumbnail`]).
+    pub async fn read_cover_thumbnail(cover_path: &Path) -> Result<Vec<u8>, ComicError> {
+        let original = tokio::fs::read(cover_path).await?;
+        tokio::task::spawn_blocking(move || cover_thumbnail(original))
+            .await
+            .map_err(|error| ComicError::SystemFailure(error.to_string()))
+    }
     /// Resolves a comic's `ComicDirectory` by name, creating it (via
     /// `create_synced_comic`) if it does not exist locally yet, and ensures the folder exists
     /// on disk. Public so whoever receives bytes (`transfer::receive_files`) can write the

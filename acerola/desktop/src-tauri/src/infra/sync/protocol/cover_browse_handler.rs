@@ -1,4 +1,4 @@
-use std::{path::PathBuf, sync::Arc};
+use std::sync::Arc;
 
 use acerola_p2p::api::{
     error::P2pError,
@@ -6,7 +6,10 @@ use acerola_p2p::api::{
     protocol::{EventEmitter, Handler},
 };
 use async_trait::async_trait;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWrite},
+    sync::Semaphore,
+};
 
 use crate::{
     core::services::sync::file_sync::FileSyncService,
@@ -19,32 +22,41 @@ use crate::{
             COVER_STATUS_UNAVAILABLE,
         },
         protocol::{
-            cover_request_registry::PendingCoverRequestRegistry,
+            cover_request_registry::{PendingCoverRequest, PendingCoverRequestRegistry},
             transfer::{
                 classify_sync_error, sync_error_payload, ChapterTransfer, NO_PENDING_SCOPE_REASON,
             },
         },
+        remote_cover_cache::RemoteCoverCache,
     },
 };
 
-/// Side that ANSWERS: reads `CoverRequest`, resolves the local cover (`FileSyncService::get_local_cover`)
+/// Covers fetched at the same time. The screen asks for the whole library at once: without a limit
+/// they all split the same connection, and over a relay none finishes before the timeout.
+const MAX_PARALLEL_COVERS: usize = 8;
+
+/// Thumbnails made at the same time for other devices: each one decodes a whole original in memory.
+const MAX_PARALLEL_THUMBNAILS: usize = 4;
+
+/// Side that ANSWERS: reads `CoverRequest`, resolves the local cover (`FileSyncService::find_local_cover`)
 /// and answers `unavailable`/`not_modified`/`changed` — only publishes to the local blob store
 /// (`ChapterTransfer::publish`) when the version really changed.
 pub struct CoverBrowseInbound {
     service: FileSyncService,
     transfer: Arc<dyn ChapterTransfer>,
+    slots: Semaphore,
 }
 
 impl CoverBrowseInbound {
     pub fn new(service: FileSyncService, transfer: Arc<dyn ChapterTransfer>) -> Self {
-        Self { service, transfer }
+        Self { service, transfer, slots: Semaphore::new(MAX_PARALLEL_THUMBNAILS) }
     }
 
     async fn run(
         &self, writer: &mut FramedWriter, reader: &mut FramedReader,
     ) -> Result<(), P2pError> {
         let request: CoverRequest = read_json(reader).await?;
-        let local_cover = self.service.get_local_cover(&request.comic_name).await?;
+        let local_cover = self.service.find_local_cover(&request.comic_name).await?;
 
         let response = match local_cover {
             None => CoverResponse {
@@ -59,7 +71,9 @@ impl CoverBrowseInbound {
                     cover_hash: None,
                 }
             },
-            Some((cover_version, bytes)) => {
+            Some((cover_version, path)) => {
+                let _slot = self.slots.acquire().await;
+                let bytes = FileSyncService::read_cover_thumbnail(&path).await?;
                 let hash = self.transfer.publish(bytes).await?;
                 CoverResponse {
                     status: COVER_STATUS_CHANGED.to_string(),
@@ -96,47 +110,16 @@ pub struct CoverBrowseOutbound {
     emit: EventEmitter,
     transfer: Arc<dyn ChapterTransfer>,
     registry: Arc<PendingCoverRequestRegistry>,
-    /// Dedicated cache (never the user's tree), `<app_data_dir>/remote_covers` — the key
-    /// `(peer_id, comic_name, cover_version)` is embedded in the file name, so the same version
-    /// is never downloaded twice.
-    cache_dir: PathBuf,
+    cache: RemoteCoverCache,
+    slots: Semaphore,
 }
 
 impl CoverBrowseOutbound {
     pub fn new(
         emit: EventEmitter, transfer: Arc<dyn ChapterTransfer>,
-        registry: Arc<PendingCoverRequestRegistry>, cache_dir: PathBuf,
+        registry: Arc<PendingCoverRequestRegistry>, cache: RemoteCoverCache,
     ) -> Self {
-        Self { emit, transfer, registry, cache_dir }
-    }
-
-    fn sanitize(value: &str) -> String {
-        value
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' })
-            .collect()
-    }
-
-    async fn save_to_cache(
-        &self, peer_id: &str, comic_name: &str, cover_version: i64, bytes: &[u8],
-    ) -> Result<String, P2pError> {
-        tokio::fs::create_dir_all(&self.cache_dir).await.map_err(|err| {
-            P2pError::StreamFailed(format!("failed to create remote covers cache dir: {err}"))
-        })?;
-
-        let file_name = format!(
-            "{}_{}_{}.jpg",
-            Self::sanitize(peer_id),
-            Self::sanitize(comic_name),
-            cover_version
-        );
-        let path = self.cache_dir.join(file_name);
-
-        tokio::fs::write(&path, bytes).await.map_err(|err| {
-            P2pError::StreamFailed(format!("failed to write cached cover: {err}"))
-        })?;
-
-        Ok(path.to_string_lossy().to_string())
+        Self { emit, transfer, registry, cache, slots: Semaphore::new(MAX_PARALLEL_COVERS) }
     }
 
     async fn run(
@@ -178,7 +161,12 @@ impl CoverBrowseOutbound {
                 // the bytes — Svelte already resolves local paths for `<img>` via
                 // `convertFileSrc`/`resolveArtworkPath` (`artwork.utils.ts`), the same pattern already
                 // used for local covers.
-                let path = self.save_to_cache(&peer.id, comic_name, cover_version, &bytes).await?;
+                let path =
+                    self.cache.save(&peer.id, comic_name, cover_version, &bytes).await.map_err(
+                        |err| {
+                            P2pError::StreamFailed(format!("failed to write cached cover: {err}"))
+                        },
+                    )?;
                 self.emit_result(peer, comic_name, "changed", Some(cover_version), Some(&path));
             },
             COVER_STATUS_UNAVAILABLE => {
@@ -218,7 +206,8 @@ impl Handler for CoverBrowseOutbound {
         &self, peer: &PeerIdentity, send: Box<dyn AsyncWrite + Send + Unpin>,
         recv: Box<dyn AsyncRead + Send + Unpin>,
     ) -> Result<(), P2pError> {
-        let Some((comic_name, known_version)) = self.registry.take(&peer.id) else {
+        let _slot = self.slots.acquire().await;
+        let Some(request) = self.registry.take(&peer.id) else {
             let error = P2pError::StreamFailed(NO_PENDING_SCOPE_REASON.into());
             let code = classify_sync_error(&error);
             (self.emit)(
@@ -231,8 +220,15 @@ impl Handler for CoverBrowseOutbound {
         let mut writer = framed_writer(send);
         let mut reader = framed_reader(recv);
 
-        if let Err(err) = self.run(&comic_name, known_version, peer, &mut writer, &mut reader).await
+        let PendingCoverRequest { comic_name, known_version, .. } = &request;
+        if let Err(err) = self.run(comic_name, *known_version, peer, &mut writer, &mut reader).await
         {
+            let comic_name = comic_name.clone();
+            // The library runs this handler again after a timeout: it is not an error on screen yet.
+            if matches!(err, P2pError::Timeout) && self.registry.retry(&peer.id, request) {
+                tracing::debug!(peer = %peer.id, comic_name = %comic_name, "[CoverBrowse] timed out, retrying");
+                return Err(err);
+            }
             let message = err.to_string();
             let code = classify_sync_error(&err);
             tracing::warn!(peer = %peer.id, comic_name = %comic_name, ?code, error = %message, "[CoverBrowse] session failed");
@@ -310,8 +306,8 @@ mod tests {
 
         let peer = make_peer("peer-cover");
         let registry = PendingCoverRequestRegistry::new();
-        let outbound =
-            CoverBrowseOutbound::new(emit, outbound_transfer, registry, std::env::temp_dir());
+        let cache = RemoteCoverCache::new(std::env::temp_dir().join("acerola-cover-tests"));
+        let outbound = CoverBrowseOutbound::new(emit, outbound_transfer, registry, cache);
         let mut outbound_writer =
             framed_writer(Box::new(client_send) as Box<dyn AsyncWrite + Send + Unpin>);
         let mut outbound_reader =
@@ -379,5 +375,113 @@ mod tests {
         let written = std::fs::read(path).unwrap();
         assert_eq!(written, cover_bytes);
         std::fs::remove_file(path).ok();
+    }
+
+    /// First fetch times out, the next ones work; also records how many ran at the same time.
+    #[derive(Default)]
+    struct FlakyTransfer {
+        fetches: std::sync::atomic::AtomicUsize,
+        running: std::sync::atomic::AtomicUsize,
+        peak: std::sync::atomic::AtomicUsize,
+        fail_first: bool,
+    }
+
+    #[async_trait]
+    impl ChapterTransfer for FlakyTransfer {
+        async fn publish(&self, _bytes: Vec<u8>) -> Result<String, P2pError> {
+            unreachable!("only the outbound side is tested here")
+        }
+
+        async fn fetch_reader(
+            &self, _blob_hash: &str, _peer: &PeerIdentity,
+        ) -> Result<Box<dyn AsyncRead + Send + Unpin>, P2pError> {
+            use std::sync::atomic::Ordering::SeqCst;
+            let first = self.fetches.fetch_add(1, SeqCst) == 0;
+            if first && self.fail_first {
+                return Err(P2pError::Timeout);
+            }
+            self.peak.fetch_max(self.running.fetch_add(1, SeqCst) + 1, SeqCst);
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            self.running.fetch_sub(1, SeqCst);
+            Ok(Box::new(std::io::Cursor::new(b"cover".to_vec())))
+        }
+
+        async fn latency(&self, _peer: &PeerIdentity) -> Option<std::time::Duration> {
+            None
+        }
+    }
+
+    /// One session against a peer that always answers "changed".
+    async fn run_session(
+        outbound: &CoverBrowseOutbound, peer: &PeerIdentity,
+    ) -> Result<(), P2pError> {
+        let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+        let (client_recv, client_send) = tokio::io::split(client_io);
+        let (server_recv, server_send) = tokio::io::split(server_io);
+        let answer = async {
+            let mut writer = framed_writer(Box::new(server_send));
+            let mut reader = framed_reader(Box::new(server_recv));
+            let _: CoverRequest = read_json(&mut reader).await.unwrap();
+            let response = CoverResponse {
+                status: COVER_STATUS_CHANGED.to_string(),
+                cover_version: Some(1),
+                cover_hash: Some("hash".to_string()),
+            };
+            write_json(&mut writer, &response).await.unwrap();
+        };
+        let session = outbound.handle(peer, Box::new(client_send), Box::new(client_recv));
+        tokio::join!(session, answer).0
+    }
+
+    /// Regression: the request was consumed by the run that timed out, so the library's retry
+    /// failed with "no pending cover request" and the cover never came.
+    #[tokio::test]
+    async fn a_timeout_keeps_the_request_for_the_next_run() {
+        let cache = tempfile::tempdir().unwrap();
+        let (emit, events) = mock_emitter();
+        let registry = PendingCoverRequestRegistry::new();
+        let transfer = Arc::new(FlakyTransfer { fail_first: true, ..Default::default() });
+        let outbound = CoverBrowseOutbound::new(
+            emit,
+            transfer,
+            Arc::clone(&registry),
+            RemoteCoverCache::new(cache.path().into()),
+        );
+        let peer = make_peer("peer-cover");
+        registry.push(peer.id.clone(), "Comic A".to_string(), None);
+
+        assert!(matches!(run_session(&outbound, &peer).await, Err(P2pError::Timeout)));
+        assert!(events.lock().unwrap().is_empty());
+        run_session(&outbound, &peer).await.unwrap();
+
+        let result = result_json(&events.lock().unwrap());
+        assert_eq!(
+            (&result["comicName"], &result["status"]),
+            (&"Comic A".into(), &"changed".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn a_whole_library_is_fetched_a_few_covers_at_a_time() {
+        let cache = tempfile::tempdir().unwrap();
+        let (emit, events) = mock_emitter();
+        let registry = PendingCoverRequestRegistry::new();
+        let transfer = Arc::new(FlakyTransfer::default());
+        let outbound = CoverBrowseOutbound::new(
+            emit,
+            Arc::clone(&transfer) as Arc<dyn ChapterTransfer>,
+            Arc::clone(&registry),
+            RemoteCoverCache::new(cache.path().into()),
+        );
+        let peer = make_peer("peer-cover");
+        for index in 0..12 {
+            registry.push(peer.id.clone(), format!("Comic {index}"), None);
+        }
+
+        let sessions = (0..12).map(|_| run_session(&outbound, &peer));
+        assert!(futures::future::join_all(sessions).await.iter().all(Result::is_ok));
+
+        assert_eq!(events.lock().unwrap().len(), 12);
+        assert_eq!(transfer.peak.load(std::sync::atomic::Ordering::SeqCst), MAX_PARALLEL_COVERS);
     }
 }

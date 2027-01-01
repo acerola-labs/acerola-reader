@@ -3,14 +3,14 @@
 	import AcerolaSidebar from './acerola-sidebar.svelte';
 	import HouseIcon from '@lucide/svelte/icons/house';
 	import HistoryIcon from '@lucide/svelte/icons/history';
-	import Share2Icon from '@lucide/svelte/icons/share-2';
+	import NetworkIcon from '@lucide/svelte/icons/network';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import AcerolaLogo from '#lib/assets/icons/acerola-logo-foreground.svg?component';
 
 	const items = [
 		{ href: '/home', label: 'Home', icon: HouseIcon },
 		{ href: '/history', label: 'History', icon: HistoryIcon },
-		{ href: '/network', label: 'Network', icon: Share2Icon },
+		{ href: '/network', label: 'Network', icon: NetworkIcon },
 		{ href: '/config', label: 'Settings', icon: SettingsIcon }
 	];
 

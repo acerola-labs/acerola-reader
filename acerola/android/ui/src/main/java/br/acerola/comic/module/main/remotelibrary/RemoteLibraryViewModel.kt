@@ -155,12 +155,23 @@ class RemoteLibraryViewModel
             syncTimeoutJob = null
         }
 
-        /** Fires `acerola/browse-cover/1` in parallel for each comic in the list — streams are
+        /** Shows the covers already on disk and only asks the peer for the others.
+         *  Fires `acerola/browse-cover/1` in parallel for each comic in the list — streams are
          *  cheap on a connection already pooled by `(peer, alpn)`, so there's no need to
          *  serialize (same logic as [br.acerola.comic.module.main.sync.SyncViewModel]). */
         private fun fetchCoversFor(comics: List<ComicSummary>) {
             val peerId = peerId ?: return
             viewModelScope.launch(Dispatchers.IO) {
+                val cached =
+                    comics
+                        .filter { knownCoverVersions[it.comicName] != it.coverVersion }
+                        .mapNotNull { comic ->
+                            val path = p2pUseCase.cachedCover(peerId, comic.comicName, comic.coverVersion) ?: return@mapNotNull null
+                            knownCoverVersions[comic.comicName] = comic.coverVersion
+                            comic.comicName to path
+                        }
+                _uiState.update { it.copy(coverPaths = it.coverPaths + cached) }
+
                 val addr = p2pUseCase.getPairedPeers().find { it.id == peerId } ?: return@launch
                 comics.forEach { comic ->
                     if (knownCoverVersions[comic.comicName] == comic.coverVersion) return@forEach
