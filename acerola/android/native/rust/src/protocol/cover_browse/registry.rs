@@ -21,7 +21,15 @@ use std::{
 /// A per-peer (FIFO) queue instead of a single slot: `push` enqueues, `take` dequeues the oldest.
 /// It makes no difference which physical connection carries which request — all that matters is that
 /// each `push` has exactly one matching `take`, with no overwrite and no loss.
-type PendingCoverRequest = (String, Option<i64>);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PendingCoverRequest {
+    pub(crate) comic_name: String,
+    pub(crate) known_version: Option<i64>,
+    attempt: u8,
+}
+
+/// Total tries of one request, counting the first.
+const MAX_ATTEMPTS: u8 = 3;
 
 #[derive(Default)]
 pub(crate) struct PendingCoverRequestRegistry {
@@ -40,7 +48,31 @@ impl PendingCoverRequestRegistry {
             .expect("pending cover request registry mutex poisoned")
             .entry(peer_id)
             .or_default()
-            .push_back((comic_name, known_version));
+            .push_back(PendingCoverRequest {
+                comic_name,
+                known_version,
+                attempt: 1,
+            });
+    }
+
+    /// Puts back a request that timed out: `acerola-p2p` runs the handler again after a timeout,
+    /// and without this the new run finds no request, fails at once and throws away the fresh
+    /// connection. Returns `false` when the request already used all its attempts.
+    pub(crate) fn retry(&self, peer_id: &str, request: PendingCoverRequest) -> bool {
+        if request.attempt >= MAX_ATTEMPTS {
+            return false;
+        }
+
+        self.pending
+            .lock()
+            .expect("pending cover request registry mutex poisoned")
+            .entry(peer_id.to_string())
+            .or_default()
+            .push_back(PendingCoverRequest {
+                attempt: request.attempt + 1,
+                ..request
+            });
+        true
     }
 
     /// Takes the oldest still-pending request for the peer (FIFO). `None` if there is none.
@@ -62,15 +94,39 @@ impl PendingCoverRequestRegistry {
 mod tests {
     use super::*;
 
+    fn request(comic_name: &str, known_version: Option<i64>) -> PendingCoverRequest {
+        PendingCoverRequest {
+            comic_name: comic_name.to_string(),
+            known_version,
+            attempt: 1,
+        }
+    }
+
+    #[test]
+    fn a_timed_out_request_is_retried_a_limited_number_of_times() {
+        let registry = PendingCoverRequestRegistry::new();
+        registry.push("peer-1".to_string(), "Berserk".to_string(), Some(42));
+
+        for _ in 1..MAX_ATTEMPTS {
+            let pending = registry.take("peer-1").unwrap();
+            assert_eq!(
+                (pending.comic_name.as_str(), pending.known_version),
+                ("Berserk", Some(42))
+            );
+            assert!(registry.retry("peer-1", pending));
+        }
+
+        let last = registry.take("peer-1").unwrap();
+        assert!(!registry.retry("peer-1", last));
+        assert_eq!(registry.take("peer-1"), None);
+    }
+
     #[test]
     fn take_removes_the_pending_entry() {
         let registry = PendingCoverRequestRegistry::new();
         registry.push("peer-1".to_string(), "Berserk".to_string(), Some(42));
 
-        assert_eq!(
-            registry.take("peer-1"),
-            Some(("Berserk".to_string(), Some(42)))
-        );
+        assert_eq!(registry.take("peer-1"), Some(request("Berserk", Some(42))));
         assert_eq!(registry.take("peer-1"), None);
     }
 
@@ -90,10 +146,10 @@ mod tests {
         registry.push("peer-1".to_string(), "Berserk".to_string(), None);
         registry.push("peer-1".to_string(), "Vinland Saga".to_string(), Some(3));
 
-        assert_eq!(registry.take("peer-1"), Some(("Berserk".to_string(), None)));
+        assert_eq!(registry.take("peer-1"), Some(request("Berserk", None)));
         assert_eq!(
             registry.take("peer-1"),
-            Some(("Vinland Saga".to_string(), Some(3)))
+            Some(request("Vinland Saga", Some(3)))
         );
         assert_eq!(registry.take("peer-1"), None);
     }
@@ -106,7 +162,7 @@ mod tests {
         registry.push("peer-a".to_string(), "A".to_string(), None);
         registry.push("peer-b".to_string(), "B".to_string(), None);
 
-        assert_eq!(registry.take("peer-b"), Some(("B".to_string(), None)));
-        assert_eq!(registry.take("peer-a"), Some(("A".to_string(), None)));
+        assert_eq!(registry.take("peer-b"), Some(request("B", None)));
+        assert_eq!(registry.take("peer-a"), Some(request("A", None)));
     }
 }

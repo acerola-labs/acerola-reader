@@ -414,7 +414,8 @@ class SyncViewModel
                 }
             }
 
-        /** Fires `acerola/browse-cover/1` in parallel for each comic in the list — streams are
+        /** Shows the covers already on disk and only asks the peer for the others.
+         *  Fires `acerola/browse-cover/1` in parallel for each comic in the list — streams are
          *  cheap on a connection already pooled by `(peer, alpn)` (see `acerola-p2p`), so there's
          *  no need to serialize. `known_version` comes from the in-memory cache
          *  ([knownCoverVersions]); absent = first time this cover is seen in this session. */
@@ -423,6 +424,17 @@ class SyncViewModel
             comics: List<ComicSummary>,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
+                val cached =
+                    comics
+                        .filter { knownCoverVersions[coverKey(peerId, it.comicName)] != it.coverVersion }
+                        .mapNotNull { comic ->
+                            val path = p2pUseCase.cachedCover(peerId, comic.comicName, comic.coverVersion) ?: return@mapNotNull null
+                            val key = coverKey(peerId, comic.comicName)
+                            knownCoverVersions[key] = comic.coverVersion
+                            key to path
+                        }
+                _uiState.update { it.copy(remoteCoverPaths = it.remoteCoverPaths + cached) }
+
                 val addr = p2pUseCase.getPairedPeers().find { it.id == peerId } ?: return@launch
                 comics.forEach { comic ->
                     val key = coverKey(peerId, comic.comicName)

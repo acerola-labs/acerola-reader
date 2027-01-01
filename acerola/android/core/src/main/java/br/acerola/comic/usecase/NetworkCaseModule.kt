@@ -11,6 +11,7 @@ import br.acerola.comic.service.network.HistorySyncProviderImpl
 import br.acerola.comic.service.network.MobileDataSyncGate
 import br.acerola.comic.service.network.P2pEventBus
 import br.acerola.comic.service.network.P2pSyncCoordinator
+import br.acerola.comic.service.network.RemoteCoverCache
 import br.acerola.comic.service.network.SecureBlobStoreImpl
 import br.acerola.comic.usecase.network.P2pUseCase
 import dagger.Module
@@ -71,5 +72,6 @@ object NetworkCaseModule {
     fun provideP2pUseCase(
         p2pService: P2pService,
         mobileDataSyncGate: MobileDataSyncGate,
-    ): P2pUseCase = P2pUseCase(p2pService, mobileDataSyncGate)
+        remoteCoverCache: RemoteCoverCache,
+    ): P2pUseCase = P2pUseCase(p2pService, mobileDataSyncGate, remoteCoverCache)
 }

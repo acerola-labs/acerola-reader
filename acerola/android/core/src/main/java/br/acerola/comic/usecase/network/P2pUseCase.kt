@@ -9,6 +9,7 @@ import br.acerola.comic.service.PeerAddress
 import br.acerola.comic.service.RelaySettings
 import br.acerola.comic.service.SyncDirection
 import br.acerola.comic.service.network.MobileDataSyncGate
+import br.acerola.comic.service.network.RemoteCoverCache
 import java.io.Closeable
 import javax.inject.Inject
 
@@ -17,6 +18,7 @@ class P2pUseCase
     constructor(
         private val p2pService: P2pService,
         private val mobileDataSyncGate: MobileDataSyncGate,
+        private val remoteCoverCache: RemoteCoverCache,
     ) : Closeable {
         fun getLocalId(): String {
             val id = p2pService.getLocalId()
@@ -87,6 +89,13 @@ class P2pUseCase
             AcerolaLogger.i("P2pUseCase", "Browsing library of peer: ${peerAddress.id}", LogSource.NETWORK)
             p2pService.browseLibrary(peerAddress)
         }
+
+        /** Cover already on disk for this exact version, so it needs no connection at all. */
+        fun cachedCover(
+            peerId: String,
+            comicName: String,
+            coverVersion: Long,
+        ): String? = remoteCoverCache.find(peerId, comicName, coverVersion)
 
         fun browseCover(
             peerAddress: PeerAddress,

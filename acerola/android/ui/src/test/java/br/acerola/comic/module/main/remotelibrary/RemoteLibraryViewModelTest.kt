@@ -6,6 +6,8 @@ import br.acerola.comic.error.UserMessage
 import br.acerola.comic.module.main.remotelibrary.state.RemoteLibraryUiState
 import br.acerola.comic.service.PeerAddress
 import br.acerola.comic.service.SyncDirection
+import br.acerola.comic.service.network.ComicSummary
+import br.acerola.comic.service.network.P2pEvent
 import br.acerola.comic.service.network.P2pEventBus
 import br.acerola.comic.usecase.network.P2pUseCase
 import br.acerola.comic.usecase.network.SyncComicWithPeerUseCase
@@ -15,7 +17,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Rule
@@ -66,6 +70,29 @@ class RemoteLibraryViewModelTest {
         }
         return viewModel.uiState.value
     }
+
+    @Test
+    fun `a cover on disk is shown and only the missing one is asked to the peer`() =
+        runTest {
+            every { p2pUseCase.cachedCover("peer-1", "Berserk", 7) } returns "file:/berserk.jpg"
+            every { p2pUseCase.cachedCover("peer-1", "Claymore", 8) } returns null
+
+            val events = MutableSharedFlow<P2pEvent>(extraBufferCapacity = 1)
+            val eventBus = mockk<P2pEventBus> { every { this@mockk.events } returns events }
+            val viewModel = RemoteLibraryViewModel(p2pUseCase, eventBus, syncComicWithPeerUseCase)
+            viewModel.init(peerId = "peer-1", peerDisplayName = "Peer 1")
+
+            events.emit(
+                P2pEvent.LibraryBrowseResult(
+                    peerId = "peer-1",
+                    comics = listOf(ComicSummary("Berserk", 1, 7), ComicSummary("Claymore", 1, 8)),
+                ),
+            )
+
+            verify(timeout = 2000) { p2pUseCase.browseCover(any(), "Claymore", null) }
+            verify(exactly = 0) { p2pUseCase.browseCover(any(), "Berserk", any()) }
+            assertThat(viewModel.uiState.value.coverPaths).containsExactly("Berserk", "file:/berserk.jpg")
+        }
 
     @Test
     fun `syncComic marks syncing when the mobile-data gate allows`() =
