@@ -18,6 +18,31 @@ Quem lê é quem vai instalar o APK. Escreva para essa pessoa, não para quem pr
 3. Cada item numa linha, começando pelo nome da coisa em negrito: `- **Tela de sync:** …`.
 4. Fora do texto: CI, refatoração, teste, lint, docs internas e nomes de classe ou arquivo.
 
+## 1.3.0 · 2 jan 2027
+
+A biblioteca do outro aparelho abre mais rápido, e suas imagens e capítulos ficam mais protegidos nas trocas de arquivo.
+
+### Correções
+
+- **Biblioteca do computador:** abrir pelo celular não fica mais esperando até dar erro.
+- **Relay:** trocar o relay reinicia a conexão sozinho, sem precisar desligar e ligar.
+- **Capítulos e capas recebidos:** só substituem os atuais depois de salvos por inteiro.
+- **Capa, banner e metadados:** trocar ou limpar não apaga mais outras imagens da pasta.
+- **Apagar quadrinho:** o app avisa quando a pasta não pôde ser apagada.
+- **Padrões de nome:** um padrão editado vale na hora.
+- **Indicador de sincronização:** não some mais antes de a sincronização terminar.
+- **Abertura do app:** o app abre mesmo quando a sincronização não consegue iniciar.
+
+### Mudanças e melhorias
+
+- **Capas do outro aparelho:** chegam mais rápido e ficam salvas, sem baixar de novo.
+- **Visual:** botões, etiquetas e barras sobre as capas têm fundo sólido, mais fácil de ler.
+
+### Atenção
+
+- **Celular novo ou restaurado:** a identidade de sincronização não vai mais no backup do Android. Depois de restaurar um backup, pareie os aparelhos de novo.
+- **Sincronização:** atualize também o Acerola do computador para a 1.3.0, para ter as correções nos dois lados.
+
 ## 1.2.1 · 6 dez 2026
 
 Ajustes internos de manutenção: nada muda no uso do app.
