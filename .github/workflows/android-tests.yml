@@ -110,7 +110,7 @@ jobs:
       - name: Start the emulator
         run: |
           nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+            -gpu swiftshader_indirect -memory 3072 -change-locale pt-BR > emulator.log 2>&1 &
           timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
             'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
           for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
