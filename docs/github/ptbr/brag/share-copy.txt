@@ -1,2 +1,4 @@
-Apresentando o Acerola: leia seus quadrinhos e mangás em qualquer dispositivo, sem conta e sem nuvem.
-A biblioteca sincroniza direto entre o seu celular e o seu desktop, por P2P criptografado. Código aberto.
+Você parou na página 6 no celular. Abre no computador e continua na página 6.
+Acerola: leitor de quadrinhos e mangás que sincroniza direto entre os seus dispositivos. Sem nuvem, sem conta, código aberto. Android e desktop.
+
+Música: Sascha Ende, ende.app (CC BY 4.0)

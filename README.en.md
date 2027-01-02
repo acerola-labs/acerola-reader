@@ -3,7 +3,7 @@
 [Português](README.md) · **English**
 
 <p align="center">
-  <img src="docs/github/en/showcase/desktop-solo.png" alt="Acerola Reader on desktop" width="85%">
+  <img src="docs/github/en/showcase/duo-overlap.png" alt="Acerola Reader on Android and desktop" width="85%">
 </p>
 
 <p align="center">
