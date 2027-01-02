@@ -19,7 +19,6 @@ class SyncMangadexDataTest {
                 onRescan = {},
             )
         }
-        // In SyncMangadexData.kt the text is "Sincronizar metadados"
-        composeTestRule.onNodeWithText("Sincronizar metadados", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sincronização com MangaDex").assertIsDisplayed()
     }
 }

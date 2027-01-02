@@ -34,9 +34,9 @@ class HomeFilterSheetTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Filtrar e Ordenar", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Filtrar e ordenar", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Ordenar por", substring = true).assertExists()
-        composeTestRule.onNodeWithText("Categorias", substring = true).assertExists()
+        composeTestRule.onNodeWithText("Marcadores", substring = true).assertExists()
     }
 
     @Test

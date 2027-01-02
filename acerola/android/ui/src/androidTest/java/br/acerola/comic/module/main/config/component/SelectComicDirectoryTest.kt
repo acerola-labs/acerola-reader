@@ -2,6 +2,7 @@ package br.acerola.comic.module.main.config.component
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import br.acerola.comic.module.main.Main
 import br.acerola.comic.setAcerolaContent
@@ -23,6 +24,6 @@ class SelectComicDirectoryTest {
 
         composeTestRule.onNodeWithText("Pasta dos quadrinhos", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Downloads/Manga").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Escolher pasta").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Escolher pasta").assertIsDisplayed()
     }
 }

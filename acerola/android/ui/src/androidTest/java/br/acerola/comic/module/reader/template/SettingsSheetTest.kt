@@ -25,7 +25,7 @@ class SettingsSheetTest {
         }
 
         // The texts must match strings.xml (Paginated for Horizontal)
-        composeTestRule.onNodeWithText("Layout de Leitura", substring = true, useUnmergedTree = true).assertExists()
+        composeTestRule.onNodeWithText("Layout de leitura", substring = true, useUnmergedTree = true).assertExists()
         composeTestRule.onNodeWithText("Paginado", substring = true, useUnmergedTree = true).assertExists()
         composeTestRule.onNodeWithText("Vertical", substring = true, useUnmergedTree = true).assertExists()
         composeTestRule.onNodeWithText("Webtoon", substring = true, useUnmergedTree = true).assertExists()

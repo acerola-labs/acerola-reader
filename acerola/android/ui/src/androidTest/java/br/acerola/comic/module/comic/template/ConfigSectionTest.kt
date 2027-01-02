@@ -2,8 +2,12 @@ package br.acerola.comic.module.comic.template
 
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import br.acerola.comic.fixtures.ComicFixtures
 import br.acerola.comic.module.comic.Comic
 import br.acerola.comic.setAcerolaContent
@@ -23,9 +27,7 @@ class ConfigSectionTest {
                 Comic.Template.configSection(
                     scope = this,
                     uiState = uiState,
-                    // "Leitura" (Reading) collapses by default (see Acerola.Component.AccordionCard) — expanded
-                    // so the test can inspect the content. "Sincronização" (Sync) is always flat/open.
-                    expandedCategories = setOf("reading"),
+                    expandedCategories = emptySet(),
                     onToggleCategory = {},
                     onAction = {},
                     onSyncAction = {},
@@ -33,13 +35,10 @@ class ConfigSectionTest {
             }
         }
 
-        // Titles of the 3 categories (Reading/Sync/Advanced) are
-        // Acerola.Component.AccordionCard headers, exact text from strings.xml.
-        composeTestRule.onNodeWithText("Leitura", ignoreCase = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("Sincronização", ignoreCase = true).assertIsDisplayed()
-
-        // MangaDex is shown inside ComicExternalSyncToggle's expandable content, in the
-        // "Sincronização" (Sync) category (always flat) — the fixture already has externalSyncEnabled = true.
-        composeTestRule.onNodeWithText("MangaDex", ignoreCase = true).assertIsDisplayed()
+        // The list is lazy: each section only exists after scrolling to it.
+        listOf("Leitura", "Metadados", "Sincronização com MangaDex", "Sincronização de arquivos", "Zona de risco").forEach { title ->
+            composeTestRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title))
+            composeTestRule.onNodeWithText(title).performScrollTo().assertIsDisplayed()
+        }
     }
 }

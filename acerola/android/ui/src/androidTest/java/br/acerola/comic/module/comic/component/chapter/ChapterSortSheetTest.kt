@@ -29,7 +29,7 @@ class ChapterSortSheetTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Ordenar Capítulos").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Ordenar capítulos").assertIsDisplayed()
         composeTestRule.onNodeWithText("Número").assertIsDisplayed()
         composeTestRule.onNodeWithText("Última atualização").assertIsDisplayed()
     }

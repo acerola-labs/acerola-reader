@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import br.acerola.comic.common.state.LocalSnackbarHostState
 import br.acerola.comic.common.ux.theme.AcerolaTheme
@@ -16,11 +17,13 @@ import br.acerola.comic.config.preference.types.sort.ComicSortType
 import br.acerola.comic.config.preference.types.sort.HomeSortPreference
 import br.acerola.comic.config.preference.types.sort.SortDirection
 import br.acerola.comic.error.UserMessage
+import br.acerola.comic.fixtures.ComicFixtures
 import br.acerola.comic.module.main.Main
 import br.acerola.comic.module.main.home.state.FilterSettings
 import br.acerola.comic.ui.R
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -42,7 +45,7 @@ class HomeTemplateToggleTest {
         every { viewModel.selectedHomeLayout } returns MutableStateFlow(HomeLayoutType.LIST)
         every { viewModel.isIndexing } returns MutableStateFlow(false)
         every { viewModel.progress } returns MutableStateFlow(-1)
-        every { viewModel.comics } returns MutableStateFlow(emptyList())
+        every { viewModel.comics } returns MutableStateFlow(listOf(Triple(ComicFixtures.createMangaUiState().comic, null, 1)))
         every { viewModel.uiEvents } returns MutableSharedFlow<UserMessage>().asSharedFlow()
         every { viewModel.allCategories } returns MutableStateFlow(emptyList())
 
@@ -76,7 +79,10 @@ class HomeTemplateToggleTest {
         val layoutToggleDescription = context.getString(R.string.description_icon_home_change_layout)
         composeTestRule
             .onNodeWithContentDescription(layoutToggleDescription, substring = true, useUnmergedTree = true)
+            .performScrollTo()
             .assertIsDisplayed()
             .performClick()
+
+        verify { viewModel.updateHomeLayout(HomeLayoutType.GRID) }
     }
 }
