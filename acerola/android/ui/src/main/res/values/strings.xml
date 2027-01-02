@@ -300,7 +300,6 @@
     <string name="label_chapter_detail_scanlation">Grupo de tradução</string>
     <string name="label_chapter_detail_pages">Páginas</string>
     <string name="label_chapter_scanlation_prefix">Scan: %1$s</string>
-    <string name="label_volume_header_unknown">Volume desconhecido</string>
     <string name="label_volume_header_special">Especial</string>
     <string name="label_volume_header_root">Capítulos avulsos</string>
     <string name="label_volume_card_description">%1$d de %2$d capítulos carregados</string>
