@@ -51,7 +51,9 @@ class HomeTemplateToggleTest {
         every { viewModel.searchQuery } returns MutableStateFlow("")
         every { viewModel.isSearchExpanded } returns MutableStateFlow(false)
         every { viewModel.selectedComicIds } returns MutableStateFlow(emptySet())
+        every { viewModel.pairedPeers } returns MutableStateFlow(emptyList())
 
+        every { fileSystemAccessViewModel.folderName } returns MutableStateFlow("Mock Folder")
         every { fileSystemAccessViewModel.uiEvents } returns MutableSharedFlow<UserMessage>().asSharedFlow()
         every { comicDirectoryViewModel.uiEvents } returns MutableSharedFlow<UserMessage>().asSharedFlow()
     }
@@ -71,14 +73,6 @@ class HomeTemplateToggleTest {
             }
         }
 
-        // 1. Opens the tools HUB
-        val hubDescription = context.getString(R.string.description_icon_home_floating_tool_hub)
-        composeTestRule.onNodeWithContentDescription(hubDescription, substring = true).performClick()
-
-        // Waits for the FloatingTool expand animation
-        composeTestRule.waitForIdle()
-
-        // Checks that the change-layout button is visible in the HUB
         val layoutToggleDescription = context.getString(R.string.description_icon_home_change_layout)
         composeTestRule
             .onNodeWithContentDescription(layoutToggleDescription, substring = true, useUnmergedTree = true)

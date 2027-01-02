@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import br.acerola.comic.common.ux.Acerola
+import br.acerola.comic.setAcerolaContent
 import org.junit.Rule
 import org.junit.Test
 
@@ -14,7 +15,7 @@ class AdaptiveSheetTest {
 
     @Test
     fun should_display_content_inside_adaptive_sheet() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Acerola.Component.AdaptiveSheet(
                 onDismissRequest = {},
             ) {

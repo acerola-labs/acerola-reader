@@ -3,6 +3,7 @@ package br.acerola.comic.module.main.config.component.sync
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import br.acerola.comic.module.main.Main
+import br.acerola.comic.setAcerolaContent
 import org.junit.Rule
 import org.junit.Test
 
@@ -12,7 +13,7 @@ class SyncLibraryArchiveTest {
 
     @Test
     fun should_display_sync_and_buttons() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Main.Config.Component.SyncLibraryArchive(
                 onDeepScan = {},
                 onQuickSync = {},

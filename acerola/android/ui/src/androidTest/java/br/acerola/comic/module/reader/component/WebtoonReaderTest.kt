@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import br.acerola.comic.module.reader.Reader
+import br.acerola.comic.setAcerolaContent
 import org.junit.Rule
 import org.junit.Test
 
@@ -16,7 +17,7 @@ class WebtoonReaderTest {
     @Test
     fun should_request_pages_in_webtoon_mode() {
         var requestedIndices = mutableSetOf<Int>()
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             val listState = rememberLazyListState()
             Reader.Component.WebtoonReader(
                 pageCount = 10,
@@ -36,7 +37,7 @@ class WebtoonReaderTest {
     @Test
     fun should_toggle_UI_when_clicking_image() {
         var uiToggled = false
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Reader.Component.WebtoonReader(
                 pageCount = 1,
                 comicId = 1L,

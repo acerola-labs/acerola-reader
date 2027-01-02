@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import br.acerola.comic.common.ux.Acerola
+import br.acerola.comic.setAcerolaContent
 import org.junit.Rule
 import org.junit.Test
 
@@ -14,7 +15,7 @@ class DialogTest {
 
     @Test
     fun should_display_dialog_with_title_buttons_and_content() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Acerola.Component.Dialog(
                 show = true,
                 onDismiss = {},
@@ -43,7 +44,7 @@ class DialogTest {
 
     @Test
     fun should_display_discard_dialog_according_to_specification() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Acerola.Component.Dialog(
                 show = true,
                 onDismiss = {},
@@ -74,7 +75,7 @@ class DialogTest {
 
     @Test
     fun should_display_new_pattern_dialog_with_correct_description() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Acerola.Component.Dialog(
                 show = true,
                 onDismiss = {},

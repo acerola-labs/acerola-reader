@@ -6,6 +6,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import br.acerola.comic.config.preference.types.VolumeViewType
 import br.acerola.comic.module.comic.Comic
+import br.acerola.comic.setAcerolaContent
 import br.acerola.comic.ui.R
 import org.junit.Rule
 import org.junit.Test
@@ -20,7 +21,7 @@ class VolumeStylePreferenceTest {
     fun should_allow_changing_volume_view_style() {
         var selectedMode = VolumeViewType.VOLUME
 
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Comic.Component.VolumeStylePreference(
                 selected = selectedMode,
                 onSelect = { selectedMode = it },

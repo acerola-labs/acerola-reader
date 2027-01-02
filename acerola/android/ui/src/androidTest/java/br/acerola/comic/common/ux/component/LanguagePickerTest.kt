@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import br.acerola.comic.common.ux.Acerola
+import br.acerola.comic.setAcerolaContent
 import br.acerola.comic.ui.R
 import org.junit.Rule
 import org.junit.Test
@@ -21,7 +22,7 @@ class LanguagePickerTest {
 
     @Test
     fun should_open_language_selector_when_clicking_trigger() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Acerola.Component.LanguagePicker(
                 selectedLanguage = "pt-br",
                 onLanguageSelected = {},
@@ -40,7 +41,7 @@ class LanguagePickerTest {
     @Test
     fun should_call_callback_when_selecting_new_language() {
         var selected: String? = null
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Acerola.Component.LanguagePicker(
                 selectedLanguage = "pt-br",
                 onLanguageSelected = { selected = it },

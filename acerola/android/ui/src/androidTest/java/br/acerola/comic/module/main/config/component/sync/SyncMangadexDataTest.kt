@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import br.acerola.comic.module.main.Main
+import br.acerola.comic.setAcerolaContent
 import org.junit.Rule
 import org.junit.Test
 
@@ -13,7 +14,7 @@ class SyncMangadexDataTest {
 
     @Test
     fun should_display_sync_mangadex_metadata() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Main.Config.Component.SyncMangadexData(
                 onRescan = {},
             )

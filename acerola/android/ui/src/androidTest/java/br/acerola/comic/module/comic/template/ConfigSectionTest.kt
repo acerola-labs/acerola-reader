@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import br.acerola.comic.fixtures.ComicFixtures
 import br.acerola.comic.module.comic.Comic
+import br.acerola.comic.setAcerolaContent
 import org.junit.Rule
 import org.junit.Test
 
@@ -17,7 +18,7 @@ class ConfigSectionTest {
     fun should_display_all_comic_config_sections() {
         val uiState = ComicFixtures.createMangaUiState()
 
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             LazyColumn {
                 Comic.Template.configSection(
                     scope = this,

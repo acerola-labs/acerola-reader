@@ -26,7 +26,7 @@ class ChapterItemTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Capitulo 1", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Capítulo 1", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("capitulo_01.cbz").assertIsDisplayed()
     }
 
@@ -44,6 +44,6 @@ class ChapterItemTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Capitulo 1", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Capítulo 1", substring = true).assertIsDisplayed()
     }
 }

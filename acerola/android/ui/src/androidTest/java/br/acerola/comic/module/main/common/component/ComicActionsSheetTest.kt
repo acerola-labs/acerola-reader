@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import br.acerola.comic.fixtures.ComicFixtures
 import br.acerola.comic.module.main.Main
+import br.acerola.comic.setAcerolaContent
 import br.acerola.comic.ui.R
 import org.junit.Rule
 import org.junit.Test
@@ -21,7 +22,7 @@ class ComicActionsSheetTest {
     fun should_display_main_actions_when_opening_sheet() {
         val comic = ComicFixtures.createMangaUiState().comic
 
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Main.Common.Component.ComicActionsSheet(
                 comic = comic,
                 categories = emptyList(),
@@ -40,7 +41,7 @@ class ComicActionsSheetTest {
 
     @Test
     fun should_display_confirmation_dialog_when_clicking_hide() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Main.Common.Component.ComicActionsSheet(
                 comic = ComicFixtures.createMangaUiState().comic,
                 categories = emptyList(),
@@ -61,7 +62,7 @@ class ComicActionsSheetTest {
 
     @Test
     fun should_display_confirmation_dialog_when_clicking_delete() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Main.Common.Component.ComicActionsSheet(
                 comic = ComicFixtures.createMangaUiState().comic,
                 categories = emptyList(),

@@ -25,10 +25,9 @@ class NavigationBarsTest {
         }
 
         // Since the BottomBar uses label = null, we need to look up the icons' contentDescription
-        // Replace the texts below with the exact strings returned by `stringResource(destination.contentDescriptionRes)`
-        composeTestRule.onNodeWithContentDescription("home", ignoreCase = true).assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Histórico", ignoreCase = true).assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Configurações", ignoreCase = true).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Tela de início", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Tela de histórico de quadrinhos", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Personalize sua experiência", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -53,6 +52,6 @@ class NavigationBarsTest {
         }
 
         // The SideBar has the Text(), so onNodeWithText will work
-        composeTestRule.onNodeWithText("home", ignoreCase = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Início").assertIsDisplayed()
     }
 }
