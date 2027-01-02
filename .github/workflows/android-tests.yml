@@ -90,10 +90,15 @@ jobs:
 
       - name: Create the emulator
         run: |
+          # avdmanager and the emulator look for AVDs in different folders by default on the runner.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           (yes || true) | "$tools/sdkmanager" --licenses > /dev/null
           "$tools/sdkmanager" --install emulator platform-tools "$SYSTEM_IMAGE" > /dev/null
           echo no | "$tools/avdmanager" create avd --force --name ci --package "$SYSTEM_IMAGE" --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x ci
 
       - name: Build the tests, with the emulator library
         run: |
