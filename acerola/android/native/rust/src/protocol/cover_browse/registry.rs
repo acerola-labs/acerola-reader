@@ -15,7 +15,7 @@ use std::{
 /// registered for this peer") silently swallowed by the Android side (see
 /// `SyncViewModel.handleEvent`'s `P2pEvent.CoverBrowseError -> Unit`), which is why almost no
 /// remote cover showed up. Same bug already seen and fixed on the Desktop side — see
-/// `desktop/src-tauri/src/infra/sync/protocol/cover_request_registry.rs`, whose `push`/`take`
+/// `desktop/src-tauri/src/infra/sync/protocol/cover_browse/registry.rs`, whose `push`/`take`
 /// this file mirrors.
 ///
 /// A per-peer (FIFO) queue instead of a single slot: `push` enqueues, `take` dequeues the oldest.

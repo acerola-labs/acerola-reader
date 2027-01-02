@@ -30,7 +30,7 @@ import br.acerola.comic.common.ux.Acerola
 import br.acerola.comic.common.ux.component.EmptyState
 import br.acerola.comic.common.ux.component.ScreenHeader
 import br.acerola.comic.common.ux.component.SnackbarVariant
-import br.acerola.comic.common.ux.component.SyncButton
+import br.acerola.comic.common.ux.component.action.SyncButton
 import br.acerola.comic.common.ux.component.showSnackbar
 import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaTheme

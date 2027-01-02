@@ -6,9 +6,9 @@ import br.acerola.comic.error.UserMessage
 import br.acerola.comic.module.main.remotelibrary.state.RemoteLibraryUiState
 import br.acerola.comic.service.PeerAddress
 import br.acerola.comic.service.SyncDirection
-import br.acerola.comic.service.network.ComicSummary
-import br.acerola.comic.service.network.P2pEvent
-import br.acerola.comic.service.network.P2pEventBus
+import br.acerola.comic.service.network.event.ComicSummary
+import br.acerola.comic.service.network.event.P2pEvent
+import br.acerola.comic.service.network.event.P2pEventBus
 import br.acerola.comic.usecase.network.P2pUseCase
 import br.acerola.comic.usecase.network.SyncComicWithPeerUseCase
 import br.acerola.comic.usecase.network.SyncWithPeerResult

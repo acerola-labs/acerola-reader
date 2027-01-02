@@ -9,8 +9,8 @@ import br.acerola.comic.logging.AcerolaLogger
 import br.acerola.comic.logging.LogSource
 import br.acerola.comic.module.main.history.state.HistoryItemState
 import br.acerola.comic.module.main.sync.state.PairedPeer
-import br.acerola.comic.service.network.P2pEvent
-import br.acerola.comic.service.network.P2pEventBus
+import br.acerola.comic.service.network.event.P2pEvent
+import br.acerola.comic.service.network.event.P2pEventBus
 import br.acerola.comic.type.UiText
 import br.acerola.comic.ui.R
 import br.acerola.comic.usecase.DirectoryCase
@@ -20,8 +20,8 @@ import br.acerola.comic.usecase.comic.ObserveLibraryUseCase
 import br.acerola.comic.usecase.history.ObserveHistoryUseCase
 import br.acerola.comic.usecase.metadata.ManageCategoriesUseCase
 import br.acerola.comic.usecase.network.P2pUseCase
-import br.acerola.comic.usecase.network.SyncHistoryWithPeerUseCase
 import br.acerola.comic.usecase.network.SyncWithPeerResult
+import br.acerola.comic.usecase.network.history.SyncHistoryWithPeerUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

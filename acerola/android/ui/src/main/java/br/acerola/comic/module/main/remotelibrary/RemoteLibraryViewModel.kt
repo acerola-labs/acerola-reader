@@ -7,9 +7,9 @@ import br.acerola.comic.logging.AcerolaLogger
 import br.acerola.comic.logging.LogSource
 import br.acerola.comic.module.main.remotelibrary.state.RemoteLibraryUiState
 import br.acerola.comic.service.SyncDirection
-import br.acerola.comic.service.network.ComicSummary
-import br.acerola.comic.service.network.P2pEvent
-import br.acerola.comic.service.network.P2pEventBus
+import br.acerola.comic.service.network.event.ComicSummary
+import br.acerola.comic.service.network.event.P2pEvent
+import br.acerola.comic.service.network.event.P2pEventBus
 import br.acerola.comic.type.UiText
 import br.acerola.comic.ui.R
 import br.acerola.comic.usecase.network.P2pUseCase

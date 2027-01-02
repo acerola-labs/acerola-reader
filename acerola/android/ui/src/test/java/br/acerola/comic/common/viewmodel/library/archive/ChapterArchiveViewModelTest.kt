@@ -25,8 +25,8 @@ class ChapterArchiveViewModelTest {
     @get:Rule
     val coroutineRule = MainDispatcherRule()
 
-    private val scheduler = mockk<br.acerola.comic.sync.LibrarySyncScheduler>(relaxed = true)
-    private val statusRepository = mockk<br.acerola.comic.sync.LibrarySyncStatusRepository>(relaxed = true)
+    private val scheduler = mockk<br.acerola.comic.sync.scheduler.LibrarySyncScheduler>(relaxed = true)
+    private val statusRepository = mockk<br.acerola.comic.sync.status.LibrarySyncStatusRepository>(relaxed = true)
     private val observeChaptersUseCase = mockk<ObserveChaptersUseCase<ChapterPageDto>>(relaxed = true)
     private lateinit var viewModel: ChapterArchiveViewModel
 

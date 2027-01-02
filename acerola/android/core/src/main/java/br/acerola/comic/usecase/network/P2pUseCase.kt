@@ -9,7 +9,7 @@ import br.acerola.comic.service.PeerAddress
 import br.acerola.comic.service.RelaySettings
 import br.acerola.comic.service.SyncDirection
 import br.acerola.comic.service.network.MobileDataSyncGate
-import br.acerola.comic.service.network.RemoteCoverCache
+import br.acerola.comic.service.network.cover.RemoteCoverCache
 import java.io.Closeable
 import javax.inject.Inject
 

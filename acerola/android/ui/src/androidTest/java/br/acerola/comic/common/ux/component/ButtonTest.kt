@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import br.acerola.comic.common.ux.Acerola
+import br.acerola.comic.common.ux.component.action.ActionIcon
 import org.junit.Rule
 import org.junit.Test
 

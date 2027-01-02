@@ -7,7 +7,7 @@ import arrow.core.Either
 import br.acerola.comic.config.preference.ChapterSortPreference
 import br.acerola.comic.config.preference.ReadingModePreference
 import br.acerola.comic.config.preference.types.ReadingMode
-import br.acerola.comic.config.preference.types.SortDirection
+import br.acerola.comic.config.preference.types.sort.SortDirection
 import br.acerola.comic.dto.archive.ChapterFileDto
 import br.acerola.comic.dto.archive.ChapterPageDto
 import br.acerola.comic.dto.history.ReadingHistoryDto

@@ -118,7 +118,7 @@ pub(crate) struct FileExtraHeader {
 
 /// Message sent in place of the manifest when `FileSyncSessionGuard` already rejected the
 /// session locally (peer already has an active session) — schema mirrored on Desktop
-/// (`file_handler.rs`), the only way for both sides to speak the same thing without
+/// (`files/handler.rs`), the only way for both sides to speak the same thing without
 /// sharing code. The `error` field is the discriminator: no other protocol message
 /// uses that key (`FileManifest` uses `comics`, `FileWantList` uses `wanted`), so
 /// the reader can detect it before trying to deserialize as `FileManifest`.

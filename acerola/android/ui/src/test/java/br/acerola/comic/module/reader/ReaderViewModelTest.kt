@@ -9,10 +9,10 @@ import br.acerola.comic.adapter.contract.gateway.ChapterSyncStatusGateway
 import br.acerola.comic.adapter.contract.gateway.HistoryGateway
 import br.acerola.comic.config.preference.ChapterSortPreference
 import br.acerola.comic.config.preference.ReadingModePreference
-import br.acerola.comic.config.preference.types.ChapterSortPreferenceData
-import br.acerola.comic.config.preference.types.ChapterSortType
 import br.acerola.comic.config.preference.types.ReadingMode
-import br.acerola.comic.config.preference.types.SortDirection
+import br.acerola.comic.config.preference.types.sort.ChapterSortPreferenceData
+import br.acerola.comic.config.preference.types.sort.ChapterSortType
+import br.acerola.comic.config.preference.types.sort.SortDirection
 import br.acerola.comic.dto.archive.ChapterFileDto
 import br.acerola.comic.dto.archive.ChapterPageDto
 import br.acerola.comic.service.reader.ReaderProcessor

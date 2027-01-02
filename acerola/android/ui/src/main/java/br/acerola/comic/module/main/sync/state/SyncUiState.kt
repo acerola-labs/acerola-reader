@@ -2,7 +2,7 @@ package br.acerola.comic.module.main.sync.state
 
 import br.acerola.comic.error.message.SyncProtocolError
 import br.acerola.comic.service.NetworkMode
-import br.acerola.comic.service.network.ComicSummary
+import br.acerola.comic.service.network.event.ComicSummary
 
 data class SyncUiState(
     val localId: String = "",

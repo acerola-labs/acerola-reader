@@ -1,7 +1,7 @@
 package br.acerola.comic.module.main.home.state
-import br.acerola.comic.config.preference.types.ComicSortType
 import br.acerola.comic.config.preference.types.HomeLayoutType
-import br.acerola.comic.config.preference.types.SortDirection
+import br.acerola.comic.config.preference.types.sort.ComicSortType
+import br.acerola.comic.config.preference.types.sort.SortDirection
 import br.acerola.comic.dto.ComicDto
 import br.acerola.comic.dto.history.ReadingHistoryDto
 

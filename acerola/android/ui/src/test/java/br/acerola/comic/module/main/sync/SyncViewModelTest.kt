@@ -10,9 +10,9 @@ import br.acerola.comic.module.main.sync.state.SyncUiState
 import br.acerola.comic.service.NetworkMode
 import br.acerola.comic.service.PeerAddress
 import br.acerola.comic.service.RelaySettings
-import br.acerola.comic.service.network.P2pEventBus
+import br.acerola.comic.service.network.event.P2pEventBus
 import br.acerola.comic.usecase.network.P2pUseCase
-import br.acerola.comic.usecase.network.SyncHistoryLogUseCase
+import br.acerola.comic.usecase.network.history.SyncHistoryLogUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.every

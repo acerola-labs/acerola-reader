@@ -4,9 +4,9 @@ import br.acerola.comic.adapter.contract.gateway.ChapterReadGateway
 import br.acerola.comic.adapter.contract.gateway.ChapterSyncStatusGateway
 import br.acerola.comic.adapter.contract.gateway.VolumeGateway
 import br.acerola.comic.adapter.library.DirectoryEngine
-import br.acerola.comic.config.preference.types.ChapterSortPreferenceData
-import br.acerola.comic.config.preference.types.SortDirection
 import br.acerola.comic.config.preference.types.VolumeViewType
+import br.acerola.comic.config.preference.types.sort.ChapterSortPreferenceData
+import br.acerola.comic.config.preference.types.sort.SortDirection
 import br.acerola.comic.dto.ChapterDto
 import br.acerola.comic.dto.archive.ChapterPageDto
 import br.acerola.comic.dto.archive.VolumeChapterGroupDto

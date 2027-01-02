@@ -8,10 +8,10 @@ import br.acerola.comic.adapter.contract.gateway.HistoryGateway
 import br.acerola.comic.config.preference.ComicSortPreference
 import br.acerola.comic.config.preference.HomeFilterPreference
 import br.acerola.comic.config.preference.HomeLayoutPreference
-import br.acerola.comic.config.preference.types.ComicSortType
 import br.acerola.comic.config.preference.types.HomeLayoutType
-import br.acerola.comic.config.preference.types.HomeSortPreference
-import br.acerola.comic.config.preference.types.SortDirection
+import br.acerola.comic.config.preference.types.sort.ComicSortType
+import br.acerola.comic.config.preference.types.sort.HomeSortPreference
+import br.acerola.comic.config.preference.types.sort.SortDirection
 import br.acerola.comic.dto.archive.ComicDirectoryDto
 import br.acerola.comic.dto.metadata.category.CategoryDto
 import br.acerola.comic.dto.metadata.comic.ComicMetadataDto
@@ -29,8 +29,8 @@ import br.acerola.comic.usecase.metadata.ManageCategoriesUseCase
 import br.acerola.comic.usecase.network.P2pUseCase
 import br.acerola.comic.usecase.network.SyncComicWithPeerUseCase
 import br.acerola.comic.usecase.network.SyncFilesWithPeerUseCase
-import br.acerola.comic.usecase.network.SyncHistoryWithPeerUseCase
 import br.acerola.comic.usecase.network.SyncWithPeerResult
+import br.acerola.comic.usecase.network.history.SyncHistoryWithPeerUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -52,7 +52,7 @@ class HomeViewModelTest {
     @get:Rule
     val coroutineRule = MainDispatcherRule()
 
-    private val statusRepository = mockk<br.acerola.comic.sync.LibrarySyncStatusRepository>(relaxed = true)
+    private val statusRepository = mockk<br.acerola.comic.sync.status.LibrarySyncStatusRepository>(relaxed = true)
     private val historyGateway = mockk<HistoryGateway>(relaxed = true)
     private val context = mockk<Context>(relaxed = true)
     private val mangadexRepo = mockk<ComicGateway<ComicMetadataDto>>(relaxed = true)

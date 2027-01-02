@@ -6,10 +6,10 @@ import androidx.lifecycle.viewModelScope
 import br.acerola.comic.config.preference.ComicSortPreference
 import br.acerola.comic.config.preference.HomeFilterPreference
 import br.acerola.comic.config.preference.HomeLayoutPreference
-import br.acerola.comic.config.preference.types.ComicSortType
 import br.acerola.comic.config.preference.types.HomeLayoutType
-import br.acerola.comic.config.preference.types.HomeSortPreference
-import br.acerola.comic.config.preference.types.SortDirection
+import br.acerola.comic.config.preference.types.sort.ComicSortType
+import br.acerola.comic.config.preference.types.sort.HomeSortPreference
+import br.acerola.comic.config.preference.types.sort.SortDirection
 import br.acerola.comic.dto.ComicDto
 import br.acerola.comic.dto.archive.ComicDirectoryDto
 import br.acerola.comic.dto.history.ReadingHistoryDto
@@ -35,8 +35,8 @@ import br.acerola.comic.usecase.metadata.ManageCategoriesUseCase
 import br.acerola.comic.usecase.network.P2pUseCase
 import br.acerola.comic.usecase.network.SyncComicWithPeerUseCase
 import br.acerola.comic.usecase.network.SyncFilesWithPeerUseCase
-import br.acerola.comic.usecase.network.SyncHistoryWithPeerUseCase
 import br.acerola.comic.usecase.network.SyncWithPeerResult
+import br.acerola.comic.usecase.network.history.SyncHistoryWithPeerUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +64,7 @@ private data class HomeCombinedArgs(
 class HomeViewModel
     @Inject
     constructor(
-        statusRepository: br.acerola.comic.sync.LibrarySyncStatusRepository,
+        statusRepository: br.acerola.comic.sync.status.LibrarySyncStatusRepository,
         observeHistoryUseCase: ObserveHistoryUseCase,
         getChapterCountUseCase: GetChapterCountUseCase,
         private val manageCategoriesUseCase: ManageCategoriesUseCase,
