@@ -37,6 +37,21 @@ enum class MediaFile(
             return lower.contains("banner") && isImage(lower)
         }
 
+        /**
+         * Cover of a folder. The name the app writes wins: [isCover] also accepts loose images, like
+         * `001.jpg`, that may sit next to it.
+         */
+        fun <T> findCover(
+            files: List<T>,
+            name: (T) -> String?,
+        ): T? = files.firstOrNull { COVER.matches(name(it).orEmpty()) } ?: files.firstOrNull { isCover(name(it)) }
+
+        /** Banner of a folder, with the same preference as [findCover]. */
+        fun <T> findBanner(
+            files: List<T>,
+            name: (T) -> String?,
+        ): T? = files.firstOrNull { BANNER.matches(name(it).orEmpty()) } ?: files.firstOrNull { isBanner(name(it)) }
+
         fun from(fileName: String): MediaFile? = entries.find { it.matches(fileName) }
     }
 }

@@ -14,6 +14,7 @@ import br.acerola.comic.logging.AcerolaLogger
 import br.acerola.comic.logging.LogSource
 import br.acerola.comic.pattern.media.MediaFile
 import br.acerola.comic.service.file.FileStorageHandler
+import br.acerola.comic.service.file.deleteReplacedArtwork
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,13 +48,6 @@ class BannerSaver
                     if (comicDir != null && comicDir.isDirectory) {
                         AcerolaLogger.d(TAG, "Saving banner to directory: ${comicDir.uri}", LogSource.REPOSITORY)
 
-                        comicDir.listFiles().forEach { file ->
-                            val fileName = file.name ?: return@forEach
-                            if (MediaFile.isBanner(fileName)) {
-                                file.delete()
-                            }
-                        }
-
                         val fileName = MediaFile.BANNER.defaultFileName
 
                         fileStorageHandler
@@ -62,10 +56,8 @@ class BannerSaver
                                 fileName = fileName,
                                 mimeType = "image/jpeg",
                                 bytes = bytes,
-                            ).flatMap {
-                                val savedFile = comicDir.findFile(fileName)
-                                val savedUriString = savedFile?.uri?.toString() ?: bannerUrl
-
+                            ).flatMap { savedUriString ->
+                                comicDir.deleteReplacedArtwork(MediaFile.BANNER, savedUriString)
                                 directoryDao.update(directory.copy(banner = savedUriString, lastModified = System.currentTimeMillis()))
                                 folderId.right()
                             }

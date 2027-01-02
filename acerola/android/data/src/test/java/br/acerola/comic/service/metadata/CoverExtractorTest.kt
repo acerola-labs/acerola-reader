@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import arrow.core.left
 import arrow.core.right
 import br.acerola.comic.error.message.IoError
 import br.acerola.comic.fixtures.MangaDirectoryFixtures
@@ -58,6 +59,7 @@ class CoverExtractorTest {
         every { folder.listFiles() } returns arrayOf(oldCover, chapterFile)
         every { oldCover.name } returns "cover.png"
         every { oldCover.delete() } returns true
+        every { oldCover.uri } returns mockk()
         every { chapterFile.name } returns "1.cbz"
         coEvery { directoryDao.getDirectoryById(1L) } returns comic
         every { chapterArchiveDao.getChaptersByDirectoryId(1L) } returns flowOf(listOf(ChapterVolumeJoin(chapter)))
@@ -119,5 +121,22 @@ class CoverExtractorTest {
             assertTrue(result.isRight())
             coVerify(exactly = 1) { volumeArchiveDao.update(match { it.id == 9L && it.cover == "content://new-cover" }) }
             coVerify(exactly = 0) { directoryDao.update(any()) }
+        }
+
+    @Test
+    fun `extractFirstPageAsCover keeps loose images and the old cover when saving fails`() =
+        runTest {
+            val page = mockk<DocumentFile>()
+            every { page.name } returns "001.jpg"
+            every { folder.listFiles() } returns arrayOf(oldCover, page)
+            coEvery { fileStorageHandler.saveFile(any(), any(), any(), any()) } returns IoError.FileWriteError("cover.jpg").left()
+
+            assertTrue(extractor.extractFirstPageAsCover(1L).isLeft())
+            verify(exactly = 0) { oldCover.delete() }
+
+            coEvery { fileStorageHandler.saveFile(any(), any(), any(), any()) } returns "content://new-cover".right()
+            assertTrue(extractor.extractFirstPageAsCover(1L).isRight())
+            verify(exactly = 1) { oldCover.delete() }
+            verify(exactly = 0) { page.delete() }
         }
 }

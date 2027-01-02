@@ -99,4 +99,13 @@ class FileStorageHandlerTest {
             assertTrue(result.isLeft())
             verify(exactly = 0) { file.delete() }
         }
+
+    @Test
+    fun `saveFile fails when the file cannot be opened for writing`() =
+        runTest {
+            every { folder.findFile("cover.jpg") } returns file
+            every { resolver.openOutputStream(fileUri, "wt") } returns null
+
+            assertTrue(save().leftOrNull() is IoError.FileWriteError)
+        }
 }

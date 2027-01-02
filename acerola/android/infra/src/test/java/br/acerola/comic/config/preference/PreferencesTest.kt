@@ -75,10 +75,11 @@ class PreferencesTest {
             assertTrue(added.useIrohPublicNetwork)
             assertTrue("https://new.example" in added.customRelayUrls)
             assertTrue("https://iroh.example" in added.customRelayUrls)
+            assertTrue("https://old.example" in added.customRelayUrls)
 
-            RelayPreference.removeCustomRelayUrl(context, "https://new.example")
+            added.customRelayUrls.forEach { RelayPreference.removeCustomRelayUrl(context, it) }
 
-            assertFalse("https://new.example" in RelayPreference.currentRelaySettings(context).customRelayUrls)
+            assertTrue(RelayPreference.currentRelaySettings(context).customRelayUrls.isEmpty())
         }
 
     @Test

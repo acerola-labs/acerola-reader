@@ -14,6 +14,7 @@ import br.acerola.comic.logging.AcerolaLogger
 import br.acerola.comic.logging.LogSource
 import br.acerola.comic.pattern.media.MediaFile
 import br.acerola.comic.service.file.FileStorageHandler
+import br.acerola.comic.service.file.deleteReplacedArtwork
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,13 +48,6 @@ class CoverSaver
                     if (comicDir != null && comicDir.isDirectory) {
                         AcerolaLogger.d(TAG, "Saving cover to directory: ${comicDir.uri}", LogSource.REPOSITORY)
 
-                        comicDir.listFiles().forEach { file ->
-                            val fileName = file.name ?: return@forEach
-                            if (MediaFile.isCover(fileName)) {
-                                file.delete()
-                            }
-                        }
-
                         val fileName = MediaFile.COVER.defaultFileName
 
                         fileStorageHandler
@@ -62,10 +56,8 @@ class CoverSaver
                                 fileName = fileName,
                                 mimeType = "image/jpeg",
                                 bytes = bytes,
-                            ).flatMap {
-                                val savedFile = comicDir.findFile(fileName)
-                                val savedUriString = savedFile?.uri?.toString() ?: coverUrl
-
+                            ).flatMap { savedUriString ->
+                                comicDir.deleteReplacedArtwork(MediaFile.COVER, savedUriString)
                                 directoryDao.update(directory.copy(cover = savedUriString, lastModified = System.currentTimeMillis()))
                                 folderId.right()
                             }

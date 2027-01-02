@@ -13,6 +13,7 @@ import br.acerola.comic.logging.LogSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -84,7 +85,11 @@ class ComicLibraryStateEngine
                         val directory = directoryDao.getDirectoryById(comicId) ?: return@catch
                         val folderUri = directory.path.toUri()
 
-                        DocumentFile.fromSingleUri(context, folderUri)?.delete()
+                        // A folder that is already gone also answers `false`, and its row must still go away.
+                        val folder = DocumentFile.fromSingleUri(context, folderUri)
+                        if (folder != null && !folder.delete() && folder.exists()) {
+                            throw IOException("Could not delete the folder of comic $comicId")
+                        }
                         directoryDao.delete(entity = directory)
                     }.mapLeft { exception ->
                         AcerolaLogger.e(TAG, "Failed to delete comic: $comicId", LogSource.REPOSITORY, throwable = exception)

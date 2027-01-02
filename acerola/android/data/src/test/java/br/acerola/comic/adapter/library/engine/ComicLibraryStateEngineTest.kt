@@ -122,4 +122,28 @@ class ComicLibraryStateEngineTest {
 
             assertTrue(result.leftOrNull() is LibrarySyncError.DatabaseError)
         }
+
+    @Test
+    fun `deleteManga keeps the row when the folder is still there`() =
+        runTest {
+            every { folderDoc.delete() } returns false
+            every { folderDoc.exists() } returns true
+
+            val result = engine.deleteManga(7L)
+
+            assertTrue(result.isLeft())
+            coVerify(exactly = 0) { directoryDao.delete(any()) }
+        }
+
+    @Test
+    fun `deleteManga removes the row when the folder was already gone`() =
+        runTest {
+            every { folderDoc.delete() } returns false
+            every { folderDoc.exists() } returns false
+
+            val result = engine.deleteManga(7L)
+
+            assertTrue(result.isRight())
+            coVerify(exactly = 1) { directoryDao.delete(comic) }
+        }
 }

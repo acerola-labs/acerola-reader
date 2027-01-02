@@ -61,7 +61,15 @@ impl SecureTrustedStore {
     fn migrate_legacy_file(store: &Arc<dyn SecureBlobStore>, path: &Path, key: &str) {
         match store.load_blob(key.to_string()) {
             Ok(None) => {
-                if let Ok(Some(bytes)) = crate::fsutil::read_optional(path) {
+                let legacy = match crate::fsutil::read_optional(path) {
+                    Ok(legacy) => legacy,
+                    Err(err) => {
+                        // The file is the only copy: kept for the next start.
+                        tracing::error!(layer = "storage", key, error = %err, "failed to read legacy file");
+                        return;
+                    }
+                };
+                if let Some(bytes) = legacy {
                     let set: HashSet<String> = String::from_utf8_lossy(&bytes)
                         .lines()
                         .map(str::trim)
@@ -400,5 +408,25 @@ mod tests {
         let store = SecureTrustedStore::open(blob_store, noop_emitter(), None);
 
         assert!(!store.contains("peer-a").await);
+    }
+
+    /// Root reads everything whatever the permissions, so there is nothing to check there.
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_legacy_file_is_kept() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let legacy = LegacyDir::new("unreadable", b"peer-a\n", b"");
+        let path = legacy.0.join("trusted.txt");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&path).is_ok() {
+            return;
+        }
+        let store: Arc<dyn SecureBlobStore> = Arc::new(FakeBlobStore::new());
+
+        SecureTrustedStore::migrate_legacy_file(&store, &path, TRUSTED_KEY);
+
+        assert!(path.exists());
+        assert!(store.load_blob(TRUSTED_KEY.to_string()).unwrap().is_none());
     }
 }

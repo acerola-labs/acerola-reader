@@ -3,6 +3,7 @@ package br.acerola.comic.service.archive
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import arrow.core.left
 import arrow.core.right
 import br.acerola.comic.error.message.IoError
 import br.acerola.comic.fixtures.LookupFixtures
@@ -18,6 +19,7 @@ import io.mockk.impl.annotations.MockK
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -101,5 +103,32 @@ class CoverSaverTest {
             // Assert
             assertTrue(result.isLeft())
             result.onLeft { assertTrue(it is IoError.FileNotFound) }
+        }
+
+    @Test
+    fun `processCover removes the old cover only after saving and keeps loose images`() =
+        runTest {
+            val comicDoc = mockk<DocumentFile>()
+            val oldCover = mockk<DocumentFile>()
+            val page = mockk<DocumentFile>()
+            every { DocumentFile.fromTreeUri(context, any()) } returns comicDoc
+            every { comicDoc.isDirectory } returns true
+            every { comicDoc.uri } returns mockk()
+            every { comicDoc.listFiles() } returns arrayOf(oldCover, page)
+            every { oldCover.name } returns "cover.png"
+            every { oldCover.uri } returns mockk()
+            every { oldCover.delete() } returns true
+            every { page.name } returns "001.jpg"
+            coEvery { directoryDao.getDirectoryById(1) } returns MangaDirectoryFixtures.createMangaDirectory(id = 1, name = "One Piece")
+            coEvery { directoryDao.update(any()) } returns Unit
+
+            coEvery { fileStorageHandler.saveFile(any(), any(), any(), any()) } returns IoError.FileWriteError("cover.jpg").left()
+            assertTrue(service.processCover(mockk(), 1, byteArrayOf(1), "https://cover", "One Piece", 100).isLeft())
+            verify(exactly = 0) { oldCover.delete() }
+
+            coEvery { fileStorageHandler.saveFile(any(), any(), any(), any()) } returns "content://cover/1".right()
+            assertTrue(service.processCover(mockk(), 1, byteArrayOf(1), "https://cover", "One Piece", 100).isRight())
+            verify(exactly = 1) { oldCover.delete() }
+            verify(exactly = 0) { page.delete() }
         }
 }

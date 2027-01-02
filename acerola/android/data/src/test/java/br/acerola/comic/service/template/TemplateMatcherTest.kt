@@ -35,4 +35,13 @@ class TemplateMatcherTest {
 
         assertEquals(long, matcher.detect("Chapter 1.cbz", listOf(short, long)))
     }
+
+    @Test
+    fun `detect follows a pattern edited after a previous call`() {
+        assertEquals(short, matcher.detect("Ch. 1.cbz", listOf(short)))
+        val edited = short.copy(pattern = "Episode {chapter}{extension}")
+
+        assertEquals(edited, matcher.detect("Episode 1.cbz", listOf(edited)))
+        assertNull(matcher.detect("Ch. 1.cbz", listOf(edited)))
+    }
 }

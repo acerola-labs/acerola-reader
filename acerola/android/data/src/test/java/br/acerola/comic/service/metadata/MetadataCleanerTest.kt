@@ -49,7 +49,7 @@ class MetadataCleanerTest {
     fun `clearMetadata deletes only metadata files and keeps chapters and other images`() =
         runTest {
             val metadataFiles = listOf(document("comicinfo.XML"), document("cover.jpg"), document("banner.png"))
-            val userFiles = listOf(document("Ch. 1.cbz"), document("page-1.jpg"), document("notes.xml"))
+            val userFiles = listOf(document("Ch. 1.cbz"), document("001.jpg"), document("discovery.png"), document("notes.xml"))
             val folder = mockk<DocumentFile>()
             every { folder.listFiles() } returns (metadataFiles + userFiles).toTypedArray()
             every { DocumentFile.fromTreeUri(context, folderUri) } returns folder

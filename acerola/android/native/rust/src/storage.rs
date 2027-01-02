@@ -145,7 +145,15 @@ impl SecureP2pStorage {
     fn migrate_legacy_file(store: &Arc<dyn SecureBlobStore>, path: &Path, key: &str) {
         match store.load_blob(key.to_string()) {
             Ok(None) => {
-                if let Ok(Some(bytes)) = crate::fsutil::read_optional(path) {
+                let legacy = match crate::fsutil::read_optional(path) {
+                    Ok(legacy) => legacy,
+                    Err(err) => {
+                        // The file is the only copy: kept for the next start.
+                        tracing::error!(layer = "storage", key, error = %err, "failed to read legacy file");
+                        return;
+                    }
+                };
+                if let Some(bytes) = legacy {
                     if let Err(err) = store.save_blob(key.to_string(), bytes) {
                         tracing::error!(layer = "storage", key, error = %err, "failed to migrate legacy file");
                         return;
@@ -586,5 +594,25 @@ mod tests {
         assert!(storage.load_peers().await.unwrap().is_empty());
         assert!(storage.load_device_info().await.unwrap().is_empty());
         assert_eq!(storage.load_iroh_services_ticket().unwrap(), None);
+    }
+
+    /// Root reads everything whatever the permissions, so there is nothing to check there.
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_legacy_file_is_kept() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let legacy = LegacyDir::new("unreadable");
+        let path = legacy.0.join("identity.seed");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&path).is_ok() {
+            return;
+        }
+        let store: Arc<dyn SecureBlobStore> = Arc::new(FakeBlobStore::new());
+
+        SecureP2pStorage::migrate_legacy_file(&store, &path, IDENTITY_KEY);
+
+        assert!(path.exists());
+        assert!(store.load_blob(IDENTITY_KEY.to_string()).unwrap().is_none());
     }
 }

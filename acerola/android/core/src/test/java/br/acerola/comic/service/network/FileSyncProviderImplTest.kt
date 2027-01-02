@@ -22,6 +22,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Before
@@ -73,7 +74,10 @@ class FileSyncProviderImplTest {
         coEvery { registerSyncedChapter(any(), any(), any(), any(), any()) } returns 1L
 
         every { tempFile.uri } returns Uri.parse("content://file/temp")
-        every { tempFile.renameTo(any()) } returns true
+        every { tempFile.renameTo(any()) } answers {
+            every { tempFile.name } returns firstArg()
+            true
+        }
         every { folder.uri } returns Uri.parse("content://doc/berserk")
         every { folder.findFile(any()) } returns null
         every { folder.createFile(any(), any()) } returns tempFile
@@ -239,17 +243,69 @@ class FileSyncProviderImplTest {
         receiveTemp(bytes)
         val oldCover = mockk<DocumentFile>(relaxed = true)
         every { oldCover.name } returns "cover.png"
-        val chapterFile = mockk<DocumentFile>(relaxed = true)
-        every { chapterFile.name } returns "1.cbz"
-        every { folder.listFiles() } returns arrayOf(oldCover, chapterFile)
+        every { oldCover.renameTo(any()) } returns true
+        val page = mockk<DocumentFile>(relaxed = true)
+        every { page.name } returns "001.jpg"
+        every { folder.listFiles() } returns arrayOf(oldCover, page)
 
         val handle = provider.beginExtraWrite("Berserk", "cover", "whatever.png", sha256(bytes), 2uL)
         val finished = provider.finalizeExtraWrite(handle)
 
         assertThat(finished).isTrue()
         verify { oldCover.delete() }
-        verify(exactly = 0) { chapterFile.delete() }
+        verify(exactly = 0) { page.delete() }
+        verify(exactly = 0) { page.renameTo(any()) }
         verify { tempFile.renameTo("cover.jpg") }
         coVerify { comicDirectoryDao.update(match { it.id == 7L && it.cover == "content://file/temp" && it.lastModified > 1L }) }
+    }
+
+    private fun receiveOverExistingChapter(): Pair<DocumentFile, Boolean> {
+        val bytes = byteArrayOf(1, 2, 3)
+        receiveTemp(bytes)
+        val current = mockk<DocumentFile>(relaxed = true)
+        every { current.name } returns "1.cbz"
+        every { current.renameTo(any()) } returns true
+        every { folder.findFile("1.cbz") } returns current
+
+        val handle = provider.beginChapterWrite("Berserk", "1", "1.cbz", sha256(bytes), 3uL)
+        provider.writeChapterChunk(handle, bytes)
+        return current to provider.finalizeChapterWrite(handle)
+    }
+
+    @Test
+    fun `the current chapter is deleted only after the received one is in place`() {
+        val (current, finished) = receiveOverExistingChapter()
+
+        assertThat(finished).isTrue()
+        verifyOrder {
+            current.renameTo("1.cbz.acerola-old")
+            tempFile.renameTo("1.cbz")
+            current.delete()
+        }
+    }
+
+    @Test
+    fun `the current chapter comes back when the received one cannot be renamed`() {
+        every { tempFile.renameTo(any()) } returns false
+
+        val (current, finished) = receiveOverExistingChapter()
+
+        assertThat(finished).isFalse()
+        verify(exactly = 0) { current.delete() }
+        verify { current.renameTo("1.cbz") }
+        verify { tempFile.delete() }
+        coVerify(exactly = 0) { registerSyncedChapter(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a rename accepted under another name counts as a failure`() {
+        every { tempFile.renameTo(any()) } returns true
+        every { tempFile.name } returns "1 (1).cbz"
+
+        val (current, finished) = receiveOverExistingChapter()
+
+        assertThat(finished).isFalse()
+        verify(exactly = 0) { current.delete() }
+        verify { current.renameTo("1.cbz") }
     }
 }

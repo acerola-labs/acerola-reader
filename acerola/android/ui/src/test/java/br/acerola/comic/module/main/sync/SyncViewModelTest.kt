@@ -26,6 +26,7 @@ import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -234,5 +235,23 @@ class SyncViewModelTest {
             assertThat(awaitState(viewModel) { it.pairedPeers.isEmpty() }.pairedPeers).isEmpty()
             verify { p2pUseCase.removePairedPeer("peer-1") }
             coVerify { PeerNicknamePreference.setNickname(context, "peer-1", null) }
+        }
+
+    @Test
+    fun `the timeout of a finished sync does not stop the spinner of the next one`() =
+        runTest {
+            coEvery { p2pUseCase.connect(any(), any()) } returns true
+            val viewModel = createViewModel()
+            viewModel.onAction(SyncAction.SyncHistory(peerId = "peer-1"))
+            p2pEventBus.emit("sync:history:error", """{"peerId":"peer-1","message":"boom","code":null}""")
+            assertThat(awaitState(viewModel) { it.syncingKeys.isEmpty() }.syncingKeys).isEmpty()
+            advanceTimeBy(40_000)
+
+            viewModel.onAction(SyncAction.SyncHistory(peerId = "peer-1"))
+            advanceTimeBy(30_000)
+            assertThat(viewModel.uiState.value.syncingKeys).containsExactly("peer-1:history")
+
+            advanceTimeBy(31_000)
+            assertThat(viewModel.uiState.value.syncingKeys).isEmpty()
         }
 }
