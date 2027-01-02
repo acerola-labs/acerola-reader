@@ -159,3 +159,55 @@ impl AnilistClient {
             .map_err(|error| format!("JSON decode failed: {}. Response: {}", error, response_text))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(body: &str) -> Result<AnilistResponse<AnilistSearchData>, serde_json::Error> {
+        serde_json::from_str(body)
+    }
+
+    #[test]
+    fn parses_the_camel_case_fields_of_a_search_result() {
+        let response = parse(
+            r#"{"data":{"Page":{"media":[{
+                "id": 30002,
+                "title": {"userPreferred": "Berserk", "romaji": "Beruseruku", "english": null},
+                "coverImage": {"large": "https://example.invalid/cover.jpg"},
+                "bannerImage": "https://example.invalid/banner.jpg",
+                "averageScore": 93,
+                "staff": {"edges": [{"role": "Story", "node": {"name": {"full": "Kentaro Miura"}}}]}
+            }]}}}"#,
+        )
+        .unwrap();
+
+        let media = &response.data.page.media[0];
+        assert_eq!(media.id, 30002);
+        assert_eq!(media.title.user_preferred.as_deref(), Some("Berserk"));
+        assert_eq!(media.title.english, None);
+        assert_eq!(
+            media.cover_image.as_ref().and_then(|cover| cover.large.as_deref()),
+            Some("https://example.invalid/cover.jpg")
+        );
+        assert_eq!(media.banner_image.as_deref(), Some("https://example.invalid/banner.jpg"));
+        assert_eq!(media.average_score, Some(93));
+        let edge = &media.staff.as_ref().unwrap().edges[0];
+        assert_eq!((edge.role.as_str(), edge.node.name.full.as_str()), ("Story", "Kentaro Miura"));
+    }
+
+    #[test]
+    fn accepts_a_result_with_only_the_required_fields_and_an_empty_page() {
+        let response = parse(r#"{"data":{"Page":{"media":[{"id":1,"title":{}}]}}}"#).unwrap();
+        let media = &response.data.page.media[0];
+        assert!(media.description.is_none() && media.staff.is_none());
+
+        let empty = parse(r#"{"data":{"Page":{"media":[]}}}"#).unwrap();
+        assert!(empty.data.page.media.is_empty());
+    }
+
+    #[test]
+    fn rejects_an_error_body_without_data() {
+        assert!(parse(r#"{"data":null,"errors":[{"message":"Too Many Requests"}]}"#).is_err());
+    }
+}

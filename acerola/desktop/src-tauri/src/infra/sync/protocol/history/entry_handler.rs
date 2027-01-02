@@ -379,4 +379,35 @@ mod tests {
         let result = outbound.handle(&peer, Box::new(client_send), Box::new(client_recv)).await;
         assert!(result.is_err());
     }
+
+
+    #[tokio::test]
+    async fn inbound_fails_when_the_stream_ends_before_the_manifest() {
+        let (_pool, service) = setup().await;
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let events_clone = Arc::clone(&events);
+        let emit: EventEmitter = Arc::new(move |name, _| {
+            events_clone.lock().unwrap().push(name.to_string());
+        });
+        let inbound = HistoryEntrySyncInbound::new(emit, service);
+        let peer = PeerIdentity { id: "peer-truncated".to_string(), device_id: None };
+
+        let (peer_io, local_io) = tokio::io::duplex(1024);
+        let mut peer_writer = framed_writer(Box::new(peer_io));
+        write_json(
+            &mut peer_writer,
+            &HistoryEntryRequest { comic_name: "Test".to_string(), chapter_sorts: vec![] },
+        )
+        .await
+        .unwrap();
+        drop(peer_writer);
+
+        let result = inbound.handle(&peer, Box::new(tokio::io::sink()), Box::new(local_io)).await;
+
+        assert!(result.is_err());
+        assert_eq!(
+            *events.lock().unwrap(),
+            ["sync:history-entry:started", "sync:history-entry:error"]
+        );
+    }
 }

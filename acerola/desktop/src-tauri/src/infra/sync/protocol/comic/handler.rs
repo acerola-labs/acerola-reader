@@ -1317,4 +1317,43 @@ mod tests {
              — receive_files went back to processing one chapter at a time"
         );
     }
+
+
+    #[tokio::test]
+    async fn inbound_fails_and_logs_when_the_stream_ends_after_the_request() {
+        let (log_repo, service, metadata_service, dir) = setup().await;
+        let (emit, events) = mock_emitter();
+        let peer = PeerIdentity { id: "peer-truncated".to_string(), device_id: None };
+        let inbound = ComicSyncInbound::new(
+            emit,
+            service,
+            metadata_service,
+            log_repo.clone(),
+            FileSyncSessionGuard::new(),
+            test_transfer(),
+        );
+
+        let (peer_io, local_io) = tokio::io::duplex(1024);
+        let mut peer_writer = framed_writer(Box::new(peer_io));
+        write_json(
+            &mut peer_writer,
+            &ComicSyncRequest {
+                comic_name: "Never Arrives".to_string(),
+                direction: SyncDirection::Push,
+                chapters: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        drop(peer_writer);
+
+        let result = inbound.handle(&peer, Box::new(tokio::io::sink()), Box::new(local_io)).await;
+
+        assert!(result.is_err());
+        assert!(events.lock().unwrap().iter().any(|(name, _)| name == "sync:comic:error"));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "nothing may be created");
+        let recent = log_repo.find_recent(10).await.unwrap();
+        assert_eq!(recent[0].kind, "comic");
+        assert_eq!(recent[0].status, "error");
+    }
 }

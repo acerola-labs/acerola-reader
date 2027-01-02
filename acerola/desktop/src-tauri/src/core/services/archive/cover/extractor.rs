@@ -138,3 +138,87 @@ fn extract_first_page_cbr(path: &Path) -> Result<(Vec<u8>, ImageFileFormat), Com
 
     Err(ComicError::SystemFailure("Page entry missing in CBR".to_string()))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use tempfile::tempdir;
+
+    use super::*;
+    use crate::tests::utils::archive_fixtures::{write_cbr, write_cbz};
+
+    #[test]
+    fn cbz_cover_is_the_first_image_in_natural_order() {
+        let directory = tempdir().unwrap();
+        let chapter = directory.path().join("chapter.cbz");
+        write_cbz(
+            &chapter,
+            &[("10.jpg", b"ten"), ("000-notes.txt", b"notes"), ("2.PNG", b"two")],
+        );
+
+        let (bytes, format) = extract_first_page(&chapter).unwrap();
+
+        assert_eq!(bytes, b"two");
+        assert_eq!(format, ImageFileFormat::Png);
+    }
+
+    #[test]
+    fn cbr_cover_is_the_first_image_in_natural_order() {
+        let directory = tempdir().unwrap();
+        let chapter = directory.path().join("chapter.CBR");
+        write_cbr(&chapter, &[("10.jpg", b"ten"), ("000.txt", b"notes"), ("2.jpg", b"two")]);
+
+        let (bytes, format) = extract_first_page(&chapter).unwrap();
+
+        assert_eq!(bytes, b"two");
+        assert_eq!(format, ImageFileFormat::Jpeg);
+    }
+
+    #[test]
+    fn archive_without_images_yields_no_cover() {
+        let directory = tempdir().unwrap();
+        let cbz = directory.path().join("empty.cbz");
+        let cbr = directory.path().join("empty.cbr");
+        write_cbz(&cbz, &[("readme.txt", b"text")]);
+        write_cbr(&cbr, &[("readme.txt", b"text")]);
+
+        assert!(matches!(extract_first_page(&cbz), Err(ComicError::SystemFailure(_))));
+        assert!(matches!(extract_first_page(&cbr), Err(ComicError::SystemFailure(_))));
+    }
+
+    #[test]
+    fn unreadable_chapters_are_rejected() {
+        let directory = tempdir().unwrap();
+        let corrupt = directory.path().join("corrupt.cbz");
+        std::fs::write(&corrupt, b"not a zip").unwrap();
+        let pdf = directory.path().join("chapter.pdf");
+        std::fs::write(&pdf, b"pdf").unwrap();
+
+        assert!(matches!(extract_first_page(&corrupt), Err(ComicError::SystemFailure(_))));
+        assert!(matches!(extract_first_page(&pdf), Err(ComicError::SystemFailure(_))));
+        assert!(matches!(
+            extract_first_page(&directory.path().join("missing.cbz")),
+            Err(ComicError::Io(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn persisting_a_cover_replaces_other_covers_and_keeps_other_files() {
+        let directory = tempdir().unwrap();
+        for name in ["cover.jpg", "cover.jpeg", "banner.jpg", "001.jpg"] {
+            std::fs::write(directory.path().join(name), b"old").unwrap();
+        }
+
+        let saved = persist_cover(directory.path(), b"new".to_vec(), ImageFileFormat::Png)
+            .await
+            .unwrap();
+
+        assert_eq!(PathBuf::from(saved), directory.path().join("cover.png"));
+        assert_eq!(std::fs::read(directory.path().join("cover.png")).unwrap(), b"new");
+        assert!(!directory.path().join("cover.jpg").exists());
+        assert!(!directory.path().join("cover.jpeg").exists());
+        assert!(directory.path().join("banner.jpg").exists());
+        assert!(directory.path().join("001.jpg").exists());
+    }
+}

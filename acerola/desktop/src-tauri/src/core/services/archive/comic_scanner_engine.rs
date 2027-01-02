@@ -1133,4 +1133,71 @@ mod tests {
         let bytes = fs::read(&cover_path).await.unwrap();
         assert_eq!(bytes, b"real cover", "existing cover.jpg must not be overwritten");
     }
+
+
+    #[tokio::test]
+    async fn pdf_beside_its_cbz_is_not_converted_nor_indexed_twice() {
+        let root = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        let comic_dir = create_comic_dir(&root, "Berserk", &["Ch. 1.cbz", "Ch. 1.pdf"]).await;
+        let mut converting = Vec::new();
+
+        service
+            .refresh_library(root.path().to_path_buf(), |_| {}, |message| converting.push(message))
+            .await
+            .unwrap();
+
+        assert!(converting.is_empty());
+        assert_eq!(count_chapters(&pool).await, 1);
+        assert_eq!(fs::read(comic_dir.join("Ch. 1.cbz")).await.unwrap(), b"fake cbz");
+        assert!(comic_dir.join("Ch. 1.pdf").exists());
+    }
+
+    #[tokio::test]
+    async fn scans_outside_the_library_root_are_rejected_and_keep_the_index() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        create_comic_dir(&root, "Berserk", &["Ch. 1.cbz"]).await;
+        service.refresh_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+        let path = outside.path().to_path_buf();
+
+        assert!(service.refresh_library(path.clone(), |_| {}, |_| {}).await.is_err());
+        assert!(service.incremental_scan(path.clone(), |_| {}, |_| {}).await.is_err());
+        assert!(service.rebuild_library(path, |_| {}, |_| {}).await.is_err());
+
+        assert_eq!(count_comics(&pool).await, 1);
+        assert_eq!(count_chapters(&pool).await, 1);
+    }
+
+    #[tokio::test]
+    async fn refresh_library_drops_a_comic_whose_folder_vanished() {
+        let root = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        create_comic_dir(&root, "Berserk", &["Ch. 1.cbz"]).await;
+        let vinland = create_comic_dir(&root, "Vinland Saga", &["Ch. 1.cbz"]).await;
+        service.refresh_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+
+        fs::remove_dir_all(vinland).await.unwrap();
+        service.refresh_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+
+        let comics = ComicRepository::new(pool.clone()).base.find_all().await.unwrap();
+        assert_eq!(comics.len(), 1);
+        assert_eq!(comics[0].name, "Berserk");
+    }
+
+    #[tokio::test]
+    async fn cover_and_banner_files_are_indexed_as_artwork_not_chapters() {
+        let root = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        let comic_dir =
+            create_comic_dir(&root, "Berserk", &["Ch. 1.cbr", "cover.png", "banner.jpg"]).await;
+
+        service.refresh_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+
+        let comic = find_comic_by_name(&pool, "Berserk").await;
+        assert_eq!(comic.cover.map(PathBuf::from), Some(comic_dir.join("cover.png")));
+        assert_eq!(comic.banner.map(PathBuf::from), Some(comic_dir.join("banner.jpg")));
+        assert_eq!(count_chapters(&pool).await, 1);
+    }
 }

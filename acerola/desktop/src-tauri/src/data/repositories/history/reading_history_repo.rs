@@ -297,4 +297,24 @@ mod tests {
         let (_, repo) = setup().await;
         repo.delete_by_comic_id(999).await.unwrap();
     }
+
+
+    #[tokio::test]
+    async fn test_enriched_history_is_newest_first_with_its_own_comic_data() {
+        let (pool, repo) = setup().await;
+        insert_comic_directory(&pool, 2, "Other", "/other").await;
+        insert_chapter_archive(&pool, 1, 1).await;
+        insert_chapter_archive(&pool, 2, 2).await;
+        repo.upsert(&historico(1, 1, 3)).await.unwrap();
+        repo.upsert(&ReadingHistory { updated_at: 2000, ..historico(2, 2, 7) }).await.unwrap();
+
+        let all = repo.find_all_payload_ordered().await.unwrap();
+
+        assert_eq!(all.len(), 2);
+        assert_eq!((all[0].comic_name.as_str(), all[0].last_page), ("Other", 7));
+        assert_eq!((all[1].comic_name.as_str(), all[1].last_page), ("Test", 3));
+        let one = repo.find_payload_by_comic_id(1).await.unwrap().unwrap();
+        assert_eq!(one.chapter_name, "1");
+        assert!(repo.find_payload_by_comic_id(999).await.unwrap().is_none());
+    }
 }

@@ -397,4 +397,26 @@ mod tests {
         assert_eq!(hidden.len(), 1);
         assert_eq!(hidden[0].name, "Hidden Manga");
     }
+
+
+    #[tokio::test]
+    async fn test_single_column_updates_keep_the_other_fields() {
+        let repo = setup().await;
+        let comic = ComicDirectory { banner: Some("/banner.jpg".to_string()), ..berserk() };
+        repo.base.insert(&comic).await.unwrap();
+
+        repo.update_cover(1, "/cover.jpg").await.unwrap();
+        repo.update_external_sync_enabled(1, false).await.unwrap();
+
+        let saved = repo.find_by_id(1).await.unwrap().unwrap();
+        assert_eq!(saved.cover.as_deref(), Some("/cover.jpg"));
+        assert_eq!(saved.banner.as_deref(), Some("/banner.jpg"));
+        assert!(!saved.external_sync_enabled);
+        assert_eq!(saved.name, "Berserk");
+
+        let cleared = repo.clear_artwork(1).await.unwrap();
+        assert_eq!((cleared.cover, cleared.banner), (None, None));
+        assert_eq!(cleared.path, "/quadrinhos/berserk");
+        assert!(repo.find_by_id(999).await.unwrap().is_none());
+    }
 }

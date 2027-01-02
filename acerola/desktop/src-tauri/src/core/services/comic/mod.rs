@@ -315,4 +315,182 @@ mod tests {
         assert_eq!(history.0, 0, "orphan reading history was not cleaned up");
         assert_eq!(read.0, 0, "orphan read marker was not cleaned up");
     }
+
+
+    use std::path::Path;
+
+    use crate::{
+        data::{
+            models::archive::{chapter_archive::ChapterArchive, volume_archive::VolumeArchive},
+            repositories::archive::{
+                chapter_archive_repo::ChapterRepository, comic_directory_repo::ComicRepository,
+                volume_archive_repo::VolumeRepository,
+            },
+        },
+        infra::error::ComicError,
+        tests::utils::{archive_fixtures::write_cbz, setup_test_db::insert_comic_metadata},
+    };
+
+    async fn insert_chapter_at(
+        pool: &sqlx::SqlitePool, id: i64, sort: &str, path: &Path, volume_fk: Option<i64>,
+    ) {
+        ChapterRepository::new(pool.clone())
+            .base
+            .insert(&ChapterArchive {
+                id,
+                chapter: format!("Chapter {sort}"),
+                path: path.to_string_lossy().to_string(),
+                chapter_sort: sort.to_string(),
+                is_special: false,
+                checksum: None,
+                comic_directory_fk: 1,
+                volume_fk,
+                last_modified: 0,
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn insert_volume_at(pool: &sqlx::SqlitePool, id: i64, sort: &str, path: &Path) {
+        VolumeRepository::new(pool.clone())
+            .base
+            .insert(&VolumeArchive {
+                id,
+                name: format!("Vol. {sort}"),
+                path: path.to_string_lossy().to_string(),
+                volume_sort: sort.to_string(),
+                is_special: false,
+                cover: None,
+                banner: None,
+                comic_directory_fk: 1,
+                last_modified: 0,
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn count_rows(pool: &sqlx::SqlitePool, sql: &'static str) -> i64 {
+        sqlx::query_scalar(sql).fetch_one(pool).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn delete_batch_touches_only_the_selected_comics() {
+        let pool = setup_test_db().await;
+        let library = tempfile::tempdir().unwrap();
+        let removed = library.path().join("Removed");
+        let kept = library.path().join("Kept");
+        for (id, name, directory) in [(1, "Removed", &removed), (2, "Kept", &kept)] {
+            std::fs::create_dir_all(directory).unwrap();
+            insert_comic_directory(&pool, id, name, &directory.to_string_lossy()).await;
+            insert_chapter_archive(&pool, id, id).await;
+        }
+        let service = ComicService::new(pool.clone());
+
+        assert_eq!(service.delete_batch(&[]).await.unwrap(), 0);
+        assert!(removed.exists());
+        assert_eq!(service.delete_batch(&[1]).await.unwrap(), 1);
+
+        assert!(!removed.exists());
+        assert!(kept.exists());
+        assert_eq!(count_rows(&pool, "SELECT id FROM comic_directory").await, 2);
+        assert_eq!(count_rows(&pool, "SELECT COUNT(*) FROM chapter_archive").await, 1);
+    }
+
+    #[tokio::test]
+    async fn delete_batch_cleans_metadata_volumes_and_categories_without_cascade() {
+        let pool = setup_test_db().await;
+        sqlx::query("PRAGMA foreign_keys = OFF").execute(&pool).await.unwrap();
+        let library = tempfile::tempdir().unwrap();
+        let directory = library.path().join("Berserk");
+        insert_comic_directory(&pool, 1, "Berserk", &directory.to_string_lossy()).await;
+        insert_comic_metadata(&pool, 1, 1, "Berserk").await;
+        insert_volume_at(&pool, 1, "1", &directory.join("Vol. 1")).await;
+        sqlx::query("INSERT INTO comic_category (comic_directory_fk, category_id) VALUES (1, 1)")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        ComicService::new(pool.clone()).delete_batch(&[1]).await.unwrap();
+
+        assert_eq!(count_rows(&pool, "SELECT COUNT(*) FROM comic_metadata").await, 0);
+        assert_eq!(count_rows(&pool, "SELECT COUNT(*) FROM volume_archive").await, 0);
+        assert_eq!(count_rows(&pool, "SELECT COUNT(*) FROM comic_category").await, 0);
+    }
+
+    #[tokio::test]
+    async fn regenerate_cover_uses_the_first_page_of_the_first_chapter() {
+        let pool = setup_test_db().await;
+        let library = tempfile::tempdir().unwrap();
+        let directory = library.path();
+        insert_comic_directory(&pool, 1, "Berserk", &directory.to_string_lossy()).await;
+        for (id, sort, page) in [(10, "10", b"ten".as_slice()), (2, "2", b"two".as_slice())] {
+            let chapter = directory.join(format!("{sort}.cbz"));
+            write_cbz(&chapter, &[("001.jpg", page)]);
+            insert_chapter_at(&pool, id, sort, &chapter, None).await;
+        }
+        std::fs::write(directory.join("cover.png"), b"old").unwrap();
+
+        let comic = ComicService::new(pool).regenerate_cover(1).await.unwrap();
+
+        let cover = directory.join("cover.jpg");
+        assert_eq!(comic.cover.as_deref(), Some(cover.to_string_lossy().as_ref()));
+        assert_eq!(std::fs::read(cover).unwrap(), b"two");
+        assert!(!directory.join("cover.png").exists());
+    }
+
+    #[tokio::test]
+    async fn failed_cover_generation_keeps_the_current_cover() {
+        let pool = setup_test_db().await;
+        let library = tempfile::tempdir().unwrap();
+        let directory = library.path();
+        insert_comic_directory(&pool, 1, "Berserk", &directory.to_string_lossy()).await;
+        std::fs::write(directory.join("cover.png"), b"mine").unwrap();
+        let service = ComicService::new(pool.clone());
+
+        assert!(matches!(service.regenerate_cover(999).await, Err(ComicError::NotFound)));
+        let without_chapters = service.regenerate_cover(1).await;
+        assert!(matches!(without_chapters, Err(ComicError::SystemFailure(_))));
+
+        insert_chapter_at(&pool, 1, "1", &directory.join("gone.cbz"), None).await;
+        assert!(matches!(service.regenerate_cover(1).await, Err(ComicError::Io(_))));
+
+        assert_eq!(std::fs::read(directory.join("cover.png")).unwrap(), b"mine");
+    }
+
+    #[tokio::test]
+    async fn regenerate_volume_covers_skips_volumes_without_chapters() {
+        let pool = setup_test_db().await;
+        let library = tempfile::tempdir().unwrap();
+        let full = library.path().join("Vol. 1");
+        let empty = library.path().join("Vol. 2");
+        std::fs::create_dir_all(&full).unwrap();
+        std::fs::create_dir_all(&empty).unwrap();
+        insert_comic_directory(&pool, 1, "Berserk", &library.path().to_string_lossy()).await;
+        insert_volume_at(&pool, 1, "1", &full).await;
+        insert_volume_at(&pool, 2, "2", &empty).await;
+        let chapter = full.join("1.cbz");
+        write_cbz(&chapter, &[("001.png", b"page")]);
+        insert_chapter_at(&pool, 1, "1", &chapter, Some(1)).await;
+
+        let updated = ComicService::new(pool).regenerate_volume_covers(1).await.unwrap();
+
+        assert_eq!(updated.len(), 1);
+        assert_eq!(updated[0].id, 1);
+        assert_eq!(std::fs::read(full.join("cover.png")).unwrap(), b"page");
+        assert!(!empty.join("cover.png").exists());
+    }
+
+    #[tokio::test]
+    async fn operations_on_unknown_comics_return_not_found() {
+        let pool = setup_test_db().await;
+        let service = ComicService::new(pool.clone());
+
+        assert!(matches!(service.rescan_comic(999).await, Err(ComicError::NotFound)));
+        assert!(matches!(service.regenerate_volume_covers(999).await, Err(ComicError::NotFound)));
+        assert!(matches!(
+            service.update_hidden_status(999, true).await,
+            Err(ComicError::NotFound)
+        ));
+        assert_eq!(ComicRepository::new(pool).base.count().await.unwrap(), 0);
+    }
 }

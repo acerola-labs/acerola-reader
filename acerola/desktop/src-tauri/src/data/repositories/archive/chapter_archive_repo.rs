@@ -504,4 +504,83 @@ mod tests {
             result
         );
     }
+
+
+    #[tokio::test]
+    async fn test_search_ignores_case_and_stays_inside_the_comic() {
+        let pool = setup_test_db_with_comic().await;
+        crate::tests::utils::setup_test_db::insert_comic_directory(&pool, 2, "Other", "/other")
+            .await;
+        let repo = ChapterRepository::new(pool);
+        repo.base.insert(&chapter(1, "1")).await.unwrap();
+        repo.base.insert(&chapter(12, "12")).await.unwrap();
+        repo.base.insert(&chapter(2, "2")).await.unwrap();
+        let other = ChapterArchive {
+            comic_directory_fk: 2,
+            chapter: "Capítulo 100".to_string(),
+            ..chapter(100, "100")
+        };
+        repo.base.insert(&other).await.unwrap();
+
+        let found = repo
+            .get_chapters_by_directory_with_search(
+                1,
+                10,
+                0,
+                "TULO 1",
+                ChapterSortCriteria::NumberAsc,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(found.iter().map(|it| it.id).collect::<Vec<_>>(), [1, 12]);
+        assert_eq!(repo.count_by_directory_id_with_search(1, "TULO 1").await.unwrap(), 2);
+    }
+
+    #[tokio::test]
+    async fn test_volume_and_root_chapters_are_separated() {
+        let pool = setup_test_db_with_volumes().await;
+        let repo = ChapterRepository::new(pool);
+        repo.base.insert(&chapter(1, "1")).await.unwrap();
+        repo.base
+            .insert(&ChapterArchive { volume_fk: Some(1), ..chapter(2, "2") })
+            .await
+            .unwrap();
+        repo.base
+            .insert(&ChapterArchive { volume_fk: Some(2), ..chapter(3, "3") })
+            .await
+            .unwrap();
+
+        let in_volume = repo
+            .get_chapters_by_volume(1, 1, 10, 0, ChapterSortCriteria::NumberAsc)
+            .await
+            .unwrap();
+
+        assert_eq!(in_volume.len(), 1);
+        assert_eq!(in_volume[0].id, 2);
+        assert_eq!(in_volume[0].volume_name.as_deref(), Some("Vol 01"));
+        assert_eq!(repo.count_root_chapters(1).await.unwrap(), 1);
+        assert_eq!(repo.get_total_count_by_volume(2).await.unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_natural_keys_and_library_summary() {
+        let pool = setup_test_db_with_comic().await;
+        crate::tests::utils::setup_test_db::insert_comic_directory(&pool, 2, "Empty", "/empty")
+            .await;
+        let repo = ChapterRepository::new(pool);
+        repo.base.insert(&chapter(1, "1")).await.unwrap();
+        repo.base.insert(&chapter(2, "2")).await.unwrap();
+
+        let by_label = repo.find_by_comic_and_chapter(1, "Capítulo 2").await.unwrap();
+        assert_eq!(by_label.map(|it| it.id), Some(2));
+        let by_sort = repo.find_by_comic_and_chapter_sort(1, "1").await.unwrap();
+        assert_eq!(by_sort.map(|it| it.id), Some(1));
+        assert!(repo.find_by_comic_and_chapter_sort(2, "1").await.unwrap().is_none());
+
+        let summary = repo.get_library_summary().await.unwrap();
+        assert_eq!(summary.len(), 1);
+        assert_eq!(summary[0].comic_name, "Test");
+        assert_eq!(summary[0].chapter_count, 2);
+    }
 }

@@ -613,4 +613,25 @@ mod tests {
         assert!(service.comic_exists("Test").await.unwrap());
         assert!(!service.comic_exists("Nao Existe Aqui").await.unwrap());
     }
+
+
+    #[tokio::test]
+    async fn apply_manifest_skips_markers_for_unknown_comics_and_chapters() {
+        let (_, service) = setup().await;
+        let marker = |comic: &str, chapter: &str| ReadMarker {
+            comic_name: comic.into(),
+            chapter: chapter.into(),
+            created_at: 1,
+        };
+        let peer_manifest = HistoryManifest {
+            entries: vec![],
+            read_markers: vec![marker("Unknown", "1"), marker("Test", "99")],
+        };
+
+        let applied = service.apply_manifest(&peer_manifest).await.unwrap();
+
+        assert_eq!(applied.markers_applied, 0);
+        assert!(service.build_manifest().await.unwrap().read_markers.is_empty());
+        assert!(!service.comic_exists("Unknown").await.unwrap(), "history never creates comics");
+    }
 }

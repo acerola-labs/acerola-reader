@@ -941,4 +941,118 @@ mod tests {
         let resolved = service.resolve_local_extra("Nao Existe", "cover").await.unwrap();
         assert!(resolved.is_none());
     }
+
+
+    #[test]
+    fn sanitize_folder_name_replaces_separators_and_reserved_characters() {
+        assert_eq!(super::sanitize_folder_name(r#"a\b/c:d*e?f"g<h>i|j"#), "a_b_c_d_e_f_g_h_i_j");
+        assert_eq!(super::sanitize_folder_name("  Berserk  "), "Berserk");
+        assert_eq!(super::sanitize_folder_name("../../etc"), ".._.._etc");
+    }
+
+    #[tokio::test]
+    async fn resolve_comic_dir_keeps_a_name_with_separators_inside_the_library() {
+        let (_, _dir, service) = setup().await;
+
+        let comic = service.resolve_comic_dir("../../escape").await.unwrap();
+
+        let path = PathBuf::from(&comic.path);
+        assert_eq!(path.parent(), Some(service.library_root().as_path()));
+        assert!(path.is_dir());
+        assert_eq!(comic.name, "../../escape", "the name stays the cross-device key");
+    }
+
+    #[test]
+    fn restrict_manifest_to_chapters_filters_chapters_but_not_extras() {
+        let chapter = |label: &str| FileChapterInfo {
+            chapter: label.into(),
+            file_name: format!("{label}.cbz"),
+            checksum: None,
+            size: 1,
+        };
+        let manifest = FileManifest {
+            comics: vec![FileComicInfo {
+                comic_name: "Test".into(),
+                chapters: vec![chapter("Cap 1"), chapter("Cap 2")],
+                cover: Some(crate::infra::sync::messages::FileExtraInfo {
+                    file_name: "cover.jpg".into(),
+                    checksum: "h".into(),
+                    size: 1,
+                }),
+                ..Default::default()
+            }],
+        };
+
+        let all = super::restrict_manifest_to_chapters(manifest.clone(), &[]);
+        assert_eq!(all.comics[0].chapters.len(), 2);
+
+        let scoped = super::restrict_manifest_to_chapters(manifest, &["Cap 2".to_string()]);
+        assert_eq!(scoped.comics[0].chapters.len(), 1);
+        assert_eq!(scoped.comics[0].chapters[0].chapter, "Cap 2");
+        assert!(scoped.comics[0].cover.is_some());
+    }
+
+    #[tokio::test]
+    async fn resolve_chapter_labels_ignores_unknown_and_foreign_ids() {
+        let (pool, _dir, service) = setup().await;
+        crate::tests::utils::setup_test_db::insert_comic_directory(&pool, 2, "Other", "/other")
+            .await;
+        crate::tests::utils::setup_test_db::insert_chapter_archive(&pool, 2, 2).await;
+
+        let labels = service.resolve_chapter_labels("Test", &[1, 2, 999]).await.unwrap();
+
+        assert_eq!(labels, vec!["Cap 1".to_string()]);
+        assert!(service.resolve_chapter_labels("Unknown", &[1]).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn diff_wanted_ignores_an_extra_with_the_same_checksum() {
+        let (_, dir, service) = setup().await;
+        let temp_path = dir.path().join("cover.tmp");
+        tokio::fs::write(&temp_path, b"same cover").await.unwrap();
+        service.persist_received_extra("Covered", "cover", "cover.jpg", &temp_path).await.unwrap();
+
+        let peer_manifest = FileManifest {
+            comics: vec![FileComicInfo {
+                comic_name: "Covered".into(),
+                cover: Some(crate::infra::sync::messages::FileExtraInfo {
+                    file_name: "cover.jpg".into(),
+                    checksum: crate::infra::hash::sha256_hex(b"same cover"),
+                    size: 10,
+                }),
+                ..Default::default()
+            }],
+        };
+
+        let (_, wanted_extras, _) = service.diff_wanted(&peer_manifest).await.unwrap();
+
+        assert!(wanted_extras.is_empty());
+    }
+
+    #[tokio::test]
+    async fn find_local_cover_is_none_once_the_file_disappears() {
+        let (_, dir, service) = setup().await;
+        let temp_path = dir.path().join("cover.tmp");
+        tokio::fs::write(&temp_path, b"cover").await.unwrap();
+        service.persist_received_extra("Covered", "cover", "cover.jpg", &temp_path).await.unwrap();
+
+        let (_, path) = service.find_local_cover("Covered").await.unwrap().expect("saved cover");
+        tokio::fs::remove_file(&path).await.unwrap();
+
+        assert!(service.find_local_cover("Covered").await.unwrap().is_none());
+        assert!(service.find_local_cover("Unknown").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn persist_received_extra_rejects_an_unknown_kind() {
+        let (_, dir, service) = setup().await;
+        let temp_path = dir.path().join("extra.tmp");
+        tokio::fs::write(&temp_path, b"payload").await.unwrap();
+
+        let result =
+            service.persist_received_extra("Extra", "script", "run.exe", &temp_path).await;
+
+        assert!(result.is_err());
+        assert!(!service.library_root().join("Extra").join("run.exe").exists());
+    }
 }

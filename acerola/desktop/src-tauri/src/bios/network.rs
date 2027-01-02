@@ -458,3 +458,60 @@ pub async fn setup_network(app_handle: &tauri::AppHandle) -> Result<(), ComicErr
     services.start_node().await?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup() -> (tempfile::TempDir, SecureP2pStorage) {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = SecureP2pStorage::open(dir.path(), [41u8; 32]).unwrap();
+        (dir, storage)
+    }
+
+    #[tokio::test]
+    async fn migration_does_nothing_without_a_legacy_seed() {
+        let (dir, storage) = setup();
+
+        migrate_plaintext_seed_if_present(dir.path(), &storage).await.unwrap();
+
+        assert_eq!(storage.load_identity().await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn migration_moves_the_legacy_seed_into_encrypted_storage() {
+        let (dir, storage) = setup();
+        let legacy_path = dir.path().join(LEGACY_PLAINTEXT_SEED_FILE_NAME);
+        std::fs::write(&legacy_path, [7u8; 32]).unwrap();
+
+        migrate_plaintext_seed_if_present(dir.path(), &storage).await.unwrap();
+
+        assert_eq!(storage.load_identity().await.unwrap(), Some(vec![7u8; 32]));
+        assert!(!legacy_path.exists(), "the plaintext seed must not stay on disk");
+    }
+
+    #[tokio::test]
+    async fn migration_never_overwrites_an_existing_identity() {
+        let (dir, storage) = setup();
+        storage.save_identity(&[1u8; 32]).await.unwrap();
+        let legacy_path = dir.path().join(LEGACY_PLAINTEXT_SEED_FILE_NAME);
+        std::fs::write(&legacy_path, [2u8; 32]).unwrap();
+
+        migrate_plaintext_seed_if_present(dir.path(), &storage).await.unwrap();
+
+        assert_eq!(storage.load_identity().await.unwrap(), Some(vec![1u8; 32]));
+        assert!(!legacy_path.exists());
+    }
+
+    #[tokio::test]
+    async fn migration_ignores_and_keeps_a_seed_of_the_wrong_length() {
+        let (dir, storage) = setup();
+        let legacy_path = dir.path().join(LEGACY_PLAINTEXT_SEED_FILE_NAME);
+        std::fs::write(&legacy_path, [7u8; 31]).unwrap();
+
+        migrate_plaintext_seed_if_present(dir.path(), &storage).await.unwrap();
+
+        assert_eq!(storage.load_identity().await.unwrap(), None);
+        assert!(legacy_path.exists());
+    }
+}

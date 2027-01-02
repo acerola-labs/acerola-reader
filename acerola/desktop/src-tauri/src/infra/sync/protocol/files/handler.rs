@@ -571,4 +571,60 @@ mod tests {
             );
         }
     }
+
+
+    #[tokio::test]
+    async fn busy_rejection_is_written_to_the_wire_for_the_peer() {
+        let (log_repo, service, metadata_service, _dir) = setup().await;
+        let guard = FileSyncSessionGuard::new();
+        let (emit, _events) = mock_emitter();
+        let peer = PeerIdentity { id: "peer-wire".to_string(), device_id: None };
+        let _held_lease = guard.try_acquire(&peer.id).expect("first reservation should succeed");
+        let inbound =
+            FileSyncInbound::new(emit, service, metadata_service, log_repo, guard, test_transfer());
+
+        let (peer_io, local_io) = tokio::io::duplex(1024);
+        inbound.handle(&peer, Box::new(local_io), Box::new(tokio::io::empty())).await.unwrap();
+
+        let mut peer_reader = framed_reader(Box::new(peer_io));
+        let reply = read_or_busy::<FileWantList>(&mut peer_reader).await;
+        assert!(matches!(
+            reply,
+            Err(P2pError::StreamFailed(message)) if message.starts_with("peer busy")
+        ));
+    }
+
+    #[tokio::test]
+    async fn outbound_reports_busy_and_logs_it_when_the_peer_rejects_the_session() {
+        let (log_repo, service, metadata_service, _dir) = setup().await;
+        let (emit, events) = mock_emitter();
+        let peer = PeerIdentity { id: "peer-rejects".to_string(), device_id: None };
+        let outbound = FileSyncOutbound::new(
+            emit,
+            service,
+            metadata_service,
+            log_repo.clone(),
+            FileSyncSessionGuard::new(),
+            test_transfer(),
+        );
+
+        let (peer_io, local_io) = tokio::io::duplex(1024);
+        write_session_busy(Box::new(peer_io)).await;
+        let result =
+            outbound.handle(&peer, Box::new(tokio::io::sink()), Box::new(local_io)).await;
+
+        assert!(result.is_err());
+        let recorded = events.lock().unwrap().clone();
+        let (_, data) = recorded
+            .iter()
+            .find(|(name, _)| name == "sync:files:error")
+            .expect("should have emitted sync:files:error");
+        let payload: serde_json::Value = serde_json::from_str(data).unwrap();
+        assert_eq!(payload["code"], "busy");
+
+        let recent = log_repo.find_recent(10).await.unwrap();
+        assert_eq!(recent.len(), 1);
+        assert_eq!(recent[0].kind, "files");
+        assert_eq!(recent[0].status, "error");
+    }
 }

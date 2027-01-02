@@ -66,3 +66,63 @@ impl CategoryRepository {
         Ok(map)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::utils::setup_test_db::{insert_comic_directory, setup_test_db_with_comic};
+
+    /// Comics 1 and 2 bookmarked as "Reading" and "Done".
+    async fn setup() -> (CategoryRepository, i64, i64) {
+        let pool = setup_test_db_with_comic().await;
+        insert_comic_directory(&pool, 2, "Other", "/other").await;
+        let repo = CategoryRepository::new(pool);
+        let mut ids = Vec::new();
+
+        for (comic_id, name, color) in [(1, "Reading", 10), (2, "Done", 20)] {
+            let category = Category { id: None, name: name.to_string(), color };
+            let category_id = repo.base.insert(&category).await.unwrap().id.unwrap();
+            let link =
+                ComicCategory { id: None, comic_directory_fk: comic_id, category_id };
+            repo.comic_category_base.insert(&link).await.unwrap();
+            ids.push(category_id);
+        }
+
+        (repo, ids[0], ids[1])
+    }
+
+    #[tokio::test]
+    async fn bookmarks_are_keyed_by_comic() {
+        let (repo, reading, done) = setup().await;
+
+        let bookmarks = repo.get_all_comic_bookmarks().await.unwrap();
+
+        assert_eq!(bookmarks.len(), 2);
+        assert_eq!(bookmarks[&1].id, Some(reading));
+        assert_eq!(bookmarks[&1].name, "Reading");
+        assert_eq!(bookmarks[&2].id, Some(done));
+        assert_eq!(bookmarks[&2].color, 20);
+    }
+
+    #[tokio::test]
+    async fn removing_a_bookmark_leaves_the_other_comics_alone() {
+        let (repo, _, done) = setup().await;
+
+        repo.remove_category_from_comic(1).await.unwrap();
+
+        assert!(repo.get_comic_category(1).await.unwrap().is_none());
+        assert_eq!(repo.get_comic_category(2).await.unwrap().unwrap().id, Some(done));
+        assert_eq!(repo.base.count().await.unwrap(), 2);
+    }
+
+    #[tokio::test]
+    async fn deleting_a_category_cascades_to_its_assignments_only() {
+        let (repo, reading, _) = setup().await;
+
+        repo.base.delete(reading).await.unwrap();
+
+        let links = repo.comic_category_base.find_all().await.unwrap();
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].comic_directory_fk, 2);
+    }
+}

@@ -239,4 +239,33 @@ mod tests {
             assert!(result.is_empty());
         }
     }
+
+
+    #[tokio::test]
+    async fn test_sorting_by_last_updated_and_filtering_without_metadata() {
+        let (pool, repo) = setup().await;
+        insert_comic_directory(&pool, 1, "Old", "/Old").await;
+        insert_comic_directory(&pool, 2, "New", "/New").await;
+        sqlx::query("UPDATE comic_directory SET last_modified = id * 100")
+            .execute(&pool)
+            .await
+            .unwrap();
+        insert_comic_metadata(&pool, 1, 1, "Old").await;
+        sqlx::query("UPDATE comic_metadata SET sync_source = 'AniList' WHERE id = 1")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let names = |views: Vec<ComicSummaryView>| {
+            views.into_iter().map(|view| view.folder_name).collect::<Vec<_>>()
+        };
+        let ascending = repo.find_all_sorted(SortCriteria::LastUpdatedAsc, false, None).await;
+        assert_eq!(names(ascending.unwrap()), ["Old", "New"]);
+        let descending = repo.find_all_sorted(SortCriteria::LastUpdatedDesc, false, None).await;
+        assert_eq!(names(descending.unwrap()), ["New", "Old"]);
+
+        let source = Some("no_metadata".to_string());
+        let unsynced = repo.find_all_sorted(SortCriteria::TitleAsc, false, source).await;
+        assert_eq!(names(unsynced.unwrap()), ["New"]);
+    }
 }
