@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
     future::Future,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use futures::stream::{self, StreamExt};
@@ -61,6 +61,17 @@ pub struct ComicScannerService {
 
 const PDF_CONVERSION_CONCURRENCY: usize = 3;
 
+/// What a scan found on disk, and the paths it could not read.
+struct ScannedLibrary {
+    entries: Vec<DirectoryEntry>,
+    unreadable: Vec<PathBuf>,
+}
+
+/// Whether everything below `path` was read, so what is missing there really left the disk.
+fn is_fully_read(unreadable: &[PathBuf], path: &Path) -> bool {
+    !unreadable.iter().any(|blocked| path.starts_with(blocked) || blocked.starts_with(path))
+}
+
 impl ComicScannerService {
     pub fn new(root: PathBuf, pool: sqlx::SqlitePool) -> Self {
         Self {
@@ -84,7 +95,7 @@ impl ComicScannerService {
         self.path_guard.execute(&path, |_guard_path| -> Result<(), String> { Ok(()) })?;
 
         let templates = self.template_repo.base.find_all().await?;
-        let mut entries = self.collect_entries(path).await?;
+        let ScannedLibrary { mut entries, unreadable } = self.collect_entries(path).await?;
         entries.sort_by_key(|entry| entry.directory.clone());
 
         let indexed: Vec<ComicDirectory> = self.comic_repo.base.find_all().await?;
@@ -92,7 +103,9 @@ impl ComicScannerService {
             entries.iter().map(|entry| entry.directory.to_string_lossy().to_string()).collect();
 
         for comic in &indexed {
-            if !discovered_paths.contains(&comic.path) {
+            if !discovered_paths.contains(&comic.path)
+                && is_fully_read(&unreadable, Path::new(&comic.path))
+            {
                 self.comic_repo.base.delete(comic.id).await?;
             }
         }
@@ -158,7 +171,8 @@ impl ComicScannerService {
         self.path_guard.execute(&path, |_guard_path| -> Result<(), String> { Ok(()) })?;
 
         let templates = self.template_repo.base.find_all().await?;
-        let mut discovered = self.collect_entries(path).await?;
+        let ScannedLibrary { entries: mut discovered, unreadable } =
+            self.collect_entries(path).await?;
         discovered.sort_by_key(|entry| entry.directory.clone());
 
         // Converts all PDFs from all directories in parallel before the scan
@@ -174,7 +188,9 @@ impl ComicScannerService {
             discovered.iter().map(|entry| entry.directory.to_string_lossy().to_string()).collect();
 
         for comic in &indexed {
-            if !discovered_paths.contains(&comic.path) {
+            if !discovered_paths.contains(&comic.path)
+                && is_fully_read(&unreadable, Path::new(&comic.path))
+            {
                 self.comic_repo.base.delete(comic.id).await?;
             }
         }
@@ -247,7 +263,7 @@ impl ComicScannerService {
         self.path_guard.execute(&path, |_guard_path| -> Result<(), String> { Ok(()) })?;
 
         let templates = self.template_repo.base.find_all().await?;
-        let mut entries = self.collect_entries(path).await?;
+        let ScannedLibrary { mut entries, unreadable } = self.collect_entries(path).await?;
         entries.sort_by_key(|entry| entry.directory.clone());
 
         let indexed: Vec<ComicDirectory> = self.comic_repo.base.find_all().await?;
@@ -255,7 +271,9 @@ impl ComicScannerService {
             entries.iter().map(|entry| entry.directory.to_string_lossy().to_string()).collect();
 
         for comic in &indexed {
-            if !discovered_paths.contains(&comic.path) {
+            if !discovered_paths.contains(&comic.path)
+                && is_fully_read(&unreadable, Path::new(&comic.path))
+            {
                 self.comic_repo.base.delete(comic.id).await?;
             }
         }
@@ -279,18 +297,23 @@ impl ComicScannerService {
             let repo_clone = repository.clone();
             let volume_repo = &self.volume_repo;
             let comic_id = path_hash(&entry.directory);
+            let fully_read = is_fully_read(&unreadable, &entry.directory);
             let is_comic = match self
                 .process_entry(entry, &templates, true, |comic| async move {
                     let saved = repo_clone.upsert_scanned(&comic).await?;
-                    volume_repo.delete_keeping_chapters(saved.id).await?;
+                    if fully_read {
+                        volume_repo.delete_keeping_chapters(saved.id).await?;
+                    }
                     Ok(saved)
                 })
                 .await
             {
                 Ok(Some(discovered_ids)) => {
-                    self.chapter_scanner
-                        .reconcile_removed(comic_id, &discovered_ids.into_iter().collect())
-                        .await?;
+                    if fully_read {
+                        self.chapter_scanner
+                            .reconcile_removed(comic_id, &discovered_ids.into_iter().collect())
+                            .await?;
+                    }
                     true
                 },
                 Ok(None) => false,
@@ -334,7 +357,7 @@ impl ComicScannerService {
         self.path_guard.execute(&path, |_guard_path| -> Result<(), String> { Ok(()) })?;
 
         let templates = self.template_repo.base.find_all().await?;
-        let mut entries = self.collect_entries(path).await?;
+        let ScannedLibrary { mut entries, unreadable } = self.collect_entries(path).await?;
         entries.sort_by_key(|entry| entry.directory.clone());
 
         self.pre_convert_all_pdfs(&entries, &mut on_converting).await;
@@ -342,6 +365,7 @@ impl ComicScannerService {
         let repository = self.comic_repo.clone();
         let mut processed_paths: Vec<String> = vec![];
         let mut discovered_chapter_ids: HashSet<i64> = HashSet::new();
+        let mut fully_read = unreadable.is_empty();
 
         for entry in entries {
             let directory_path = entry.directory.to_string_lossy().to_string();
@@ -373,6 +397,7 @@ impl ComicScannerService {
                         directory_path,
                         processing_error
                     );
+                    fully_read = false;
                     false
                 },
             };
@@ -383,23 +408,24 @@ impl ComicScannerService {
             }
         }
 
-        self.chapter_scanner.reconcile_removed(comic_id, &discovered_chapter_ids).await?;
+        // A chapter that could not be read is not a deleted chapter.
+        if fully_read {
+            self.chapter_scanner.reconcile_removed(comic_id, &discovered_chapter_ids).await?;
+        }
 
         Ok(())
     }
 
     /// Recursively collects directory entries through the ScannerEngine.
-    async fn collect_entries(&self, path: PathBuf) -> Result<Vec<DirectoryEntry>, ComicError> {
+    ///
+    /// Fails when `path` itself cannot be read, so callers never take it for an empty library.
+    async fn collect_entries(&self, path: PathBuf) -> Result<ScannedLibrary, ComicError> {
         let (tx, mut rx) = mpsc::channel(32);
         let scanner = ScannerEngine { max_depth: None };
 
-        tokio::spawn(async move {
+        let scan = tokio::spawn(async move {
             let guard = ScannerGuard::new();
-            if let Err(error) =
-                scanner.scan(path, tx, move |entry_path| guard.is_allowed(entry_path).is_ok()).await
-            {
-                tracing::error!("Scanner engine failure: {}", error);
-            }
+            scanner.scan(path, tx, move |entry_path| guard.is_allowed(entry_path).is_ok()).await
         });
 
         let mut entries = Vec::new();
@@ -407,7 +433,12 @@ impl ComicScannerService {
             entries.push(entry);
         }
 
-        Ok(entries)
+        let unreadable = scan
+            .await
+            .map_err(|error| ComicError::SystemFailure(format!("Library scan stopped: {error}")))?
+            .map_err(ComicError::Io)?;
+
+        Ok(ScannedLibrary { entries, unreadable })
     }
 
     /// Processes a single directory entry, classifying files and converting PDFs.
@@ -800,7 +831,10 @@ mod tests {
                 volume_archive_repo::VolumeRepository,
             },
         },
-        tests::utils::setup_test_db::{reset_comics_last_modified, setup_test_db},
+        tests::utils::{
+            setup_test_db::{reset_comics_last_modified, setup_test_db},
+            unreadable_dir::UnreadableDir,
+        },
     };
 
     async fn setup(root: &TempDir) -> (ComicScannerService, sqlx::SqlitePool) {
@@ -1316,6 +1350,108 @@ mod tests {
         let comic = ComicRepository::new(pool.clone()).find_by_id(comic_id).await.unwrap().unwrap();
         service.rescan_comic(comic, |_| {}, |_| {}).await.unwrap();
         assert_user_data_is_kept(&pool, comic_id).await;
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_library_folder_fails_the_scan_and_keeps_everything() {
+        let root = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        create_comic_dir(&root, "Berserk", &["Ch. 1.cbz"]).await;
+        let path = root.path().to_path_buf();
+        service.refresh_library(path.clone(), |_| {}, |_| {}).await.unwrap();
+        let (comic_id, _) = seed_user_data(&pool, "Berserk", "Ch. 1").await;
+
+        let locked = UnreadableDir::new(root.path());
+        let refreshed = service.refresh_library(path.clone(), |_| {}, |_| {}).await;
+        let scanned = service.incremental_scan(path.clone(), |_| {}, |_| {}).await;
+        let rebuilt = service.rebuild_library(path, |_| {}, |_| {}).await;
+        drop(locked);
+
+        assert_eq!(count_comics(&pool).await, 1, "the comic was removed");
+        assert_user_data_is_kept(&pool, comic_id).await;
+        assert!(refreshed.is_err());
+        assert!(scanned.is_err());
+        assert!(rebuilt.is_err());
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_comic_folder_keeps_its_comic_and_removes_only_what_vanished() {
+        let root = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        let berserk = create_comic_dir(&root, "Berserk", &["Ch. 1.cbz"]).await;
+        let path = root.path().to_path_buf();
+        service.refresh_library(path.clone(), |_| {}, |_| {}).await.unwrap();
+        let (comic_id, _) = seed_user_data(&pool, "Berserk", "Ch. 1").await;
+
+        for scan in ["refresh", "incremental", "rebuild"] {
+            let vanished = create_comic_dir(&root, "Vinland Saga", &["Ch. 1.cbz"]).await;
+            service.refresh_library(path.clone(), |_| {}, |_| {}).await.unwrap();
+            assert_eq!(count_comics(&pool).await, 2);
+            fs::remove_dir_all(vanished).await.unwrap();
+
+            let locked = UnreadableDir::new(&berserk);
+            match scan {
+                "refresh" => service.refresh_library(path.clone(), |_| {}, |_| {}).await.unwrap(),
+                "incremental" => {
+                    service.incremental_scan(path.clone(), |_| {}, |_| {}).await.unwrap()
+                },
+                _ => service.rebuild_library(path.clone(), |_| {}, |_| {}).await.unwrap(),
+            }
+            drop(locked);
+
+            assert_eq!(count_comics(&pool).await, 1, "wrong comics after {scan}");
+            assert_user_data_is_kept(&pool, comic_id).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_volume_keeps_its_chapters() {
+        let root = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        create_comic_dir(&root, "Berserk", &["Ch. 1.cbz"]).await;
+        let volume = create_volume_dir(&root, "Berserk", "Vol. 01", &["Ch. 2.cbz"]).await;
+        sqlx::query(include_str!(
+            "../../../infra/db/migrations/seeds/001_seed_chapter_template.sql"
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let path = root.path().to_path_buf();
+        service.refresh_library(path.clone(), |_| {}, |_| {}).await.unwrap();
+        assert_eq!(count_chapters(&pool).await, 2);
+        let (comic_id, _) = seed_user_data(&pool, "Berserk", "Ch. 2").await;
+        let comic = ComicRepository::new(pool.clone()).find_by_id(comic_id).await.unwrap().unwrap();
+
+        let locked = UnreadableDir::new(&volume);
+        service.rescan_comic(comic, |_| {}, |_| {}).await.unwrap();
+        assert_eq!(count_chapters(&pool).await, 2, "the rescan removed a chapter");
+        service.rebuild_library(path, |_| {}, |_| {}).await.unwrap();
+        drop(locked);
+
+        assert_eq!(count_chapters(&pool).await, 2, "the rebuild removed a chapter");
+        assert_user_data_is_kept(&pool, comic_id).await;
+        let without_volume: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM chapter_archive WHERE volume_fk IS NULL")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(without_volume, 1, "the chapter left its volume");
+    }
+
+    #[tokio::test]
+    async fn rescanning_an_unreadable_comic_fails_and_keeps_its_chapters() {
+        let root = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        let dir = create_comic_dir(&root, "Berserk", &["Ch. 1.cbz"]).await;
+        service.refresh_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+        let comic = find_comic_by_name(&pool, "Berserk").await;
+
+        let locked = UnreadableDir::new(&dir);
+        let rescanned = service.rescan_comic(comic, |_| {}, |_| {}).await;
+        drop(locked);
+
+        assert_eq!(count_chapters(&pool).await, 1, "the chapter was removed");
+        assert!(rescanned.is_err());
     }
 
     #[tokio::test]
