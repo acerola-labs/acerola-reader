@@ -8,10 +8,8 @@ Acerola is a manga and comic reader for Android, made for local collections. Poi
 
 ## Preview
 
-> The app is available in English. The screenshots below still show it in Portuguese.
-
 <p align="center">
-  <img src="../../docs/github/ptbr/showcase/android-solo.png" alt="Acerola Reader on Android" width="80%">
+  <img src="../../docs/github/en/showcase/android-solo.png" alt="Acerola Reader on Android" width="80%">
 </p>
 
 ---
@@ -21,21 +19,21 @@ Acerola is a manga and comic reader for Android, made for local collections. Poi
 <table>
   <tr>
     <td rowspan="2" valign="top" align="center">
-      <img src="../../docs/github/ptbr/prints/android/reader.png" width="260" style="display:block;"><br>
+      <img src="../../docs/github/en/prints/android/reader.png" width="260" style="display:block;"><br>
       <sub><b>Reader</b></sub>
     </td>
     <td align="center">
-      <img src="../../docs/github/ptbr/prints/android/library.png" width="140"><br>
+      <img src="../../docs/github/en/prints/android/library.png" width="140"><br>
       <sub><b>Library</b></sub>
     </td>
     <td align="center">
-      <img src="../../docs/github/ptbr/prints/android/history.png" width="140"><br>
+      <img src="../../docs/github/en/prints/android/history.png" width="140"><br>
       <sub><b>History</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <img src="../../docs/github/ptbr/prints/android/settings.png" width="140"><br>
+      <img src="../../docs/github/en/prints/android/settings.png" width="140"><br>
       <sub><b>Settings</b></sub>
     </td>
     <td></td>
