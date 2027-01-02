@@ -8,8 +8,28 @@ Cada mudança entra em `## Não lançado` no mesmo PR que a faz. Na `release/X.Y
 
 ## Não lançado
 
+## 1.3.0 · 2 jan 2027
+
+### Corrigido
+
+- **Histórico do Android não entrava no desktop (`abb23dad`):** o `chapter_sort` e a data da leitura
+  usavam formatos diferentes nos dois apps.
+  - **Como:** `chapter_sort` sem zeros à esquerda e datas em milissegundos, como no Android. As
+    migrações 22 e 23 convertem o que já está no banco.
+- **Pedidos do outro aparelho sem resposta (`4dd08ef8`):** a `acerola-p2p` 1.1.3 também escuta os
+  pedidos nas conexões que ela mesma inicia.
+- **Reconstruir a biblioteca apagava o histórico (`75352a1d`):** agora ele e as opções do quadrinho
+  são mantidos. O mesmo commit valida os nomes recebidos de outro aparelho.
+- **Pasta ilegível contava como vazia (`b6a70163`):** os quadrinhos e o histórico dela eram apagados.
+- **Telas abrem no topo e o histórico não pisca ao sincronizar (`7ff1c676`).**
+
 ### Mudado
 
+- **Capas do outro aparelho (`a5469715`):** vão em miniatura, ficam em disco e são pedidas 8 por vez.
+- **Dependências (`de9d2268`, `c996958b`):** SvelteKit 3, Storybook 11, Vitest 5, WebdriverIO 10 e as
+  majors do Rust (sqlx 0.9, reqwest, aes-gcm, keyring).
+- **`acerola-p2p` por tag git (`eb225765`):** sai do repositório próprio, com iroh 1.7.
+- **Arquivos do mesmo assunto em pastas (`53efb821`):** no lugar de prefixo no nome.
 - **Ícone maior no Windows:** o fundo ocupa o quadro inteiro (era 80%) e a acerola cresceu 30%.
   - **Por quê:** o ícone usava a arte de macOS, com margem em volta, e na barra de tarefas ficava
     menor que os outros apps.
