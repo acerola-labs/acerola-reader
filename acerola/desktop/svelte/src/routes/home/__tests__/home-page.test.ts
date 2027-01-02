@@ -10,10 +10,12 @@ import type {
 	ComicSummaryPayload,
 	ComicSummaryItemPayload
 } from '#lib/contracts/home/home.payloads.ts';
-import { _resetComicSummaryState } from '#lib/hooks/store/use-comic-summary.svelte.ts';
-import { _resetComicSelectionState } from '#lib/hooks/store/use-comic-selection.svelte.ts';
-import { _resetBookmarksState } from '#lib/hooks/store/use-bookmarks.svelte.ts';
+import { _resetComicSummaryState } from '#lib/hooks/comic/use-comic-summary.svelte.ts';
+import { _resetComicSelectionState } from '#lib/hooks/comic/use-comic-selection.svelte.ts';
+import { _resetBookmarksState } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
 import HomePage from '../+page.svelte';
+import { createSyncLog } from '../../../../tests/harness/state/sync-log.svelte';
+import { m } from '#lib/paraglide/messages.js';
 
 const { mockGoto } = vi.hoisted(() => ({ mockGoto: vi.fn() }));
 
@@ -250,5 +252,146 @@ describe('home +page', () => {
 
 		await tick();
 		expect(toast.success).not.toHaveBeenCalled();
+	});
+
+	const liveEntry = (status: 'started' | 'complete' | 'error', id: number) => ({
+		id,
+		peerId: 'peer-1',
+		kind: 'comic',
+		status,
+		message: 'peer-1',
+		timestamp: Date.now()
+	});
+
+	it('offers a retry when the first fetch fails', async () => {
+		const user = userEvent.setup();
+		renderHomePage();
+		await waitFor(() => expect(listenCallbacks.has(HOME_EVENTS.homeError)).toBe(true));
+		listenCallbacks.get(HOME_EVENTS.homeError)?.({
+			payload: { errorType: 'Unknown', message: 'boom' }
+		});
+
+		const retry = await screen.findByRole('button', { name: m['pages.home.error.retry']() });
+		mockInvoke.mockClear();
+		listenCallbacks.clear();
+		await user.click(retry);
+
+		await waitFor(() =>
+			expect(mockInvoke).toHaveBeenCalledWith(
+				HOME_COMMANDS.getComicSummarySorted,
+				expect.anything()
+			)
+		);
+		await emitSummary(summaryPayload());
+		expect(await screen.findByText('Acerola')).toBeInTheDocument();
+	});
+
+	it('announces a sync that starts', async () => {
+		const { toast } = await import('svelte-sonner');
+		renderHomePage({ log: [liveEntry('started', 201)] });
+
+		await waitFor(() =>
+			expect(toast.loading).toHaveBeenCalledWith(expect.any(String), {
+				id: 'sync-comic-peer-1'
+			})
+		);
+	});
+
+	/** Renders Home with a log the test can feed after mount. */
+	function renderWithLiveLog() {
+		const live = createSyncLog();
+		const sync = networkSyncStub();
+		Object.defineProperty(sync, 'log', { get: () => live.log });
+		render(HomePage, {
+			context: new Map<symbol, unknown>([
+				[CONTEXT_KEYS.activeComic, new ActiveComicState()],
+				[CONTEXT_KEYS.networkSync, sync]
+			])
+		});
+		return live;
+	}
+
+	it.each([
+		['complete', 202, 'success'],
+		['error', 203, 'error']
+	] as const)(
+		'reports a sync that ends as %s and reloads the library',
+		async (status, id, kind) => {
+			const { toast } = await import('svelte-sonner');
+			const live = renderWithLiveLog();
+			await emitSummary(summaryPayload());
+			await screen.findByText('Acerola');
+			mockInvoke.mockClear();
+
+			live.push(liveEntry(status, id));
+
+			await waitFor(() =>
+				expect(toast[kind]).toHaveBeenCalledWith(
+					expect.any(String),
+					expect.objectContaining({ id: 'sync-comic-peer-1' })
+				)
+			);
+			await waitFor(() =>
+				expect(mockInvoke).toHaveBeenCalledWith(
+					HOME_COMMANDS.getComicSummarySorted,
+					expect.anything()
+				)
+			);
+		}
+	);
+
+	async function selectTheComic() {
+		const user = userEvent.setup();
+		renderHomePage();
+		await emitSummary(summaryPayload());
+		await screen.findByText('Acerola');
+		await user.click(
+			document
+				.querySelector('svg.lucide-more-vertical, svg.lucide-ellipsis-vertical')!
+				.closest('button')!
+		);
+		return user;
+	}
+
+	it('hides the selected comics after confirmation', async () => {
+		const { toast } = await import('svelte-sonner');
+		setupInvokeMock({ [HOME_COMMANDS.updateComicsVisibility]: 1 });
+		const user = await selectTheComic();
+
+		await user.click(
+			await screen.findByRole('button', {
+				name: m['pages.home.selection.actionsButton']({ count: 1 })
+			})
+		);
+		await user.click(
+			await screen.findByRole('button', { name: m['pages.home.actions.hide']() })
+		);
+		// The confirm button has the same label as the action row behind it.
+		await screen.findByText(m['pages.home.actions.hideConfirm.title']());
+		await user.click(
+			screen
+				.getAllByRole('button', { name: m['pages.home.actions.hideConfirm.action']() })
+				.at(-1)!
+		);
+
+		expect(mockInvoke).toHaveBeenCalledWith(HOME_COMMANDS.updateComicsVisibility, {
+			ids: ['dir-1'],
+			hidden: true
+		});
+		await waitFor(() =>
+			expect(toast.success).toHaveBeenCalledWith(m['pages.home.toast.hidden']({ count: 1 }))
+		);
+	});
+
+	it('leaves selection mode on cancel', async () => {
+		const user = await selectTheComic();
+
+		await user.click(
+			await screen.findByRole('button', { name: m['pages.home.selection.cancel']() })
+		);
+
+		expect(
+			screen.getByRole('button', { name: m['pages.home.browseRemoteButton']() })
+		).toBeInTheDocument();
 	});
 });

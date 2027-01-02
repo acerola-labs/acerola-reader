@@ -286,16 +286,40 @@ class FileSyncProviderImpl
             return writeHandle
         }
 
+        /**
+         * Gives the verified temp file its final name in place of [current], which is only set aside
+         * until then and comes back if anything fails. The name is checked too: a provider may accept
+         * the rename and pick another name.
+         */
+        private fun replaceWithReceived(
+            writeHandle: WriteHandle,
+            current: List<DocumentFile>,
+        ): Boolean {
+            val setAside = mutableListOf<Pair<DocumentFile, String>>()
+            val placed =
+                current.all { file ->
+                    val name = file.name ?: return@all false
+                    writeHandle.comicFolder.findFile(name + REPLACED_SUFFIX)?.delete()
+                    file.renameTo(name + REPLACED_SUFFIX).also { if (it) setAside.add(file to name) }
+                } && writeHandle.tempFile.renameTo(writeHandle.fileName) && writeHandle.tempFile.name == writeHandle.fileName
+
+            if (!placed) {
+                writeHandle.tempFile.delete()
+                setAside.forEach { (file, name) -> file.renameTo(name) }
+                return false
+            }
+
+            setAside.forEach { (file, _) -> file.delete() }
+            return true
+        }
+
         override fun finalizeChapterWrite(handle: Long): Boolean =
             runBlocking {
                 val writeHandle = finalizeAndVerifyChecksum(handle) ?: return@runBlocking false
                 val target = writeHandle.target as? WriteTarget.Chapter ?: return@runBlocking false
 
-                writeHandle.comicFolder.findFile(writeHandle.fileName)?.delete()
-                if (!writeHandle.tempFile.renameTo(writeHandle.fileName)) {
-                    writeHandle.tempFile.delete()
-                    return@runBlocking false
-                }
+                val current = writeHandle.comicFolder.findFile(writeHandle.fileName)
+                if (!replaceWithReceived(writeHandle, listOfNotNull(current))) return@runBlocking false
 
                 val finalFile = writeHandle.comicFolder.findFile(writeHandle.fileName) ?: writeHandle.tempFile
                 registerSyncedChapter(
@@ -491,18 +515,9 @@ class FileSyncProviderImpl
                     return false
                 }
 
-            // Cleans up any pre-existing cover/banner before writing the new one — same orphan
-            // cleanup `CoverSaver`/`BannerSaver` already do for the manual metadata flow.
-            writeHandle.comicFolder.listFiles().forEach { file ->
-                val name = file.name ?: return@forEach
-                val matches = if (media == MediaFile.COVER) MediaFile.isCover(name) else MediaFile.isBanner(name)
-                if (matches) file.delete()
-            }
-
-            if (!writeHandle.tempFile.renameTo(writeHandle.fileName)) {
-                writeHandle.tempFile.delete()
-                return false
-            }
+            // Only the exact names the app writes: a loose image such as `001.jpg` belongs to the user.
+            val current = writeHandle.comicFolder.listFiles().filter { media.matches(it.name.orEmpty()) }
+            if (!replaceWithReceived(writeHandle, current)) return false
 
             val finalFile = writeHandle.comicFolder.findFile(writeHandle.fileName) ?: writeHandle.tempFile
             val savedUri = finalFile.uri.toString()
@@ -526,15 +541,11 @@ class FileSyncProviderImpl
                     return false
                 }
 
-            writeHandle.comicFolder
-                .listFiles()
-                .filter { it.isFile && it.name?.equals(writeHandle.fileName, ignoreCase = true) == true }
-                .forEach { it.delete() }
-
-            if (!writeHandle.tempFile.renameTo(writeHandle.fileName)) {
-                writeHandle.tempFile.delete()
-                return false
-            }
+            val current =
+                writeHandle.comicFolder
+                    .listFiles()
+                    .filter { it.isFile && it.name?.equals(writeHandle.fileName, ignoreCase = true) == true }
+            if (!replaceWithReceived(writeHandle, current)) return false
 
             // Best effort: the file was already persisted successfully even if the
             // metadata reprocessing fails — same stance as Desktop
@@ -559,5 +570,6 @@ class FileSyncProviderImpl
             private const val EXTRA_KIND_BANNER = "banner"
             private const val EXTRA_KIND_COMIC_INFO = "comic_info"
             private const val COMIC_INFO_FILE_NAME = "ComicInfo.xml"
+            private const val REPLACED_SUFFIX = ".acerola-old"
         }
     }

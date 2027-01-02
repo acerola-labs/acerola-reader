@@ -8,7 +8,7 @@
 	export type AcerolaButtonIconTone = 'accent' | 'destructive' | 'success' | 'muted';
 
 	// hover:brightness-110 is the same mechanism used on the AcerolaHeroButton/
-	// AcerolaAccordionCard/AcerolaToggleCard icon — works the same for any bg color, without
+	// AcerolaAccordionCard icon — works the same for any bg color, without
 	// needing a /85 variant per tone. `!` (important) on the base bg/text is required because
 	// `tailwind-merge` doesn't know this project's custom color tokens (accent-hero, chart-N,
 	// destructive-foreground) — without it, a combined `ui.variant` (e.g. `outline` has its

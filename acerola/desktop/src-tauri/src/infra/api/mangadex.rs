@@ -165,3 +165,69 @@ pub struct ChapterAttributes {
     pub pages: Option<i32>,
     pub version: Option<i32>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_manga_data_with_renamed_fields() {
+        let response: MangadexResponse<MangaData> = serde_json::from_str(
+            r#"{"result":"ok","response":"collection","limit":10,"offset":0,"total":1,"data":[{
+                "id":"abc","type":"manga",
+                "attributes":{
+                    "title":{"en":"Berserk"},
+                    "altTitles":[{"ja":"alt"}],
+                    "isLocked":true,
+                    "status":"ongoing",
+                    "latestUploadedChapter":"chapter-id"
+                },
+                "relationships":[{"id":"r1","type":"cover_art","attributes":{"fileName":"c.jpg"}}]
+            }]}"#,
+        )
+        .unwrap();
+
+        let manga = &response.data[0];
+        assert_eq!(manga.kind, "manga");
+        assert_eq!(manga.attributes.title["en"], "Berserk");
+        assert_eq!(manga.attributes.alt_titles.len(), 1);
+        assert!(manga.attributes.is_locked);
+        assert_eq!(manga.attributes.latest_uploaded_chapter.as_deref(), Some("chapter-id"));
+        assert!(manga.attributes.description.is_empty() && manga.attributes.tags.is_empty());
+        let cover = manga.relationships[0].attributes.as_ref().unwrap();
+        assert_eq!(cover.file_name.as_deref(), Some("c.jpg"));
+    }
+
+    #[test]
+    fn error_body_without_data_parses_as_an_empty_list() {
+        let response: MangadexResponse<MangaData> =
+            serde_json::from_str(r#"{"result":"error","response":"error"}"#).unwrap();
+
+        assert_eq!(response.result, "error");
+        assert!(response.data.is_empty());
+        assert_eq!(response.total, None);
+    }
+
+    #[test]
+    fn parses_chapter_data_with_camel_case_attributes() {
+        let chapter: ChapterData = serde_json::from_str(
+            r#"{"id":"c1","type":"chapter","attributes":{
+                "chapter":"12.5","translatedLanguage":"pt-br","externalUrl":null,"pages":20
+            }}"#,
+        )
+        .unwrap();
+
+        assert_eq!(chapter.attributes.chapter.as_deref(), Some("12.5"));
+        assert_eq!(chapter.attributes.translated_language.as_deref(), Some("pt-br"));
+        assert_eq!(chapter.attributes.pages, Some(20));
+        assert!(chapter.relationships.is_empty());
+    }
+
+    #[test]
+    fn cover_url_joins_manga_id_and_file_name() {
+        assert_eq!(
+            MangadexClient::get_cover_url("abc", "c.jpg"),
+            "https://uploads.mangadex.org/covers/abc/c.jpg"
+        );
+    }
+}

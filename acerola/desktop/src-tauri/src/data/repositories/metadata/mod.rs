@@ -81,8 +81,8 @@ impl MetadataRepository {
     }
 
     /// Fully removes a comic's synced metadata: the main record in `comic_metadata`
-    /// and every child table (authors and external sources). The FK cascade does not
-    /// run at runtime (see the comment in `VolumeRepository::delete_by_comic`), so each
+    /// and every child table (authors and external sources). Not left to
+    /// the FK cascade (see the comment in `VolumeRepository::delete_by_comic`), so each
     /// child table must be cleared explicitly before deleting the parent record. No-op if
     /// the comic never had synced metadata.
     pub async fn delete_by_comic_id(&self, comic_directory_fk: i64) -> Result<(), DbError> {
@@ -170,5 +170,47 @@ mod tests {
 
         let not_found = repo.get_comic_metadata_by_comic_id(123).await.unwrap();
         assert!(not_found.is_none());
+    }
+
+
+    #[tokio::test]
+    async fn delete_by_comic_id_removes_every_child_row_of_that_comic_only() {
+        let pool = setup_test_db_with_comic().await;
+        sqlx::query("PRAGMA foreign_keys = OFF").execute(&pool).await.unwrap();
+        let repo = MetadataRepository::new(pool);
+
+        for id in [1, 2] {
+            let metadata =
+                ComicMetadata { id, comic_directory_fk: Some(id), ..fake_comic_metadata() };
+            repo.comic_repo.insert(&metadata).await.unwrap();
+            let author = AuthorMetadata {
+                id,
+                name: "Miura".to_string(),
+                r#type: "writer".to_string(),
+                comic_metadata_fk: id,
+            };
+            repo.author_repo.insert(&author).await.unwrap();
+            let source = AnilistSource {
+                id,
+                anilist_id: id,
+                average_score: Some(90),
+                popularity: None,
+                trending: None,
+                cover_image: None,
+                banner_image: None,
+                comic_metadata_fk: id,
+            };
+            repo.anilist_repo.insert(&source).await.unwrap();
+        }
+
+        repo.delete_by_comic_id(1).await.unwrap();
+        repo.delete_by_comic_id(999).await.unwrap();
+
+        assert!(repo.get_comic_metadata_by_comic_id(1).await.unwrap().is_none());
+        assert!(repo.get_author_metadata_by_comic_metadata_id(1).await.unwrap().is_empty());
+        assert!(repo.get_anilist_source_by_comic_metadata_id(1).await.unwrap().is_none());
+        assert!(repo.get_comic_metadata_by_comic_id(2).await.unwrap().is_some());
+        assert_eq!(repo.get_author_metadata_by_comic_metadata_id(2).await.unwrap().len(), 1);
+        assert!(repo.get_anilist_source_by_comic_metadata_id(2).await.unwrap().is_some());
     }
 }

@@ -3,8 +3,8 @@ import { BOOKMARKS_COMMANDS } from '../../svelte/src/lib/contracts/bookmarks/boo
 import { HISTORY_COMMANDS } from '../../svelte/src/lib/contracts/history/history.commands';
 import { HOME_COMMANDS } from '../../svelte/src/lib/contracts/home/home.commands';
 import { HOME_EVENTS } from '../../svelte/src/lib/contracts/home/home.events';
-import { LIBRARY_COMMANDS } from '../../svelte/src/lib/contracts/library/chapter.commands';
-import { LIBRARY_EVENTS } from '../../svelte/src/lib/contracts/library/chapter.events';
+import { LIBRARY_COMMANDS } from '../../svelte/src/lib/contracts/library/chapter/chapter.commands';
+import { LIBRARY_EVENTS } from '../../svelte/src/lib/contracts/library/chapter/chapter.events';
 import { READER_COMMANDS } from '../../svelte/src/lib/contracts/reader/reader.commands';
 import {
 	e2eComic,

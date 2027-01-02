@@ -576,4 +576,34 @@ mod tests {
         let reopened_with_correct_key = SecureP2pStorage::open(dir.path(), [1u8; 32]).unwrap();
         assert_eq!(reopened_with_correct_key.load_peers().await.unwrap().len(), 1);
     }
+
+
+    #[tokio::test]
+    async fn corrupted_identity_is_an_error_instead_of_a_missing_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = SecureP2pStorage::open(dir.path(), [31u8; 32]).unwrap();
+        std::fs::write(dir.path().join("identity.enc"), b"garbage that is not a blob").unwrap();
+
+        // `Ok(None)` would make the node generate a new identity and unpair every device.
+        assert!(storage.load_identity().await.is_err());
+    }
+
+    #[tokio::test]
+    async fn iroh_services_ticket_from_another_key_reads_as_not_configured() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = SecureP2pStorage::open(dir.path(), [32u8; 32]).unwrap();
+        old.save_iroh_services_ticket("services-fake-ticket").await.unwrap();
+
+        let storage = SecureP2pStorage::open(dir.path(), [33u8; 32]).unwrap();
+
+        assert_eq!(storage.load_iroh_services_ticket().await.unwrap(), None);
+    }
+
+    #[test]
+    fn open_fails_on_a_corrupted_device_info_file() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("device_info.enc"), b"garbage that is not a blob").unwrap();
+
+        assert!(SecureP2pStorage::open(dir.path(), [34u8; 32]).is_err());
+    }
 }

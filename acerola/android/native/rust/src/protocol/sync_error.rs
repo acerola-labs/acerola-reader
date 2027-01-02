@@ -56,3 +56,67 @@ pub(crate) fn classify_sync_error(error: &P2pError) -> Option<SyncErrorCode> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_transport_errors_by_variant() {
+        assert_eq!(
+            classify_sync_error(&P2pError::Timeout),
+            Some(SyncErrorCode::Timeout)
+        );
+        assert_eq!(
+            classify_sync_error(&P2pError::PeerDisconnected("reset".into())),
+            Some(SyncErrorCode::ConnectionLost)
+        );
+    }
+
+    #[test]
+    fn classifies_the_strings_this_app_controls() {
+        assert_eq!(
+            classify_sync_error(&P2pError::StreamFailed(
+                "sync with peer-a already in progress".into()
+            )),
+            Some(SyncErrorCode::Busy)
+        );
+        assert_eq!(
+            classify_sync_error(&P2pError::StreamFailed(PEER_COMIC_NOT_FOUND_REASON.into())),
+            Some(SyncErrorCode::ComicNotFound)
+        );
+    }
+
+    /// The comic reason is matched by exact equality: a peer cannot trigger it by embedding the
+    /// phrase in a longer message.
+    #[test]
+    fn does_not_guess_a_code_from_look_alike_errors() {
+        let look_alikes = [
+            P2pError::StreamFailed(format!("error: {PEER_COMIC_NOT_FOUND_REASON}")),
+            P2pError::StreamFailed(format!("{PEER_COMIC_NOT_FOUND_REASON}!")),
+            P2pError::StreamFailed("connection timed out".into()),
+            P2pError::StreamFailed(String::new()),
+            P2pError::StartupFailed("already in progress".into()),
+        ];
+
+        for error in look_alikes {
+            assert_eq!(classify_sync_error(&error), None, "{error:?}");
+        }
+    }
+
+    /// Wire contract with Kotlin (`SyncProtocolError.fromCode`).
+    #[test]
+    fn serializes_each_code_in_snake_case() {
+        let codes = [
+            (SyncErrorCode::Busy, "\"busy\""),
+            (SyncErrorCode::Timeout, "\"timeout\""),
+            (SyncErrorCode::ConnectionLost, "\"connection_lost\""),
+            (SyncErrorCode::ChecksumMismatch, "\"checksum_mismatch\""),
+            (SyncErrorCode::ComicNotFound, "\"comic_not_found\""),
+        ];
+
+        for (code, expected) in codes {
+            assert_eq!(serde_json::to_string(&code).unwrap(), expected);
+        }
+    }
+}

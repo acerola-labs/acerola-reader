@@ -185,3 +185,83 @@ pub(super) fn mime_type_for(name: &str) -> Result<String, ReaderError> {
         .map(|format| format.mime_type().to_string())
         .ok_or_else(|| ReaderError::Image(name.to_string()))
 }
+
+#[cfg(test)]
+mod tests {
+    use tempfile::tempdir;
+
+    use super::*;
+    use crate::tests::utils::archive_fixtures::{write_cbr, write_cbz};
+
+    const PAGES: [(&str, &[u8]); 3] = [("10.jpg", b"ten"), ("info.txt", b"x"), ("2.png", b"two")];
+
+    #[test]
+    fn cbr_lists_only_images_in_natural_order() {
+        let directory = tempdir().unwrap();
+        let chapter = directory.path().join("chapter.cbr");
+        write_cbr(&chapter, &PAGES);
+
+        let source = source_from_path(&chapter).unwrap();
+
+        assert_eq!(source.page_count().get(), 2);
+        let first = source.read_page(0).unwrap();
+        assert_eq!((first.name.as_str(), first.bytes.as_slice()), ("2.png", b"two".as_slice()));
+        assert_eq!(source.read_page(1).unwrap().bytes, b"ten");
+        assert!(matches!(
+            source.read_page(2),
+            Err(ReaderError::PageOutOfBounds { index: 2, total: 2 })
+        ));
+    }
+
+    #[test]
+    fn cbr_without_images_is_an_empty_chapter() {
+        let directory = tempdir().unwrap();
+        let chapter = directory.path().join("chapter.cbr");
+        write_cbr(&chapter, &[("info.txt", b"x")]);
+
+        assert!(matches!(source_from_path(&chapter), Err(ReaderError::EmptyChapter(_))));
+    }
+
+    #[test]
+    fn page_removed_after_opening_is_reported_as_missing() {
+        let directory = tempdir().unwrap();
+        let cbz = directory.path().join("chapter.CBZ");
+        let cbr = directory.path().join("chapter.cbr");
+        write_cbz(&cbz, &[("1.jpg", b"one")]);
+        write_cbr(&cbr, &[("1.jpg", b"one")]);
+        let sources = [source_from_path(&cbz).unwrap(), source_from_path(&cbr).unwrap()];
+
+        write_cbz(&cbz, &[("other.jpg", b"other")]);
+        write_cbr(&cbr, &[("other.jpg", b"other")]);
+
+        for source in sources {
+            assert!(matches!(
+                source.read_page(0),
+                Err(ReaderError::PageEntryMissing { index: 0, .. })
+            ));
+        }
+    }
+
+    #[test]
+    fn missing_file_and_pdf_are_rejected() {
+        let directory = tempdir().unwrap();
+        let pdf = directory.path().join("chapter.PDF");
+        std::fs::write(&pdf, b"pdf").unwrap();
+
+        assert!(matches!(
+            source_from_path(&pdf),
+            Err(ReaderError::UnsupportedFormat(extension)) if extension == "pdf"
+        ));
+        assert!(matches!(
+            source_from_path(&directory.path().join("gone.cbz")),
+            Err(ReaderError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound
+        ));
+    }
+
+    #[test]
+    fn mime_type_follows_the_page_extension() {
+        assert_eq!(mime_type_for("a/1.JPEG").unwrap(), "image/jpeg");
+        assert_eq!(mime_type_for("1.png").unwrap(), "image/png");
+        assert!(matches!(mime_type_for("1.gif"), Err(ReaderError::Image(_))));
+    }
+}

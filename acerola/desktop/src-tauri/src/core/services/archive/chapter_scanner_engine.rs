@@ -10,7 +10,9 @@ use crate::{
     },
     infra::{
         error::{ComicError, DbError},
-        pattern::{template::extract_chapter_parts, template_validator::validate_chapter_template},
+        pattern::{
+            template::extract_chapter_parts, template::validator::validate_chapter_template,
+        },
     },
 };
 
@@ -26,13 +28,6 @@ pub struct ChapterScannerService {
 impl ChapterScannerService {
     pub fn new(pool: sqlx::SqlitePool) -> Self {
         Self { chapter_repo: ChapterRepository::new(pool) }
-    }
-
-    /// Removes every indexed chapter of a comic. Used by the deep rescan
-    /// to invalidate the current state before rescanning the folder from scratch.
-    pub async fn delete_by_comic(&self, comic_id: i64) -> Result<(), ComicError> {
-        self.chapter_repo.delete_by_comic(comic_id).await?;
-        Ok(())
     }
 
     /// Removes from the database the chapters of `comic_id` that did not show up in `discovered_ids`.
@@ -62,7 +57,11 @@ impl ChapterScannerService {
     /// The checksum is only (re)computed during the scan — never during sync — and only when needed:
     /// a new chapter, a chapter with a changed `last_modified`, or an already-indexed chapter
     /// still without a checksum (backfill for libraries scanned before this logic existed).
-    /// An unchanged chapter with a cached checksum does not even touch the database again.
+    /// An unchanged chapter with a cached checksum does not even touch the database again, unless
+    /// `force` asks to read everything again (library rebuild).
+    ///
+    /// Returns the id of the row that represents this file: a chapter that moved, or that arrived
+    /// through sync, keeps the row (and the history) it already had under the previous path.
     #[rustfmt::skip]
     pub async fn scan_chapter(
         &self,
@@ -71,7 +70,8 @@ impl ChapterScannerService {
         comic_id: i64,
         volume_id: Option<i64>,
         template: Option<&str>,
-    ) -> Result<(), ComicError> {
+        force: bool,
+    ) -> Result<i64, ComicError> {
         let meta = fs::metadata(file).await?;
 
         let file_name = file
@@ -85,8 +85,8 @@ impl ChapterScannerService {
         let existing = self.chapter_repo.find_by_id(id).await?;
 
         if let Some(row) = &existing {
-            if row.last_modified == file_modified && row.checksum.is_some() {
-                return Ok(());
+            if !force && row.last_modified == file_modified && row.checksum.is_some() {
+                return Ok(id);
             }
         }
 
@@ -101,7 +101,7 @@ impl ChapterScannerService {
 
         let checksum = compute_checksum(file).await.ok();
 
-        let chapter = ChapterArchive {
+        let mut chapter = ChapterArchive {
             id,
             chapter: chapter_name.clone(),
             path: file.to_string_lossy().to_string(),
@@ -115,21 +115,25 @@ impl ChapterScannerService {
 
         if existing.is_some() {
             self.chapter_repo.base.update(&chapter).await?;
-            return Ok(());
+            return Ok(id);
         }
 
         match self.chapter_repo.base.insert(&chapter).await {
             Ok(_) => {}
             Err(DbError::UniqueViolation) => {
-                log::debug!(
-                    "[Scanner] Chapter '{}' already indexed, skipping.",
-                    chapter.chapter
-                );
+                let indexed =
+                    self.chapter_repo.find_by_comic_and_chapter(comic_id, &chapter.chapter).await?;
+                if let Some(indexed) = indexed {
+                    chapter.id = indexed.id;
+                    if !fs::try_exists(&indexed.path).await.unwrap_or(true) {
+                        self.chapter_repo.base.update(&chapter).await?;
+                    }
+                }
             }
             Err(err) => return Err(err.into()),
         }
 
-        Ok(())
+        Ok(chapter.id)
     }
 }
 
@@ -207,7 +211,7 @@ mod tests {
     async fn scan_chapter_inserts_into_database() {
         let (service, pool, dir) = setup().await;
         let file = create_file(&dir, "Ch. 1.cbz").await;
-        service.scan_chapter(&file, 0, 1, None, None).await.unwrap();
+        service.scan_chapter(&file, 0, 1, None, None, false).await.unwrap();
         let all = chapter_repo(&pool).base.find_all().await.unwrap();
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].chapter, "Ch. 1");
@@ -218,7 +222,7 @@ mod tests {
         let (service, pool, dir) = setup().await;
         let file = create_file(&dir, "Ch. 10.cbz").await;
         service
-            .scan_chapter(&file, 0, 1, None, Some("Ch. {chapter}{decimal}.*.{extension}"))
+            .scan_chapter(&file, 0, 1, None, Some("Ch. {chapter}{decimal}.*.{extension}"), false)
             .await
             .unwrap();
         let all = chapter_repo(&pool).base.find_all().await.unwrap();
@@ -229,8 +233,8 @@ mod tests {
     async fn scan_chapter_duplicate_is_ignored() {
         let (service, pool, dir) = setup().await;
         let file = create_file(&dir, "Ch. 1.cbz").await;
-        service.scan_chapter(&file, 0, 1, None, None).await.unwrap();
-        service.scan_chapter(&file, 0, 1, None, None).await.unwrap();
+        service.scan_chapter(&file, 0, 1, None, None, false).await.unwrap();
+        service.scan_chapter(&file, 0, 1, None, None, false).await.unwrap();
         assert_eq!(chapter_repo(&pool).base.count().await.unwrap(), 1);
     }
 
@@ -238,6 +242,6 @@ mod tests {
     async fn scan_chapter_nonexistent_file_returns_error() {
         let (service, _, _) = setup().await;
         let fake = PathBuf::from("/nao/existe/Ch. 1.cbz");
-        assert!(service.scan_chapter(&fake, 0, 1, None, None).await.is_err());
+        assert!(service.scan_chapter(&fake, 0, 1, None, None, false).await.is_err());
     }
 }

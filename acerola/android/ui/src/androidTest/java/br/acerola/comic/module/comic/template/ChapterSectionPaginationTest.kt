@@ -12,6 +12,7 @@ import br.acerola.comic.dto.archive.VolumeArchiveDto
 import br.acerola.comic.dto.archive.VolumeChapterGroupDto
 import br.acerola.comic.fixtures.ComicFixtures
 import br.acerola.comic.module.comic.Comic
+import br.acerola.comic.setAcerolaContent
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,7 +50,7 @@ class ChapterSectionPaginationTest {
                 showVolumeHeaders = true,
             )
 
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             // Small height to simulate that the end is NOT visible
             LazyColumn(modifier = Modifier.height(200.dp)) {
                 Comic.Template.chapterSection(
@@ -102,7 +103,7 @@ class ChapterSectionPaginationTest {
                 showVolumeHeaders = true,
             )
 
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             // Large height to make sure the trigger is visible
             LazyColumn(modifier = Modifier.height(1000.dp)) {
                 Comic.Template.chapterSection(

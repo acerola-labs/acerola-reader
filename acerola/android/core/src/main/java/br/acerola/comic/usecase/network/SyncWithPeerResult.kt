@@ -17,6 +17,6 @@ enum class SyncWithPeerResult {
     DECLINED_MOBILE_DATA,
 
     /** Session actually triggered — the caller may set the "syncing" spinner and
-     *  wait for the matching [br.acerola.comic.service.network.P2pEvent]. */
+     *  wait for the matching [br.acerola.comic.service.network.event.P2pEvent]. */
     STARTED,
 }

@@ -148,3 +148,79 @@ impl HomeService {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::utils::setup_test_db::{insert_comic_with_chapters, setup_test_db};
+
+    async fn setup() -> (SqlitePool, HomeService) {
+        let pool = setup_test_db().await;
+        insert_comic_with_chapters(&pool, 1, "Berserk", "Berserk Title", 2).await;
+        insert_comic_with_chapters(&pool, 2, "Vinland", "Vinland Title", 1).await;
+
+        sqlx::query(
+            "INSERT INTO author (id, name, type, comic_metadata_fk) VALUES (1, 'Miura', 'writer', 1)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO anilist_source (id, anilist_id, average_score, comic_metadata_fk)
+             VALUES (1, 30002, 94, 1)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        (pool.clone(), HomeService::new(pool))
+    }
+
+    #[tokio::test]
+    async fn detail_joins_count_metadata_author_and_rating_of_that_comic() {
+        let (_pool, service) = setup().await;
+
+        let (view, count, meta, bookmark) =
+            service.get_by_folder_name("Berserk").await.unwrap().unwrap();
+
+        assert_eq!(view.directory_fk, 1);
+        assert_eq!(count, 2);
+        let (metadata, author, rating) = meta.unwrap();
+        assert_eq!(metadata.title, "Berserk Title");
+        assert_eq!(author.map(|author| author.name), Some("Miura".to_string()));
+        assert_eq!(rating, Some(94));
+        assert!(bookmark.is_none());
+        assert!(service.get_by_folder_name("Unknown").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn blank_search_returns_the_whole_library() {
+        let (_pool, service) = setup().await;
+
+        let (all, counts, meta, _) = service.get_all(Some("   ".to_string())).await.unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(counts.get(&1), Some(&2));
+        assert_eq!(meta.get(&2).map(|entry| entry.0.title.as_str()), Some("Vinland Title"));
+
+        let (found, ..) = service.get_all(Some("vinland".to_string())).await.unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].directory_fk, 2);
+    }
+
+    #[tokio::test]
+    async fn sorted_listing_leaves_hidden_comics_out_unless_asked() {
+        let (pool, service) = setup().await;
+        sqlx::query("UPDATE comic_directory SET hidden = 1 WHERE id = 1")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let (visible, ..) =
+            service.get_all_sorted(SortCriteria::TitleAsc, false, None).await.unwrap();
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].directory_fk, 2);
+
+        let (all, ..) = service.get_all_sorted(SortCriteria::TitleAsc, true, None).await.unwrap();
+        assert_eq!(all.len(), 2);
+    }
+}

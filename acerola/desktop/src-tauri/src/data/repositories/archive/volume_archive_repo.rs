@@ -34,8 +34,8 @@ impl VolumeRepository {
 
     /// Removes every volume linked to a specific comic.
     ///
-    /// Used by the deep rescan, since the FK cascade does not run at runtime
-    /// (`PRAGMA foreign_keys` is not enabled in the production pool).
+    /// Explicit on purpose: the FK cascade only runs while `PRAGMA foreign_keys` is on,
+    /// which is the sqlx default and not something the schema guarantees.
     pub async fn delete_by_comic(&self, comic_directory_fk: i64) -> Result<u64, DbError> {
         let result = sqlx::query("DELETE FROM volume_archive WHERE comic_directory_fk = ?")
             .bind(comic_directory_fk)
@@ -43,6 +43,23 @@ impl VolumeRepository {
             .await?;
 
         Ok(result.rows_affected())
+    }
+
+    /// Removes every volume of a comic but keeps its chapters, unlinked. The scan links them again:
+    /// deleting a volume alone would cascade to the chapters and to their history.
+    pub async fn delete_keeping_chapters(&self, comic_directory_fk: i64) -> Result<(), DbError> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query("UPDATE chapter_archive SET volume_fk = NULL WHERE comic_directory_fk = ?")
+            .bind(comic_directory_fk)
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query("DELETE FROM volume_archive WHERE comic_directory_fk = ?")
+            .bind(comic_directory_fk)
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+
+        Ok(())
     }
 
     pub async fn find_by_comic(
@@ -99,35 +116,6 @@ impl VolumeRepository {
             .fetch_all(&self.pool)
             .await
             .map_err(Into::into)
-    }
-
-    pub async fn find_by_comic_with_counts(
-        &self, comic_directory_fk: i64,
-    ) -> Result<Vec<VolumeWithCount>, DbError> {
-        let result = sqlx::query_as::<_, VolumeWithCount>(
-            "SELECT 
-                va.*,
-                COUNT(ca.id) as chapter_count
-                FROM volume_archive va
-                LEFT JOIN chapter_archive ca ON ca.volume_fk = va.id
-                WHERE va.comic_directory_fk = ?
-                GROUP BY va.id
-                ORDER BY 
-                    va.is_special ASC,
-                    CAST(va.volume_sort AS INTEGER) ASC,
-                    CAST(
-                        CASE 
-                            WHEN va.volume_sort LIKE '%.%' 
-                            THEN SUBSTR(va.volume_sort, INSTR(va.volume_sort, '.') + 1) 
-                            ELSE 0 
-                        END AS INTEGER
-                    ) ASC",
-        )
-        .bind(comic_directory_fk)
-        .fetch_all(&self.pool)
-        .await?;
-
-        Ok(result)
     }
 }
 

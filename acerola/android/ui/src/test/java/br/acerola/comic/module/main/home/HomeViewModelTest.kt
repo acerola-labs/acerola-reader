@@ -2,20 +2,22 @@ package br.acerola.comic.module.main.home
 
 import android.content.Context
 import app.cash.turbine.test
+import arrow.core.Either
 import br.acerola.comic.MainDispatcherRule
 import br.acerola.comic.adapter.contract.gateway.ComicGateway
 import br.acerola.comic.adapter.contract.gateway.HistoryGateway
 import br.acerola.comic.config.preference.ComicSortPreference
 import br.acerola.comic.config.preference.HomeFilterPreference
 import br.acerola.comic.config.preference.HomeLayoutPreference
-import br.acerola.comic.config.preference.types.ComicSortType
 import br.acerola.comic.config.preference.types.HomeLayoutType
-import br.acerola.comic.config.preference.types.HomeSortPreference
-import br.acerola.comic.config.preference.types.SortDirection
+import br.acerola.comic.config.preference.types.sort.ComicSortType
+import br.acerola.comic.config.preference.types.sort.HomeSortPreference
+import br.acerola.comic.config.preference.types.sort.SortDirection
 import br.acerola.comic.dto.archive.ComicDirectoryDto
 import br.acerola.comic.dto.metadata.category.CategoryDto
 import br.acerola.comic.dto.metadata.comic.ComicMetadataDto
 import br.acerola.comic.error.UserMessage
+import br.acerola.comic.error.message.LibrarySyncError
 import br.acerola.comic.logging.AcerolaLogger
 import br.acerola.comic.module.main.home.state.FilterSettings
 import br.acerola.comic.service.SyncDirection
@@ -29,8 +31,8 @@ import br.acerola.comic.usecase.metadata.ManageCategoriesUseCase
 import br.acerola.comic.usecase.network.P2pUseCase
 import br.acerola.comic.usecase.network.SyncComicWithPeerUseCase
 import br.acerola.comic.usecase.network.SyncFilesWithPeerUseCase
-import br.acerola.comic.usecase.network.SyncHistoryWithPeerUseCase
 import br.acerola.comic.usecase.network.SyncWithPeerResult
+import br.acerola.comic.usecase.network.history.SyncHistoryWithPeerUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -47,12 +49,13 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelTest {
     @get:Rule
     val coroutineRule = MainDispatcherRule()
 
-    private val statusRepository = mockk<br.acerola.comic.sync.LibrarySyncStatusRepository>(relaxed = true)
+    private val statusRepository = mockk<br.acerola.comic.sync.status.LibrarySyncStatusRepository>(relaxed = true)
     private val historyGateway = mockk<HistoryGateway>(relaxed = true)
     private val context = mockk<Context>(relaxed = true)
     private val mangadexRepo = mockk<ComicGateway<ComicMetadataDto>>(relaxed = true)
@@ -364,5 +367,60 @@ class HomeViewModelTest {
             viewModel.uiEvents.test {
                 expectNoEvents()
             }
+        }
+
+    @Test
+    fun `one failed delete is reported and does not stop the others`() =
+        runTest {
+            val error = LibrarySyncError.DatabaseError()
+            coEvery { deleteComicUseCase(100L) } returns Either.Left(error)
+            coEvery { deleteComicUseCase(200L) } returns Either.Right(Unit)
+
+            viewModel.uiEvents.test {
+                viewModel.selectAllComics(listOf(100L, 200L))
+                viewModel.deleteSelectedComics()
+
+                assertThat(awaitItem()).isEqualTo(error)
+            }
+            coVerify(exactly = 1) { deleteComicUseCase(200L) }
+            assertThat(viewModel.selectedComicIds.value).isEmpty()
+        }
+
+    @Test
+    fun `clearing metadata in batch touches only the selection`() =
+        runTest {
+            viewModel.selectAllComics(listOf(10L, 20L))
+
+            viewModel.clearMetadataForSelectedComics()
+
+            coVerify(exactly = 1) { clearMetadataUseCase(10L) }
+            coVerify(exactly = 1) { clearMetadataUseCase(20L) }
+            coVerify(exactly = 2) { clearMetadataUseCase(any()) }
+            assertThat(viewModel.selectedComicIds.value).isEmpty()
+        }
+
+    @Test
+    fun `syncing everything sends history and files to the peer`() =
+        runTest {
+            coEvery { syncHistoryWithPeerUseCase("peer-1") } returns SyncWithPeerResult.STARTED
+            coEvery { syncFilesWithPeerUseCase("peer-1") } returns SyncWithPeerResult.STARTED
+
+            viewModel.syncAllWithPeer("peer-1")
+
+            coVerify(timeout = 2000) { syncHistoryWithPeerUseCase("peer-1") }
+            coVerify(timeout = 2000) { syncFilesWithPeerUseCase("peer-1") }
+        }
+
+    @Test
+    fun `syncing everything with an unpaired peer reports it and skips the files`() =
+        runTest {
+            coEvery { syncHistoryWithPeerUseCase("peer-1") } returns SyncWithPeerResult.NOT_PAIRED
+
+            viewModel.uiEvents.test {
+                viewModel.syncAllWithPeer("peer-1")
+
+                assertThat(awaitItem()).isInstanceOf(UserMessage.Raw::class.java)
+            }
+            coVerify(exactly = 0) { syncFilesWithPeerUseCase(any()) }
         }
 }

@@ -14,9 +14,9 @@ import br.acerola.comic.dto.archive.ComicDirectoryDto
 import br.acerola.comic.usecase.chapter.ObserveChaptersUseCase
 import br.acerola.comic.usecase.chapter.ObserveVolumeChaptersUseCase
 import br.acerola.comic.usecase.comic.ObserveLibraryUseCase
-import br.acerola.comic.usecase.library.RescanComicChaptersUseCase
-import br.acerola.comic.usecase.library.RescanComicUseCase
 import br.acerola.comic.usecase.library.SyncLibraryUseCase
+import br.acerola.comic.usecase.library.rescan.RescanComicChaptersUseCase
+import br.acerola.comic.usecase.library.rescan.RescanComicUseCase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

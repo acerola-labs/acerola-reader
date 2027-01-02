@@ -36,12 +36,12 @@
 
 <script lang="ts">
 	import { DIRECTORY_SCAN_COMMANDS } from '#lib/contracts/library/library.commands.ts';
-	import { useLibraryScanner } from '#lib/hooks/store/use-comic-scanner.svelte.ts';
-	import { useComicSummary } from '#lib/hooks/store/use-comic-summary.svelte.ts';
-	import { useSelectFolder } from '#lib/hooks/store/use-select-folder.svelte.ts';
-	import { useBookmarks } from '#lib/hooks/store/use-bookmarks.svelte.ts';
-	import { useNetworkSync } from '#lib/hooks/store/use-network-sync.svelte.ts';
-	import { usePeerConnection } from '#lib/hooks/store/use-peer-connection.svelte.ts';
+	import { useLibraryScanner } from '#lib/hooks/comic/use-comic-scanner.svelte.ts';
+	import { useComicSummary } from '#lib/hooks/comic/use-comic-summary.svelte.ts';
+	import { useSelectFolder } from '#lib/hooks/library/use-select-folder.svelte.ts';
+	import { useBookmarks } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
+	import { useNetworkSync } from '#lib/hooks/network/use-network-sync.svelte.ts';
+	import { usePeerConnection } from '#lib/hooks/network/use-peer-connection.svelte.ts';
 	import { useOnboarding } from '#lib/hooks/onboarding/use-onboarding.svelte.ts';
 	import { setComicContext } from '#lib/state/comic-context.svelte.ts';
 	import { CONTEXT_KEYS } from '#lib/constants/context-keys.ts';

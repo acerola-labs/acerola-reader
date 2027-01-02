@@ -249,4 +249,26 @@ mod tests {
         let second = get_or_create_fallback_master_key(dir.path()).unwrap();
         assert_eq!(first, second, "re-reading the fallback key file must return the same key");
     }
+
+
+    #[test]
+    fn fallback_master_key_creates_the_missing_directory_and_saves_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("not").join("yet");
+
+        let key = get_or_create_fallback_master_key(&nested).unwrap();
+
+        assert_eq!(std::fs::read(nested.join(FALLBACK_KEY_FILE_NAME)).unwrap(), key);
+    }
+
+    #[test]
+    fn fallback_master_key_replaces_a_file_of_the_wrong_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FALLBACK_KEY_FILE_NAME);
+        std::fs::write(&path, b"short").unwrap();
+
+        let key = get_or_create_fallback_master_key(dir.path()).unwrap();
+
+        assert_eq!(std::fs::read(&path).unwrap(), key);
+    }
 }

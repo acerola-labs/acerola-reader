@@ -34,18 +34,20 @@ impl HomeRepository {
     pub async fn search_by_title(&self, query_str: &str) -> Result<Vec<ComicSummaryView>, DbError> {
         let table = ComicSummaryView::table_name();
         let cols = ComicSummaryView::columns().join(", ");
-        let search_pattern = format!("%{}%", query_str.to_lowercase());
+        let wanted = query_str.to_lowercase();
 
-        let sql = format!(
-            "SELECT {} FROM {} WHERE LOWER(folder_name) LIKE ? OR LOWER(metadata_title) LIKE ?",
-            cols, table
-        );
-
-        let result = query_as::<_, ComicSummaryView>(AssertSqlSafe(sql))
-            .bind(&search_pattern)
-            .bind(&search_pattern)
-            .fetch_all(&self.pool)
-            .await?;
+        // Filtered here: SQLite only knows the case of ASCII letters, so `LOWER('É')` stays `É`.
+        let mut result =
+            query_as::<_, ComicSummaryView>(AssertSqlSafe(format!("SELECT {cols} FROM {table}")))
+                .fetch_all(&self.pool)
+                .await?;
+        result.retain(|comic| {
+            comic.folder_name.to_lowercase().contains(&wanted)
+                || comic
+                    .metadata_title
+                    .as_ref()
+                    .is_some_and(|title| title.to_lowercase().contains(&wanted))
+        });
         Ok(result)
     }
 
@@ -238,5 +240,51 @@ mod tests {
             let result = repo.find_all_sorted(criteria, true, injection).await.unwrap();
             assert!(result.is_empty());
         }
+    }
+
+    #[tokio::test]
+    async fn test_sorting_by_last_updated_and_filtering_without_metadata() {
+        let (pool, repo) = setup().await;
+        insert_comic_directory(&pool, 1, "Old", "/Old").await;
+        insert_comic_directory(&pool, 2, "New", "/New").await;
+        sqlx::query("UPDATE comic_directory SET last_modified = id * 100")
+            .execute(&pool)
+            .await
+            .unwrap();
+        insert_comic_metadata(&pool, 1, 1, "Old").await;
+        sqlx::query("UPDATE comic_metadata SET sync_source = 'AniList' WHERE id = 1")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let names = |views: Vec<ComicSummaryView>| {
+            views.into_iter().map(|view| view.folder_name).collect::<Vec<_>>()
+        };
+        let ascending = repo.find_all_sorted(SortCriteria::LastUpdatedAsc, false, None).await;
+        assert_eq!(names(ascending.unwrap()), ["Old", "New"]);
+        let descending = repo.find_all_sorted(SortCriteria::LastUpdatedDesc, false, None).await;
+        assert_eq!(names(descending.unwrap()), ["New", "Old"]);
+
+        let source = Some("no_metadata".to_string());
+        let unsynced = repo.find_all_sorted(SortCriteria::TitleAsc, false, source).await;
+        assert_eq!(names(unsynced.unwrap()), ["New"]);
+    }
+
+    #[tokio::test]
+    async fn search_ignores_case_in_accented_letters() {
+        let pool = crate::tests::utils::setup_test_db::setup_test_db().await;
+        crate::tests::utils::setup_test_db::insert_comic_with_chapters(
+            &pool,
+            1,
+            "Éden",
+            "ÉDEN: It's an Endless World",
+            1,
+        )
+        .await;
+        let repo = HomeRepository::new(pool);
+
+        assert_eq!(repo.search_by_title("éden").await.unwrap().len(), 1);
+        assert_eq!(repo.search_by_title("ÉDEN").await.unwrap().len(), 1);
+        assert!(repo.search_by_title("%").await.unwrap().is_empty());
     }
 }

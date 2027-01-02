@@ -1,9 +1,9 @@
 package br.acerola.comic.usecase.sync
 
-import br.acerola.comic.sync.LibrarySyncScheduler
-import br.acerola.comic.sync.LibrarySyncStatusRepository
-import br.acerola.comic.sync.WorkManagerLibrarySyncScheduler
-import br.acerola.comic.sync.WorkManagerLibrarySyncStatusRepository
+import br.acerola.comic.sync.scheduler.LibrarySyncScheduler
+import br.acerola.comic.sync.scheduler.WorkManagerLibrarySyncScheduler
+import br.acerola.comic.sync.status.LibrarySyncStatusRepository
+import br.acerola.comic.sync.status.WorkManagerLibrarySyncStatusRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

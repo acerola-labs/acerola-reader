@@ -4,6 +4,9 @@ import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONTEXT_KEYS } from '#lib/constants/context-keys.ts';
 import HistoryPage from '../+page.svelte';
+import { createSyncLog } from '../../../../tests/harness/state/sync-log.svelte';
+import { HISTORY_COMMANDS } from '#lib/contracts/history/history.commands.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn()
@@ -196,5 +199,89 @@ describe('HistoryPage', () => {
 
 		await tick();
 		expect(toast.success).not.toHaveBeenCalled();
+	});
+
+	it('resumes reading and opens the comic from the latest entry', async () => {
+		const { goto } = await import('$app/navigation');
+		const user = userEvent.setup();
+		setupInvokeMock({ history_get_all: mockHistoryData });
+		renderHistoryPage();
+
+		await user.click(await screen.findByRole('button', { name: m['pages.history.resume']() }));
+		expect(goto).toHaveBeenCalledWith(
+			'/reader',
+			expect.objectContaining({
+				state: expect.objectContaining({ comicDirectoryId: '1', startPage: 5 })
+			})
+		);
+
+		// Both the cover and the title open the comic.
+		await user.click(screen.getAllByRole('button', { name: 'Comic 1' })[0]);
+		expect(goto).toHaveBeenLastCalledWith('/comic/Comic 1', {
+			state: { comicDirectoryId: '1' }
+		});
+	});
+
+	it('shows the error state and fetches again on retry', async () => {
+		const user = userEvent.setup();
+		mockInvoke.mockImplementation((cmd: string) =>
+			cmd === HISTORY_COMMANDS.getAll ? Promise.reject(new Error('db')) : Promise.resolve([])
+		);
+		renderHistoryPage();
+
+		const retry = await screen.findByRole('button', {
+			name: m['pages.history.error.retry']()
+		});
+		setupInvokeMock({ history_get_all: mockHistoryData });
+		await user.click(retry);
+
+		expect(await screen.findByText('Comic 2')).toBeInTheDocument();
+	});
+
+	it('syncs the history with a paired device picked in the menu', async () => {
+		const syncHistory = vi.fn().mockResolvedValue(undefined);
+		const user = userEvent.setup();
+		setupInvokeMock({
+			history_get_all: [],
+			get_paired_peers: [{ peerId: 'peer-1', deviceName: 'Tablet', addrs: [1] }]
+		});
+		renderHistoryPage({ syncHistory });
+
+		await user.click(screen.getByText(m['pages.history.sync.button']()));
+		const peer = (await screen.findByText('Tablet')).closest('button')!;
+		expect(peer).toBeEnabled();
+		await user.click(peer);
+
+		expect(syncHistory).toHaveBeenCalledWith('peer-1', [1]);
+	});
+
+	it.each([
+		['started', 301, 'loading'],
+		['complete', 302, 'success'],
+		['error', 303, 'error']
+	] as const)('shows a toast for a history sync that is %s', async (status, id, kind) => {
+		const { toast } = await import('svelte-sonner');
+		setupInvokeMock({ history_get_all: [] });
+		const live = createSyncLog();
+		const sync = { isSyncing: () => false, lastSyncedAt: () => undefined };
+		Object.defineProperty(sync, 'log', { get: () => live.log });
+		render(HistoryPage, { context: new Map([[CONTEXT_KEYS.networkSync, sync]]) });
+		await tick();
+
+		live.push({
+			id,
+			peerId: 'peer-1',
+			kind: 'history',
+			status,
+			message: 'peer-1',
+			timestamp: Date.now()
+		});
+
+		await waitFor(() =>
+			expect(toast[kind]).toHaveBeenCalledWith(
+				expect.any(String),
+				expect.objectContaining({ id: 'sync-history-peer-1' })
+			)
+		);
 	});
 });

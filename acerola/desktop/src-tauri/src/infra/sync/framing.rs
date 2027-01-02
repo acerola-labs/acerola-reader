@@ -1,8 +1,8 @@
-use std::{path::Path, time::Duration};
+use std::time::Duration;
 
 use futures::SinkExt;
 use serde::{de::DeserializeOwned, Serialize};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_stream::StreamExt;
 use tokio_util::{
     bytes::Bytes,
@@ -11,12 +11,8 @@ use tokio_util::{
 
 use crate::infra::error::RpcError;
 
-/// Maximum size of a frame (JSON messages and file chunks), in bytes.
+/// Maximum size of a frame (JSON messages), in bytes.
 pub const MAX_FRAME_LEN: usize = 1024 * 1024;
-/// Size of each chunk when streaming a file — keeps memory usage constant
-/// regardless of the size of the cbz/cbr being transferred.
-pub const FILE_CHUNK_SIZE: usize = 256 * 1024;
-
 const FRAME_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub type FramedReader = FramedRead<Box<dyn AsyncRead + Send + Unpin>, LengthDelimitedCodec>;
@@ -51,67 +47,87 @@ pub async fn read_json<T: DeserializeOwned>(reader: &mut FramedReader) -> Result
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-pub async fn write_bytes(writer: &mut FramedWriter, bytes: &[u8]) -> Result<(), RpcError> {
-    writer.send(Bytes::copy_from_slice(bytes)).await?;
-    Ok(())
-}
+#[cfg(test)]
+mod tests {
+    use tokio::io::AsyncWriteExt;
 
-pub async fn read_bytes(reader: &mut FramedReader) -> Result<Vec<u8>, RpcError> {
-    let bytes = tokio::time::timeout(FRAME_TIMEOUT, reader.next())
-        .await
-        .map_err(|_| RpcError::Stream("timeout waiting for frame".into()))?
-        .ok_or_else(|| RpcError::Stream("stream closed".into()))??;
+    use super::*;
 
-    Ok(bytes.to_vec())
-}
+    #[tokio::test]
+    async fn json_round_trips_through_the_frame_codec() {
+        let (send, recv) = tokio::io::duplex(1024);
+        let mut writer = framed_writer(Box::new(send));
+        let mut reader = framed_reader(Box::new(recv));
 
-/// Sends the content of `path` in [`FILE_CHUNK_SIZE`] chunks, without loading the whole
-/// file into memory — needed for cbz/cbr files that can be hundreds of MB.
-pub async fn send_file_bytes(
-    writer: &mut FramedWriter, path: &Path, expected_size: u64,
-) -> Result<(), RpcError> {
-    let mut file = tokio::fs::File::open(path).await?;
-    let mut buffer = vec![0u8; FILE_CHUNK_SIZE];
-    let mut sent: u64 = 0;
+        write_json(&mut writer, &vec!["first".to_string()]).await.unwrap();
+        write_json(&mut writer, &vec!["second".to_string()]).await.unwrap();
 
-    while sent < expected_size {
-        let read = file.read(&mut buffer).await?;
-        if read == 0 {
-            break;
-        }
-
-        write_bytes(writer, &buffer[..read]).await?;
-        sent += read as u64;
+        // Two frames written back to back must not be merged.
+        assert_eq!(read_json::<Vec<String>>(&mut reader).await.unwrap(), vec!["first"]);
+        assert_eq!(read_json::<Vec<String>>(&mut reader).await.unwrap(), vec!["second"]);
     }
 
-    Ok(())
-}
+    #[tokio::test]
+    async fn write_refuses_a_message_above_the_frame_limit() {
+        let (send, _recv) = tokio::io::duplex(1024);
+        let mut writer = framed_writer(Box::new(send));
 
-/// Receives a file streaming it straight to disk (`dest`), computing the SHA-256 along
-/// the way so the file does not have to be re-read later just to verify integrity. Same
-/// algorithm and format as Android (lowercase hex, no separator), since the result is
-/// compared string-for-string against the checksum announced in the header by the peer.
-/// Returns the computed checksum, which the caller compares against the one announced in the manifest.
-pub async fn receive_file_to_disk(
-    reader: &mut FramedReader, dest: &Path, expected_size: u64,
-) -> Result<String, RpcError> {
-    use sha2::{Digest, Sha256};
+        let result = write_json(&mut writer, &"x".repeat(MAX_FRAME_LEN)).await;
 
-    let mut file = tokio::fs::File::create(dest).await?;
-    let mut hasher = Sha256::new();
-    let mut received: u64 = 0;
-
-    while received < expected_size {
-        let chunk = read_bytes(reader).await?;
-        if chunk.is_empty() {
-            break;
-        }
-
-        file.write_all(&chunk).await?;
-        hasher.update(&chunk);
-        received += chunk.len() as u64;
+        assert!(matches!(result, Err(RpcError::Stream(_))), "{result:?}");
     }
 
-    file.flush().await?;
-    Ok(crate::infra::hash::to_hex(&hasher.finalize()))
+    #[tokio::test]
+    async fn read_refuses_an_announced_length_above_the_frame_limit() {
+        let (mut peer, recv) = tokio::io::duplex(1024);
+        peer.write_u32(MAX_FRAME_LEN as u32 + 1).await.unwrap();
+        let mut reader = framed_reader(Box::new(recv));
+
+        // The peer stays open and sends no body: the length prefix alone must be rejected.
+        let result = read_json::<serde_json::Value>(&mut reader).await;
+
+        assert!(
+            matches!(&result, Err(RpcError::Stream(message)) if !message.contains("timeout")),
+            "{result:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn read_reports_a_closed_stream() {
+        let (peer, recv) = tokio::io::duplex(1024);
+        drop(peer);
+        let mut reader = framed_reader(Box::new(recv));
+
+        let result = read_json::<serde_json::Value>(&mut reader).await;
+
+        assert!(
+            matches!(&result, Err(RpcError::Stream(message)) if message == "stream closed"),
+            "{result:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn read_fails_on_a_truncated_frame() {
+        let (mut peer, recv) = tokio::io::duplex(1024);
+        peer.write_u32(10).await.unwrap();
+        peer.write_all(b"{\"a").await.unwrap();
+        drop(peer);
+        let mut reader = framed_reader(Box::new(recv));
+
+        let result = read_json::<serde_json::Value>(&mut reader).await;
+
+        assert!(matches!(result, Err(RpcError::Stream(_))), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn read_reports_invalid_json_as_a_deserialize_error() {
+        let (mut peer, recv) = tokio::io::duplex(1024);
+        peer.write_u32(8).await.unwrap();
+        peer.write_all(b"not json").await.unwrap();
+        let mut reader = framed_reader(Box::new(recv));
+
+        let result = read_json::<serde_json::Value>(&mut reader).await;
+
+        assert!(matches!(result, Err(RpcError::Deserialize(_))), "{result:?}");
+    }
 }

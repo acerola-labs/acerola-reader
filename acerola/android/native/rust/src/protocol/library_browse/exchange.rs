@@ -43,7 +43,7 @@ pub(super) async fn build_summary(
 /// here would couple the reply to how long the P2P path (NAT traversal/multipath) takes to be
 /// ready to carry real data, which can be much longer than the connection's initial
 /// handshake — blocking the whole session in the meantime (same problem already fixed on Desktop,
-/// see `library_browse_handler.rs` there).
+/// see `library_browse/handler.rs` there).
 pub(super) async fn run_inbound(
     provider: &Arc<dyn FileSyncProvider>,
     send: Box<dyn AsyncWrite + Send + Unpin>,

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { resolveArtworkPath, resolveBanner, resolveCover } from './artwork.util';
+import { bumpArtworkVersion } from '#lib/state/artwork-version.svelte.ts';
 
 vi.mock('@tauri-apps/api/core', () => ({
 	convertFileSrc: vi.fn((path: string) => `asset://${path}`)
@@ -84,5 +85,21 @@ describe('resolveBanner', () => {
 	it('returns null when neither banner nor cover is present', () => {
 		expect(resolveBanner({})).toBeNull();
 		expect(convertFileSrcMock).not.toHaveBeenCalled();
+	});
+});
+
+// Last in the file: the version is global and stays set after the first bump.
+describe('artwork cache busting', () => {
+	it('appends the artwork version after a bump', () => {
+		vi.spyOn(Date, 'now').mockReturnValueOnce(1234);
+		bumpArtworkVersion();
+
+		expect(resolveArtworkPath('/comics/cover.jpg')).toBe('asset:///comics/cover.jpg?v=1234');
+	});
+
+	it('extends a URL that already has a query', () => {
+		convertFileSrcMock.mockReturnValueOnce('asset://cover.jpg?size=2');
+
+		expect(resolveArtworkPath('cover.jpg')).toBe('asset://cover.jpg?size=2&v=1234');
 	});
 });

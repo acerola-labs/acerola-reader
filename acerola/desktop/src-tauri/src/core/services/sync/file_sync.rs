@@ -9,7 +9,7 @@ use sqlx::SqlitePool;
 
 use crate::{
     core::services::{
-        archive::{cover_thumbnail::cover_thumbnail, path_guard::path_hash},
+        archive::{cover::thumbnail::cover_thumbnail, path_guard::path_hash},
         metadata::find_comic_info_path,
     },
     data::{
@@ -24,6 +24,7 @@ use crate::{
     infra::{
         error::{ComicError, DbError},
         hash::sha256_hex,
+        pattern::image_file_format::ImageFileFormat,
         sync::messages::{
             ComicSummaryEntry, FileChapterInfo, FileComicInfo, FileExtraInfo, FileManifest,
             EXTRA_KIND_BANNER, EXTRA_KIND_COMIC_INFO, EXTRA_KIND_COVER,
@@ -36,12 +37,33 @@ fn now_secs() -> i64 {
 }
 
 /// Replaces characters invalid in Windows/Unix folder names with `_`.
-fn sanitize_folder_name(name: &str) -> String {
-    name.chars()
+///
+/// `None` when nothing but dots and spaces is left: that is not a folder of its own.
+fn sanitize_folder_name(name: &str) -> Option<String> {
+    let sanitized = name
+        .chars()
         .map(|c| if r#"\/:*?"<>|"#.contains(c) { '_' } else { c })
         .collect::<String>()
         .trim()
-        .to_string()
+        .to_string();
+
+    (!is_blank_name(&sanitized)).then_some(sanitized)
+}
+
+fn is_blank_name(name: &str) -> bool {
+    name.chars().all(|c| c == '.' || c.is_whitespace())
+}
+
+/// A received file name must be a plain name. Checked as text, not with `Path::components`, so the
+/// answer is the same on every system, whatever system the other device runs.
+fn ensure_plain_file_name(file_name: &str) -> Result<(), ComicError> {
+    let has_separator =
+        file_name.contains(['/', '\\', '\0']) || (cfg!(windows) && file_name.contains(':'));
+
+    if has_separator || is_blank_name(file_name) {
+        return Err(ComicError::SystemFailure(format!("invalid file name: {file_name:?}")));
+    }
+    Ok(())
 }
 
 /// Restricts a manifest (already scoped to ONE comic, via `build_manifest_for_comic`) to the
@@ -413,6 +435,15 @@ impl FileSyncService {
         Ok(comic)
     }
 
+    /// [`Self::resolve_comic_dir`] for a chapter about to be received: refuses an invalid file name
+    /// before the comic is created and before any byte reaches the disk.
+    pub async fn resolve_chapter_dir(
+        &self, comic_name: &str, file_name: &str,
+    ) -> Result<ComicDirectory, ComicError> {
+        ensure_plain_file_name(file_name)?;
+        self.resolve_comic_dir(comic_name).await
+    }
+
     /// Moves the already received (and verified) file from `temp_path` to its final destination
     /// inside the library, creating the comic in the database if it does not exist yet, and indexes
     /// the chapter reusing the scanner's same insert/update pattern.
@@ -433,10 +464,23 @@ impl FileSyncService {
     /// equivalent) should not pollute the local library — we recompute it here from the
     /// file's real `file_name`, which is always reliable (it is literally the name of the file
     /// we just wrote to disk).
+    ///
+    /// `temp_path` never outlives this call: on failure it is removed.
     pub async fn persist_received_chapter(
         &self, comic_name: &str, chapter: &str, file_name: &str, temp_path: &Path, checksum: String,
     ) -> Result<(), ComicError> {
-        let comic = self.resolve_comic_dir(comic_name).await?;
+        let persisted =
+            self.store_received_chapter(comic_name, chapter, file_name, temp_path, checksum).await;
+        if persisted.is_err() {
+            tokio::fs::remove_file(temp_path).await.ok();
+        }
+        persisted
+    }
+
+    async fn store_received_chapter(
+        &self, comic_name: &str, chapter: &str, file_name: &str, temp_path: &Path, checksum: String,
+    ) -> Result<(), ComicError> {
+        let comic = self.resolve_chapter_dir(comic_name, file_name).await?;
         let comic_dir = PathBuf::from(&comic.path);
         let dest_path = comic_dir.join(file_name);
         tokio::fs::rename(temp_path, &dest_path).await.map_err(ComicError::Io)?;
@@ -496,7 +540,19 @@ impl FileSyncService {
     /// `ComicDirectory` (with the new cover/banner path, when applicable), so the caller in
     /// `transfer.rs` knows the `id` without a second query and decides whether to trigger
     /// metadata reprocessing of `ComicInfo.xml`.
+    ///
+    /// `temp_path` never outlives this call: on failure it is removed.
     pub async fn persist_received_extra(
+        &self, comic_name: &str, kind: &str, file_name: &str, temp_path: &Path,
+    ) -> Result<ComicDirectory, ComicError> {
+        let persisted = self.store_received_extra(comic_name, kind, file_name, temp_path).await;
+        if persisted.is_err() {
+            tokio::fs::remove_file(temp_path).await.ok();
+        }
+        persisted
+    }
+
+    async fn store_received_extra(
         &self, comic_name: &str, kind: &str, file_name: &str, temp_path: &Path,
     ) -> Result<ComicDirectory, ComicError> {
         let comic = self.resolve_comic_dir(comic_name).await?;
@@ -532,7 +588,7 @@ impl FileSyncService {
 
     /// Renames `temp_path` to `<stem>.<extension>` at the root of the comic directory, cleans
     /// up any orphan `<stem>.<other extension>` (same cleanup
-    /// `cover_extractor::persist_cover` already does for the cover, replicated here instead of
+    /// `extractor::persist_cover` already does for the cover, replicated here instead of
     /// generalizing that public function — avoids touching a contract already used by the manual
     /// metadata flow), and updates the matching column (`cover`/`banner`) + `last_modified`.
     async fn persist_artwork_extra(
@@ -542,9 +598,12 @@ impl FileSyncService {
         let extension = Path::new(file_name)
             .extension()
             .and_then(|ext| ext.to_str())
-            .unwrap_or("jpg")
-            .to_ascii_lowercase();
+            .map(str::to_ascii_lowercase)
+            .filter(|ext| ImageFileFormat::from_path(Path::new(&format!("{stem}.{ext}"))).is_some())
+            .unwrap_or_else(|| "jpg".to_string());
         let dest_path = comic_dir.join(format!("{stem}.{extension}"));
+
+        tokio::fs::rename(temp_path, &dest_path).await.map_err(ComicError::Io)?;
 
         for stale_extension in ["jpg", "jpeg", "png"] {
             if stale_extension == extension {
@@ -553,8 +612,6 @@ impl FileSyncService {
             let _ =
                 tokio::fs::remove_file(comic_dir.join(format!("{stem}.{stale_extension}"))).await;
         }
-
-        tokio::fs::rename(temp_path, &dest_path).await.map_err(ComicError::Io)?;
 
         let mut updated = comic.clone();
         let dest_str = Some(dest_path.to_string_lossy().to_string());
@@ -573,7 +630,10 @@ impl FileSyncService {
     /// path the regular library scanner would use for a manually added comic
     /// — with no intermediate `synced/` folder.
     async fn create_synced_comic(&self, comic_name: &str) -> Result<ComicDirectory, ComicError> {
-        let comic_dir = self.library_root().join(sanitize_folder_name(comic_name));
+        let folder_name = sanitize_folder_name(comic_name).ok_or_else(|| {
+            ComicError::SystemFailure(format!("invalid comic name: {comic_name:?}"))
+        })?;
+        let comic_dir = self.library_root().join(folder_name);
 
         let comic = ComicDirectory {
             id: path_hash(&comic_dir),
@@ -868,7 +928,7 @@ mod tests {
     }
 
     /// Changing the cover extension (e.g. `cover.png` -> `cover.jpg`) must not leave both
-    /// coexisting — same orphan cleanup `cover_extractor::persist_cover` already guarantees
+    /// coexisting — same orphan cleanup `extractor::persist_cover` already guarantees
     /// for the manual flow, replicated in `persist_artwork_extra`.
     #[tokio::test]
     async fn persist_received_extra_cover_removes_stale_extension() {
@@ -940,5 +1000,188 @@ mod tests {
 
         let resolved = service.resolve_local_extra("Nao Existe", "cover").await.unwrap();
         assert!(resolved.is_none());
+    }
+
+    #[test]
+    fn sanitize_folder_name_replaces_separators_and_reserved_characters() {
+        let sanitize = |name| super::sanitize_folder_name(name).unwrap();
+        assert_eq!(sanitize(r#"a\b/c:d*e?f"g<h>i|j"#), "a_b_c_d_e_f_g_h_i_j");
+        assert_eq!(sanitize("  Berserk  "), "Berserk");
+        assert_eq!(sanitize("../../etc"), ".._.._etc");
+    }
+
+    #[tokio::test]
+    async fn resolve_comic_dir_keeps_a_name_with_separators_inside_the_library() {
+        let (_, _dir, service) = setup().await;
+
+        let comic = service.resolve_comic_dir("../../escape").await.unwrap();
+
+        let path = PathBuf::from(&comic.path);
+        assert_eq!(path.parent(), Some(service.library_root().as_path()));
+        assert!(path.is_dir());
+        assert_eq!(comic.name, "../../escape", "the name stays the cross-device key");
+    }
+
+    #[test]
+    fn restrict_manifest_to_chapters_filters_chapters_but_not_extras() {
+        let chapter = |label: &str| FileChapterInfo {
+            chapter: label.into(),
+            file_name: format!("{label}.cbz"),
+            checksum: None,
+            size: 1,
+        };
+        let manifest = FileManifest {
+            comics: vec![FileComicInfo {
+                comic_name: "Test".into(),
+                chapters: vec![chapter("Cap 1"), chapter("Cap 2")],
+                cover: Some(crate::infra::sync::messages::FileExtraInfo {
+                    file_name: "cover.jpg".into(),
+                    checksum: "h".into(),
+                    size: 1,
+                }),
+                ..Default::default()
+            }],
+        };
+
+        let all = super::restrict_manifest_to_chapters(manifest.clone(), &[]);
+        assert_eq!(all.comics[0].chapters.len(), 2);
+
+        let scoped = super::restrict_manifest_to_chapters(manifest, &["Cap 2".to_string()]);
+        assert_eq!(scoped.comics[0].chapters.len(), 1);
+        assert_eq!(scoped.comics[0].chapters[0].chapter, "Cap 2");
+        assert!(scoped.comics[0].cover.is_some());
+    }
+
+    #[tokio::test]
+    async fn resolve_chapter_labels_ignores_unknown_and_foreign_ids() {
+        let (pool, _dir, service) = setup().await;
+        crate::tests::utils::setup_test_db::insert_comic_directory(&pool, 2, "Other", "/other")
+            .await;
+        crate::tests::utils::setup_test_db::insert_chapter_archive(&pool, 2, 2).await;
+
+        let labels = service.resolve_chapter_labels("Test", &[1, 2, 999]).await.unwrap();
+
+        assert_eq!(labels, vec!["Cap 1".to_string()]);
+        assert!(service.resolve_chapter_labels("Unknown", &[1]).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn diff_wanted_ignores_an_extra_with_the_same_checksum() {
+        let (_, dir, service) = setup().await;
+        let temp_path = dir.path().join("cover.tmp");
+        tokio::fs::write(&temp_path, b"same cover").await.unwrap();
+        service.persist_received_extra("Covered", "cover", "cover.jpg", &temp_path).await.unwrap();
+
+        let peer_manifest = FileManifest {
+            comics: vec![FileComicInfo {
+                comic_name: "Covered".into(),
+                cover: Some(crate::infra::sync::messages::FileExtraInfo {
+                    file_name: "cover.jpg".into(),
+                    checksum: crate::infra::hash::sha256_hex(b"same cover"),
+                    size: 10,
+                }),
+                ..Default::default()
+            }],
+        };
+
+        let (_, wanted_extras, _) = service.diff_wanted(&peer_manifest).await.unwrap();
+
+        assert!(wanted_extras.is_empty());
+    }
+
+    #[tokio::test]
+    async fn find_local_cover_is_none_once_the_file_disappears() {
+        let (_, dir, service) = setup().await;
+        let temp_path = dir.path().join("cover.tmp");
+        tokio::fs::write(&temp_path, b"cover").await.unwrap();
+        service.persist_received_extra("Covered", "cover", "cover.jpg", &temp_path).await.unwrap();
+
+        let (_, path) = service.find_local_cover("Covered").await.unwrap().expect("saved cover");
+        tokio::fs::remove_file(&path).await.unwrap();
+
+        assert!(service.find_local_cover("Covered").await.unwrap().is_none());
+        assert!(service.find_local_cover("Unknown").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn persist_received_extra_rejects_an_unknown_kind() {
+        let (_, dir, service) = setup().await;
+        let temp_path = dir.path().join("extra.tmp");
+        tokio::fs::write(&temp_path, b"payload").await.unwrap();
+
+        let result = service.persist_received_extra("Extra", "script", "run.exe", &temp_path).await;
+
+        assert!(result.is_err());
+        assert!(!service.library_root().join("Extra").join("run.exe").exists());
+    }
+
+    #[tokio::test]
+    async fn received_chapter_names_stay_inside_the_comic_folder() {
+        let (_, dir, service) = setup().await;
+
+        for file_name in ["../outside.cbz", r"..\outside.cbz", "a/b.cbz", "..", ".", "", " "] {
+            let temp_path = dir.path().join("received.tmp");
+            tokio::fs::write(&temp_path, b"bytes").await.unwrap();
+
+            let result = service
+                .persist_received_chapter("New", "Ch. 1", file_name, &temp_path, "sum".into())
+                .await;
+
+            assert!(result.is_err(), "{file_name:?} was accepted");
+            assert!(!temp_path.exists(), "{file_name:?} left the temp file behind");
+        }
+        assert!(!dir.path().join("outside.cbz").exists());
+        assert!(!dir.path().join("New").exists(), "a rejected item must not create the comic");
+    }
+
+    #[tokio::test]
+    async fn received_comic_names_always_get_their_own_folder() {
+        let (pool, _dir, service) = setup().await;
+
+        for comic_name in ["..", ".", "", "   ", "..."] {
+            assert!(service.resolve_comic_dir(comic_name).await.is_err(), "{comic_name:?}");
+        }
+        let comics: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM comic_directory")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(comics, 1);
+    }
+
+    #[tokio::test]
+    async fn failed_persist_removes_the_temp_file() {
+        let (_, dir, service) = setup().await;
+        let comic = service.resolve_comic_dir("Busy").await.unwrap();
+        let comic_dir = PathBuf::from(&comic.path);
+        for name in ["Ch. 1.cbz", "cover.jpg"] {
+            tokio::fs::create_dir_all(comic_dir.join(name).join("taken")).await.unwrap();
+        }
+        let temp_path = dir.path().join("received.tmp");
+
+        tokio::fs::write(&temp_path, b"bytes").await.unwrap();
+        let chapter = service
+            .persist_received_chapter("Busy", "Ch. 1", "Ch. 1.cbz", &temp_path, "sum".into())
+            .await;
+        assert!(chapter.is_err());
+        assert!(!temp_path.exists());
+
+        tokio::fs::write(&temp_path, b"bytes").await.unwrap();
+        tokio::fs::write(comic_dir.join("cover.png"), b"old cover").await.unwrap();
+        let cover = service.persist_received_extra("Busy", "cover", "cover.jpg", &temp_path).await;
+        assert!(cover.is_err());
+        assert!(!temp_path.exists());
+        assert!(comic_dir.join("cover.png").exists(), "the old cover is only removed at the end");
+    }
+
+    #[tokio::test]
+    async fn received_artwork_with_an_unknown_extension_becomes_jpg() {
+        let (_, dir, service) = setup().await;
+        let temp_path = dir.path().join("received.tmp");
+        tokio::fs::write(&temp_path, b"bytes").await.unwrap();
+
+        let comic =
+            service.persist_received_extra("Art", "cover", "cover.exe", &temp_path).await.unwrap();
+
+        assert!(comic.cover.unwrap().ends_with("cover.jpg"));
     }
 }

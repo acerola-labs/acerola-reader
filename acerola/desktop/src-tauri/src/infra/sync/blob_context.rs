@@ -78,3 +78,27 @@ impl BlobContext {
         self.node().ok()?.latency(peer).await
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn peer() -> PeerIdentity {
+        PeerIdentity { id: "peer-a".to_string(), device_id: None }
+    }
+
+    #[tokio::test]
+    async fn every_lookup_fails_cleanly_before_a_node_is_set() {
+        let context = BlobContext::new();
+
+        assert!(matches!(
+            context.blob_store().await,
+            Err(P2pError::StreamFailed(message)) if message.contains("not initialized")
+        ));
+        assert!(matches!(
+            context.resolve_addr(&peer()).await,
+            Err(P2pError::StreamFailed(message)) if message.contains("not initialized")
+        ));
+        assert_eq!(context.latency(&peer()).await, None);
+    }
+}

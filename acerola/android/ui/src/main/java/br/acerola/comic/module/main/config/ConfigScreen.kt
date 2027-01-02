@@ -54,10 +54,10 @@ import br.acerola.comic.module.main.config.component.GlobalCategoryManager
 import br.acerola.comic.module.main.config.component.LanguageSettings
 import br.acerola.comic.module.main.config.component.MetadataExportSettings
 import br.acerola.comic.module.main.config.component.SelectComicDirectory
-import br.acerola.comic.module.main.config.component.SyncAnilistData
-import br.acerola.comic.module.main.config.component.SyncLibraryArchive
-import br.acerola.comic.module.main.config.component.SyncMangadexData
 import br.acerola.comic.module.main.config.component.TemplateManager
+import br.acerola.comic.module.main.config.component.sync.SyncAnilistData
+import br.acerola.comic.module.main.config.component.sync.SyncLibraryArchive
+import br.acerola.comic.module.main.config.component.sync.SyncMangadexData
 import br.acerola.comic.module.main.config.state.ConfigAction
 import br.acerola.comic.module.main.config.state.ConfigUiState
 import br.acerola.comic.ui.R

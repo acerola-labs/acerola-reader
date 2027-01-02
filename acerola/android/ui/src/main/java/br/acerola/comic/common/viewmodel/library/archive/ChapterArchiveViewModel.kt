@@ -21,8 +21,8 @@ import javax.inject.Inject
 class ChapterArchiveViewModel
     @Inject
     constructor(
-        private val scheduler: br.acerola.comic.sync.LibrarySyncScheduler,
-        private val statusRepository: br.acerola.comic.sync.LibrarySyncStatusRepository,
+        private val scheduler: br.acerola.comic.sync.scheduler.LibrarySyncScheduler,
+        private val statusRepository: br.acerola.comic.sync.status.LibrarySyncStatusRepository,
         private val manager: FileSystemAccessManager,
         @param:DirectoryCase private val observeChaptersUseCase: ObserveChaptersUseCase<ChapterPageDto>,
     ) : ViewModel() {

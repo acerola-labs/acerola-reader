@@ -1,8 +1,8 @@
 import { render } from 'vitest-browser-svelte';
 import { expect, it, describe, vi, beforeEach, afterEach } from 'vitest';
 import ComicPage from '../+page.svelte';
-import { LIBRARY_EVENTS } from '#lib/contracts/library/chapter.events.ts';
-import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter.commands.ts';
+import { LIBRARY_EVENTS } from '#lib/contracts/library/chapter/chapter.events.ts';
+import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter/chapter.commands.ts';
 import { NETWORK_COMMANDS } from '#lib/contracts/network/network.commands.ts';
 import { CONTEXT_KEYS } from '#lib/constants/context-keys.ts';
 import { invoke } from '@tauri-apps/api/core';
@@ -35,7 +35,7 @@ vi.mock('#lib/state/comic-context.svelte.ts', () => ({
 	}))
 }));
 
-vi.mock('#lib/hooks/store/use-bookmarks.svelte.ts', () => ({
+vi.mock('#lib/hooks/bookmarks/use-bookmarks.svelte.ts', () => ({
 	useBookmarks: vi.fn(() => ({
 		bookmarks: [],
 		assignments: [],

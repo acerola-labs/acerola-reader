@@ -21,15 +21,16 @@ import br.acerola.comic.module.main.sync.state.TransferLogEntry
 import br.acerola.comic.service.PeerAddress
 import br.acerola.comic.service.RelaySettings
 import br.acerola.comic.service.SyncDirection
-import br.acerola.comic.service.network.ComicSummary
-import br.acerola.comic.service.network.P2pEvent
-import br.acerola.comic.service.network.P2pEventBus
+import br.acerola.comic.service.network.event.ComicSummary
+import br.acerola.comic.service.network.event.P2pEvent
+import br.acerola.comic.service.network.event.P2pEventBus
 import br.acerola.comic.usecase.network.P2pUseCase
-import br.acerola.comic.usecase.network.SyncHistoryLogUseCase
+import br.acerola.comic.usecase.network.history.SyncHistoryLogUseCase
 import br.acerola.comic.util.p2p.PairingCode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,6 +101,9 @@ class SyncViewModel
          *  doesn't need to trigger recomposition on its own, only [SyncUiState.remoteCoverPaths]
          *  matters to the UI. */
         private val knownCoverVersions = ConcurrentHashMap<String, Long>()
+
+        /** Running timeout of each key in [SyncUiState.syncingKeys]. */
+        private val syncTimeouts = ConcurrentHashMap<String, Job>()
 
         init {
             viewModelScope.launch { refreshLocalInfo() }
@@ -487,15 +491,12 @@ class SyncViewModel
                 )
             }
 
-            viewModelScope.launch {
-                delay(SYNC_IN_FLIGHT_TIMEOUT_MS)
-                _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
-            }
+            startSyncTimeout(key)
 
             viewModelScope.launch(Dispatchers.IO) {
                 val addr = p2pUseCase.getPairedPeers().find { it.id == peerId }
                 if (addr == null) {
-                    _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+                    stopSyncing(key)
                     return@launch
                 }
                 // Comes from browsing the remote library (`RemoteLibrarySheet`) — the user can
@@ -504,7 +505,7 @@ class SyncViewModel
                 // User declined mobile data (see `MobileDataSyncGate`) — without this the spinner
                 // stayed stuck until the 60s timeout waiting for an event that never arrives.
                 if (!started) {
-                    _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+                    stopSyncing(key)
                 }
             }
         }
@@ -637,32 +638,45 @@ class SyncViewModel
 
             _uiState.update { it.copy(syncingKeys = it.syncingKeys + key) }
 
-            viewModelScope.launch {
-                delay(SYNC_IN_FLIGHT_TIMEOUT_MS)
-                _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
-            }
+            startSyncTimeout(key)
 
             viewModelScope.launch(Dispatchers.IO) {
                 val addr = p2pUseCase.getPairedPeers().find { it.id == peerId }
                 if (addr == null) {
-                    _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+                    stopSyncing(key)
                     return@launch
                 }
                 val started = p2pUseCase.connect(addr, alpn.toByteArray())
                 // User declined mobile data (see `MobileDataSyncGate`) — without this the spinner
                 // stayed stuck until the 60s timeout waiting for an event that never arrives.
                 if (!started) {
-                    _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+                    stopSyncing(key)
                 }
             }
+        }
+
+        private fun startSyncTimeout(key: String) {
+            syncTimeouts
+                .put(
+                    key,
+                    viewModelScope.launch {
+                        delay(SYNC_IN_FLIGHT_TIMEOUT_MS)
+                        _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+                    },
+                )?.cancel()
+        }
+
+        /** Also cancels the timeout: left running, it would stop the spinner of the next sync. */
+        private fun stopSyncing(key: String) {
+            syncTimeouts.remove(key)?.cancel()
+            _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
         }
 
         private fun clearSyncing(
             peerId: String,
             kind: String,
         ) {
-            val key = syncKey(peerId, kind)
-            _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+            stopSyncing(syncKey(peerId, kind))
         }
 
         /**

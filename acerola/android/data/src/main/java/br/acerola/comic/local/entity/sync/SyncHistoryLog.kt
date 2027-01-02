@@ -9,7 +9,7 @@ import androidx.room.PrimaryKey
  * One row of the persisted history of P2P sync sessions (history and files) — terminal
  * states only (`complete`/`error`), not `started`/`progress`. Mirrors `sync_history_log` on
  * Desktop (`infra/db/migrations/models/sync/001_create_sync_history_log.sql`). Exists to
- * survive an app restart; [br.acerola.comic.service.network.P2pEventBus] remains the source
+ * survive an app restart; [br.acerola.comic.service.network.event.P2pEventBus] remains the source
  * of live events during the current session.
  */
 @Entity(

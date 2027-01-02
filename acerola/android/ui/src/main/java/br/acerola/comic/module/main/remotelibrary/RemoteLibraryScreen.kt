@@ -45,7 +45,7 @@ import br.acerola.comic.common.ux.tokens.SpacingTokens
 import br.acerola.comic.module.main.Main
 import br.acerola.comic.module.main.remotelibrary.component.RemoteComicGridItem
 import br.acerola.comic.module.main.remotelibrary.state.RemoteLibraryUiState
-import br.acerola.comic.service.network.ComicSummary
+import br.acerola.comic.service.network.event.ComicSummary
 import br.acerola.comic.ui.R
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds

@@ -30,16 +30,16 @@ use crate::{
             MasterKeySource,
         },
         sync::protocol::{
-            comic_handler::{ComicSyncInbound, ComicSyncOutbound},
-            comic_sync_registry::PendingComicSyncRegistry,
-            cover_browse_handler::{CoverBrowseInbound, CoverBrowseOutbound},
-            cover_request_registry::PendingCoverRequestRegistry,
-            file_handler::{FileSyncInbound, FileSyncOutbound},
-            file_session_guard::FileSyncSessionGuard,
-            history_entry_handler::{HistoryEntrySyncInbound, HistoryEntrySyncOutbound},
-            history_entry_registry::PendingHistoryEntryRegistry,
-            history_handler::{HistorySyncInbound, HistorySyncOutbound},
-            library_browse_handler::{LibraryBrowseInbound, LibraryBrowseOutbound},
+            comic::handler::{ComicSyncInbound, ComicSyncOutbound},
+            comic::registry::PendingComicSyncRegistry,
+            cover_browse::handler::{CoverBrowseInbound, CoverBrowseOutbound},
+            cover_browse::registry::PendingCoverRequestRegistry,
+            files::handler::{FileSyncInbound, FileSyncOutbound},
+            files::session_guard::FileSyncSessionGuard,
+            history::entry_handler::{HistoryEntrySyncInbound, HistoryEntrySyncOutbound},
+            history::entry_registry::PendingHistoryEntryRegistry,
+            history::handler::{HistorySyncInbound, HistorySyncOutbound},
+            library_browse::handler::{LibraryBrowseInbound, LibraryBrowseOutbound},
             transfer::{BlobChapterTransfer, ChapterTransfer},
             COMIC_SYNC_ALPN, COVER_BROWSE_ALPN, FILE_SYNC_ALPN, HISTORY_ENTRY_SYNC_ALPN,
             HISTORY_SYNC_ALPN, LIBRARY_BROWSE_ALPN,
@@ -368,7 +368,7 @@ pub async fn setup_network_services(
     // received via sync, whether triggered by the manual button or by P2P.
     let metadata_service = Arc::clone(&app_handle.state::<MetadataState>().service);
     // Shared between inbound and outbound: ensures only one sync-files session per peer runs
-    // at a time, in both directions (see `file_session_guard.rs`). Also shared with
+    // at a time, in both directions (see `files/session_guard.rs`). Also shared with
     // `COMIC_SYNC_ALPN` (same resource — file transfer — so a whole-library session and a
     // single-comic session for the same peer cannot run at the same time). A single instance
     // for the whole process lifetime — survives a node `restart()`, it is not recreated on every
@@ -377,7 +377,7 @@ pub async fn setup_network_services(
 
     // Side channel for the Tauri command `sync_comic` to tell which `comic_name` the
     // `ComicSyncOutbound` must use in the next session it starts with a given peer — see
-    // `comic_sync_registry.rs` for why this is needed (the `Handler` is a singleton, it does not
+    // `comic/registry.rs` for why this is needed (the `Handler` is a singleton, it does not
     // receive per-call parameters from `connect()`). Registered as managed state (not recreated
     // on every rebuild) because Tauri commands already hold a fixed reference to it.
     let pending_comic_sync = PendingComicSyncRegistry::new();
@@ -385,7 +385,7 @@ pub async fn setup_network_services(
 
     // Same reason as `pending_comic_sync`: `sync_history_entry` (Tauri command) writes the
     // `comic_name` here before `connect()`, and `HistoryEntrySyncOutbound` consumes it at the
-    // start of the session (see `history_entry_registry.rs`).
+    // start of the session (see `history/entry_registry.rs`).
     let pending_history_entry = PendingHistoryEntryRegistry::new();
     app_handle.manage(Arc::clone(&pending_history_entry));
 
@@ -457,4 +457,61 @@ pub async fn setup_network(app_handle: &tauri::AppHandle) -> Result<(), ComicErr
     let services = setup_network_services(app_handle).await?;
     services.start_node().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup() -> (tempfile::TempDir, SecureP2pStorage) {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = SecureP2pStorage::open(dir.path(), [41u8; 32]).unwrap();
+        (dir, storage)
+    }
+
+    #[tokio::test]
+    async fn migration_does_nothing_without_a_legacy_seed() {
+        let (dir, storage) = setup();
+
+        migrate_plaintext_seed_if_present(dir.path(), &storage).await.unwrap();
+
+        assert_eq!(storage.load_identity().await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn migration_moves_the_legacy_seed_into_encrypted_storage() {
+        let (dir, storage) = setup();
+        let legacy_path = dir.path().join(LEGACY_PLAINTEXT_SEED_FILE_NAME);
+        std::fs::write(&legacy_path, [7u8; 32]).unwrap();
+
+        migrate_plaintext_seed_if_present(dir.path(), &storage).await.unwrap();
+
+        assert_eq!(storage.load_identity().await.unwrap(), Some(vec![7u8; 32]));
+        assert!(!legacy_path.exists(), "the plaintext seed must not stay on disk");
+    }
+
+    #[tokio::test]
+    async fn migration_never_overwrites_an_existing_identity() {
+        let (dir, storage) = setup();
+        storage.save_identity(&[1u8; 32]).await.unwrap();
+        let legacy_path = dir.path().join(LEGACY_PLAINTEXT_SEED_FILE_NAME);
+        std::fs::write(&legacy_path, [2u8; 32]).unwrap();
+
+        migrate_plaintext_seed_if_present(dir.path(), &storage).await.unwrap();
+
+        assert_eq!(storage.load_identity().await.unwrap(), Some(vec![1u8; 32]));
+        assert!(!legacy_path.exists());
+    }
+
+    #[tokio::test]
+    async fn migration_ignores_and_keeps_a_seed_of_the_wrong_length() {
+        let (dir, storage) = setup();
+        let legacy_path = dir.path().join(LEGACY_PLAINTEXT_SEED_FILE_NAME);
+        std::fs::write(&legacy_path, [7u8; 31]).unwrap();
+
+        migrate_plaintext_seed_if_present(dir.path(), &storage).await.unwrap();
+
+        assert_eq!(storage.load_identity().await.unwrap(), None);
+        assert!(legacy_path.exists());
+    }
 }

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOKMARKS_COMMANDS } from '#lib/contracts/bookmarks/bookmarks.commands.ts';
-import { _resetBookmarksState } from '#lib/hooks/store/use-bookmarks.svelte.ts';
+import { _resetBookmarksState } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
 import AcerolaBookmarkManager from './acerola-bookmark-manager.svelte';
 
 const { mockInvoke } = vi.hoisted(() => ({ mockInvoke: vi.fn() }));

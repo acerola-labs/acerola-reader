@@ -27,6 +27,8 @@ class HistoryScreenTest {
     @Before
     fun setUp() {
         every { viewModel.historyItems } returns MutableStateFlow(emptyList())
+        every { viewModel.pairedPeers } returns MutableStateFlow(emptyList())
+        every { viewModel.isSyncingWithPeer } returns MutableStateFlow(false)
         every { viewModel.uiEvents } returns MutableSharedFlow<UserMessage>().asSharedFlow()
     }
 
@@ -40,6 +42,6 @@ class HistoryScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Nenhum quadrinho lido recentemente").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Nenhum histórico ainda").assertIsDisplayed()
     }
 }

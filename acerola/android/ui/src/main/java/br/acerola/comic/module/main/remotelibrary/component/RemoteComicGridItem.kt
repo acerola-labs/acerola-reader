@@ -31,7 +31,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import br.acerola.comic.common.state.SyncActionVisualState
 import br.acerola.comic.common.ux.Acerola
 import br.acerola.comic.common.ux.component.ImageCard
-import br.acerola.comic.common.ux.component.SyncActionIcon
+import br.acerola.comic.common.ux.component.action.SyncActionIcon
 import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaTheme
 import br.acerola.comic.common.ux.tokens.SizeTokens
@@ -47,7 +47,7 @@ import coil3.size.SizeResolver
  * Grid item for a remote library comic — same visual composition as
  * [br.acerola.comic.module.main.home.component.ComicGridItem] (large 2:3 cover +
  * title/chapter count below), but without anything from [br.acerola.comic.dto.ComicDto]
- * (category, bookmark, rating, history) since a remote [br.acerola.comic.service.network.ComicSummary]
+ * (category, bookmark, rating, history) since a remote [br.acerola.comic.service.network.event.ComicSummary]
  * carries none of those fields. The whole card is the click target — requests the comic's pull
  * (`acerola/sync-comic/1`), with no separate action.
  */

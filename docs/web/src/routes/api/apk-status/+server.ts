@@ -1,5 +1,5 @@
-import { resolveLatestApkKey } from '#lib/server/apk-bucket.ts';
-import { cachedAvailability } from '#lib/server/apk-status-cache.ts';
+import { resolveLatestApkKey } from '#lib/server/apk/bucket.ts';
+import { cachedAvailability } from '#lib/server/apk/status-cache.ts';
 import { getApkBucket } from '#lib/server/r2.ts';
 import type { RequestHandler } from './$types';
 

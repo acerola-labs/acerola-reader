@@ -2,13 +2,15 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { READER_COMMANDS } from '#lib/contracts/reader/reader.commands.ts';
-import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter.commands.ts';
+import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter/chapter.commands.ts';
 import type {
 	ReaderSessionPayload,
 	ReaderPagePayload
 } from '#lib/contracts/reader/reader.payloads.ts';
 import type { ReaderChapterPayload } from '#lib/contracts/reader/reader.payloads.ts';
 import ReaderPage from '../+page.svelte';
+import { HISTORY_COMMANDS } from '#lib/contracts/history/history.commands.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 const { mockGoto, mockReplaceState } = vi.hoisted(() => ({
 	mockGoto: vi.fn(),
@@ -203,5 +205,43 @@ describe('reader +page', () => {
 		expect(
 			await screen.findByText(/não foi possível abrir|unable to open/i)
 		).toBeInTheDocument();
+	});
+
+	it('turns pages with the arrow keys and saves the reading position', async () => {
+		setupInvokeMock();
+		mockInvoke.mockImplementation((cmd: string, args: { index?: number }) => {
+			if (cmd === READER_COMMANDS.openChapter) return Promise.resolve(session());
+			if (cmd === READER_COMMANDS.loadPage) {
+				return Promise.resolve(pagePayload({ index: args.index }));
+			}
+			return Promise.resolve(undefined);
+		});
+		Element.prototype.scrollIntoView = vi.fn();
+		const user = userEvent.setup();
+		renderReaderPage();
+		await waitFor(() =>
+			expect(screen.queryByText(m['pages.reader.fallback.loading']())).not.toBeInTheDocument()
+		);
+
+		await user.keyboard('{ArrowRight}');
+
+		await waitFor(() =>
+			expect(mockInvoke).toHaveBeenCalledWith(HISTORY_COMMANDS.updateReading, {
+				comicId: 'dir-1',
+				chapterId: 'ch-1',
+				lastPage: 1,
+				isCompleted: false
+			})
+		);
+
+		mockInvoke.mockClear();
+		await user.keyboard('{ArrowLeft}');
+
+		await waitFor(() =>
+			expect(mockInvoke).toHaveBeenCalledWith(
+				HISTORY_COMMANDS.updateReading,
+				expect.objectContaining({ lastPage: 0 })
+			)
+		);
 	});
 });

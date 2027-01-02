@@ -249,7 +249,6 @@
     <string name="label_chapter_detail_scanlation">Translation group</string>
     <string name="label_chapter_detail_pages">Pages</string>
     <string name="label_chapter_scanlation_prefix">Scan: %1$s</string>
-    <string name="label_volume_header_unknown">Unknown volume</string>
     <string name="label_volume_header_special">Special</string>
     <string name="label_volume_header_root">Loose chapters</string>
     <string name="label_volume_card_description">%1$d of %2$d chapters loaded</string>

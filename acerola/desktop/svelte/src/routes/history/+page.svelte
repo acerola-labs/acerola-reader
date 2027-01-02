@@ -18,7 +18,7 @@
 	import AcerolaPopover from '#lib/components/acerola-popover/acerola-popover.svelte';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { cn } from '#lib/utils/cn.util.ts';
-	import { useBookmarks } from '#lib/hooks/store/use-bookmarks.svelte.ts';
+	import { useBookmarks } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
@@ -26,9 +26,9 @@
 
 	import { resolveArtworkPath } from '#lib/utils/artwork.util.ts';
 	import type { ReadingHistoryPayload } from '#lib/contracts/history/history.payloads.ts';
-	import { useHistory } from '#lib/hooks/store/use-history.svelte.ts';
-	import { usePeerConnection, shortId } from '#lib/hooks/store/use-peer-connection.svelte.ts';
-	import type { useNetworkSync } from '#lib/hooks/store/use-network-sync.svelte.ts';
+	import { useHistory } from '#lib/hooks/history/use-history.svelte.ts';
+	import { usePeerConnection, shortId } from '#lib/hooks/network/use-peer-connection.svelte.ts';
+	import type { useNetworkSync } from '#lib/hooks/network/use-network-sync.svelte.ts';
 	import { CONTEXT_KEYS } from '#lib/constants/context-keys.ts';
 
 	const history = useHistory();

@@ -4,9 +4,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import br.acerola.comic.common.ux.theme.AcerolaTheme
-import br.acerola.comic.config.preference.types.ComicSortType
-import br.acerola.comic.config.preference.types.HomeSortPreference
-import br.acerola.comic.config.preference.types.SortDirection
+import br.acerola.comic.config.preference.types.sort.ComicSortType
+import br.acerola.comic.config.preference.types.sort.HomeSortPreference
+import br.acerola.comic.config.preference.types.sort.SortDirection
 import br.acerola.comic.module.main.Main
 import br.acerola.comic.module.main.home.state.FilterSettings
 import org.junit.Rule
@@ -34,9 +34,9 @@ class HomeFilterSheetTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Filtrar e Ordenar", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Filtrar e ordenar", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Ordenar por", substring = true).assertExists()
-        composeTestRule.onNodeWithText("Categorias", substring = true).assertExists()
+        composeTestRule.onNodeWithText("Marcadores", substring = true).assertExists()
     }
 
     @Test

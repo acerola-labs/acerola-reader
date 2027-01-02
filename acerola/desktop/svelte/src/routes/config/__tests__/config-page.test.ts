@@ -1,9 +1,13 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOKMARKS_COMMANDS } from '#lib/contracts/bookmarks/bookmarks.commands.ts';
-import { _resetBookmarksState } from '#lib/hooks/store/use-bookmarks.svelte.ts';
+import { _resetBookmarksState } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
 import ConfigPage from '../+page.svelte';
+import { STORE_KEYS } from '#lib/constants/store-plugin.ts';
+import { LIBRARY_COMMANDS } from '#lib/contracts/library/library.commands.ts';
+import { METADATA_COMMANDS } from '#lib/contracts/metadata/metadata.commands.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 const { mockGoto } = vi.hoisted(() => ({ mockGoto: vi.fn() }));
 
@@ -94,5 +98,100 @@ describe('config +page', () => {
 		await user.click(screen.getByRole('button', { name: /^abrir$/i }));
 
 		expect(mockGoto).toHaveBeenCalledWith('/config/templates');
+	});
+
+	/** The button inside the setting row that has this title. */
+	function rowButton(title: string) {
+		const row = screen.getByText(title).closest<HTMLElement>('[data-surface="surface"]')!;
+		return within(row).getByRole('button');
+	}
+
+	function emit(event: string, payload?: unknown) {
+		const call = mockListen.mock.calls.find(([name]) => name === event)!;
+		call[1]({ payload });
+	}
+
+	const mangadex = () => rowButton(m['pages.config.metadata.mangadex.title']());
+	const anilist = () => rowButton(m['pages.config.metadata.anilist.title']());
+
+	it.each([
+		['MangaDex', mangadex, METADATA_COMMANDS.syncAllMangadex],
+		['AniList', anilist, METADATA_COMMANDS.syncAllAnilist]
+	])(
+		'locks both batch syncs while %s runs, until it completes',
+		async (_name, button, command) => {
+			const user = userEvent.setup();
+			render(ConfigPage);
+
+			await user.click(button());
+
+			expect(mockInvoke).toHaveBeenCalledWith(command, {
+				language: 'pt-br',
+				generateComicInfo: false
+			});
+			expect(mangadex()).toBeDisabled();
+			expect(anilist()).toBeDisabled();
+
+			emit('metadata:sync_all:progress', 'Naruto');
+			emit('metadata:sync_all:complete');
+
+			await waitFor(() => expect(mangadex()).toBeEnabled());
+			expect(anilist()).toBeEnabled();
+		}
+	);
+
+	it('unlocks the batch sync when the backend reports an error', async () => {
+		const user = userEvent.setup();
+		render(ConfigPage);
+		await user.click(mangadex());
+
+		emit('metadata:sync_all:error', 'rate limited');
+
+		await waitFor(() => expect(mangadex()).toBeEnabled());
+	});
+
+	it.each([
+		['MangaDex', mangadex],
+		['AniList', anilist]
+	])('unlocks the %s sync when the command itself fails', async (_name, button) => {
+		mockInvoke.mockImplementation((cmd: string) => {
+			if (cmd === METADATA_COMMANDS.syncAllMangadex) return Promise.reject('busy');
+			if (cmd === METADATA_COMMANDS.syncAllAnilist) return Promise.reject('busy');
+			return Promise.resolve([]);
+		});
+		const user = userEvent.setup();
+		render(ConfigPage);
+
+		await user.click(button());
+
+		await waitFor(() => expect(button()).toBeEnabled());
+	});
+
+	it('saves the ComicInfo preference from its switch', async () => {
+		const set = vi.fn().mockResolvedValue(undefined);
+		mockStoreLoad.mockResolvedValue({
+			get: vi.fn().mockResolvedValue(undefined),
+			set,
+			save: vi.fn().mockResolvedValue(undefined)
+		});
+		const user = userEvent.setup();
+		render(ConfigPage);
+
+		await user.click(
+			screen.getByRole('switch', { name: m['pages.config.fileSystem.comicInfo.title']() })
+		);
+
+		await waitFor(() => expect(set).toHaveBeenCalledWith(STORE_KEYS.comicInfoPreference, true));
+	});
+
+	it('asks the backend for a folder', async () => {
+		const user = userEvent.setup();
+		render(ConfigPage);
+
+		await user.click(
+			screen.getByRole('button', { name: m['pages.config.actions.chooseFolder']() })
+		);
+
+		expect(mockInvoke).toHaveBeenCalledWith(LIBRARY_COMMANDS.selectFolder);
 	});
 });

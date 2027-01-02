@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import br.acerola.comic.dto.metadata.category.CategoryDto
 import br.acerola.comic.module.comic.Comic
+import br.acerola.comic.setAcerolaContent
 import org.junit.Rule
 import org.junit.Test
 
@@ -21,7 +22,7 @@ class ComicCategorySelectorTest {
                 CategoryDto(2L, "Seinen", 0x0000FF),
             )
 
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Comic.Component.ComicCategorySelector(
                 selectedCategory = null,
                 allCategories = categories,
@@ -38,7 +39,7 @@ class ComicCategorySelectorTest {
         var selectedId: Long? = -1L
         val categories = listOf(CategoryDto(10L, "Test", 0xFFFFFF))
 
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Comic.Component.ComicCategorySelector(
                 selectedCategory = null,
                 allCategories = categories,

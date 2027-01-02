@@ -1,21 +1,28 @@
 package br.acerola.comic
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import p2p.CoverBrowseProvider
 import p2p.FfiChapterReadEntry
 import p2p.FfiComicSummaryEntry
+import p2p.FfiCoverEntry
+import p2p.FfiExtraManifestEntry
 import p2p.FfiFileManifestEntry
 import p2p.FfiReadingProgressEntry
+import p2p.FfiRelaySettings
 import p2p.FileSyncProvider
 import p2p.HistorySyncProvider
 import p2p.P2pCallback
 import p2p.P2pNode
 import p2p.SecureBlobStore
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -87,6 +94,41 @@ class FileSyncFfiIntegrationTest {
         }
 
         override fun loadBlob(key: String): ByteArray? = store[key]
+
+        override fun clearBlob(key: String) {
+            store.remove(key)
+        }
+    }
+
+    private class NoCoverProvider : CoverBrowseProvider {
+        override fun getLocalCover(comicName: String): FfiCoverEntry = FfiCoverEntry(coverVersion = 0L, bytes = null)
+
+        override fun saveRemoteCover(
+            peerId: String,
+            comicName: String,
+            coverVersion: Long,
+            bytes: ByteArray,
+        ): String = ""
+    }
+
+    private fun createNode(
+        name: String,
+        callback: P2pCallback,
+        provider: FileSyncProvider,
+    ): P2pNode {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return P2pNode(
+            callback = callback,
+            legacyDataDir = null,
+            blobsDir = File(context.cacheDir, "$name-${System.nanoTime()}").apply { mkdirs() }.absolutePath,
+            relaySettings = FfiRelaySettings(useIrohPublicNetwork = false, customRelayUrls = emptyList()),
+            deviceName = name,
+            deviceVersion = "1.0",
+            secureStore = InMemorySecureBlobStore(),
+            historyProvider = NoOpHistoryProvider(),
+            fileProvider = provider,
+            coverProvider = NoCoverProvider(),
+        )
     }
 
     private data class FinalizedChapter(
@@ -128,7 +170,7 @@ class FileSyncFfiIntegrationTest {
             readable.keys
                 .groupingBy { (comicName, _) -> comicName }
                 .eachCount()
-                .map { (comicName, count) -> FfiComicSummaryEntry(comicName, count.toUInt()) }
+                .map { (comicName, count) -> FfiComicSummaryEntry(comicName, count.toUInt(), coverVersion = 0L) }
 
         override fun openChapterForRead(
             comicName: String,
@@ -188,6 +230,25 @@ class FileSyncFfiIntegrationTest {
         override fun abortChapterWrite(handle: Long) {
             writeHandles.remove(handle)
         }
+
+        override fun getExtrasManifest(): List<FfiExtraManifestEntry> = emptyList()
+
+        override fun openExtraForRead(
+            comicName: String,
+            kind: String,
+        ): Long = -1L
+
+        override fun beginExtraWrite(
+            comicName: String,
+            kind: String,
+            fileName: String,
+            expectedChecksum: String,
+            sizeBytes: ULong,
+        ): Long = -1L
+
+        override fun finalizeExtraWrite(handle: Long): Boolean = false
+
+        override fun abortExtraWrite(handle: Long) = Unit
     }
 
     /**
@@ -230,28 +291,8 @@ class FileSyncFfiIntegrationTest {
                 }
             }
 
-        val nodeA =
-            P2pNode(
-                callbackA,
-                null,
-                null,
-                "ffi-test-device-a",
-                "1.0",
-                InMemorySecureBlobStore(),
-                NoOpHistoryProvider(),
-                providerA,
-            )
-        val nodeB =
-            P2pNode(
-                callbackB,
-                null,
-                null,
-                "ffi-test-device-b",
-                "1.0",
-                InMemorySecureBlobStore(),
-                NoOpHistoryProvider(),
-                providerB,
-            )
+        val nodeA = createNode("ffi-test-device-a", callbackA, providerA)
+        val nodeB = createNode("ffi-test-device-b", callbackB, providerB)
 
         try {
             val addrB = nodeB.getLocalAddr()
@@ -321,10 +362,8 @@ class FileSyncFfiIntegrationTest {
                 }
             }
 
-        val nodeSender =
-            P2pNode(callback, null, null, "ffi-stress-sender", "1.0", InMemorySecureBlobStore(), NoOpHistoryProvider(), sender)
-        val nodeReceiver =
-            P2pNode(callback, null, null, "ffi-stress-receiver", "1.0", InMemorySecureBlobStore(), NoOpHistoryProvider(), receiver)
+        val nodeSender = createNode("ffi-stress-sender", callback, sender)
+        val nodeReceiver = createNode("ffi-stress-receiver", callback, receiver)
 
         try {
             nodeSender.connect(nodeReceiver.getLocalAddr(), FILE_SYNC_ALPN)

@@ -30,7 +30,7 @@ use crate::{
 };
 
 /// Value of the `error` field in `SessionBusy` — same literal used by Desktop
-/// (`file_handler.rs`); it is what both sides use to recognize this specific message
+/// (`files/handler.rs`); it is what both sides use to recognize this specific message
 /// instead of a regular `FileManifest`.
 pub(super) const SESSION_BUSY_TAG: &str = "busy";
 
@@ -1217,7 +1217,7 @@ async fn exchange_want_lists(
 /// Phase 3: each side sends what the other requested and receives what it requested, in mirrored
 /// order — outbound always writes first at each step, inbound always reads first. Chapters
 /// first, then extras, in both directions — same order used by Desktop
-/// (`infra/sync/protocol/file_handler.rs`), since both sides read/write the wire in the same
+/// (`infra/sync/protocol/files/handler.rs`), since both sides read/write the wire in the same
 /// sequence without an enum tag telling which message is which.
 #[allow(clippy::too_many_arguments)]
 async fn transfer_files(
@@ -1392,7 +1392,7 @@ async fn run_exchange_with_manifest(
 }
 
 /// Runs the whole `acerola/sync-files/1` protocol session for one of the two sides.
-/// Wire schema and sequence identical to Desktop (`infra/sync/protocol/file_handler.rs`):
+/// Wire schema and sequence identical to Desktop (`infra/sync/protocol/files/handler.rs`):
 /// (1) manifest exchange; (2) want-list exchange; (3) file transfer.
 pub(super) async fn run_exchange(
     outbound_role: bool,
@@ -2337,7 +2337,7 @@ mod tests {
     /// Test double that measures how many `fetch_reader` calls are in flight at once (observed
     /// peak) — the only way to prove `receive_files` really runs fetches in parallel,
     /// no longer one chapter at a time as before this change. Mirrors Desktop's
-    /// `ConcurrencyTrackingTransfer` (`infra/sync/protocol/comic_handler.rs`).
+    /// `ConcurrencyTrackingTransfer` (`infra/sync/protocol/comic/handler.rs`).
     struct ConcurrencyTrackingTransfer {
         latency: Duration,
         fetch_delay: Duration,

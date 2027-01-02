@@ -45,7 +45,7 @@ import br.acerola.comic.common.ux.theme.AcerolaTheme
 import br.acerola.comic.common.ux.tokens.SpacingTokens
 import br.acerola.comic.error.message.SyncProtocolError
 import br.acerola.comic.module.main.Main
-import br.acerola.comic.service.network.ComicSummary
+import br.acerola.comic.service.network.event.ComicSummary
 import br.acerola.comic.ui.R
 import coil3.compose.AsyncImage
 

@@ -51,8 +51,6 @@ import br.acerola.comic.common.ux.theme.AcerolaTheme
 import br.acerola.comic.common.ux.tokens.SizeTokens
 import br.acerola.comic.common.ux.tokens.SpacingTokens
 import br.acerola.comic.module.main.Main
-import br.acerola.comic.module.main.sync.describeEntry
-import br.acerola.comic.module.main.sync.formatLogTimestamp
 import br.acerola.comic.module.main.sync.state.LogState
 import br.acerola.comic.module.main.sync.state.TransferLogEntry
 import br.acerola.comic.module.main.transferlog.state.TransferLogUiState

@@ -150,7 +150,7 @@ impl ChapterReadRepository {
     }
 
     /// Removes every "read" marker of a whole comic — used when deleting the comic
-    /// (the FK cascade does not run at runtime, see the comment in
+    /// (not left to the FK cascade, see the comment in
     /// `VolumeRepository::delete_by_comic`). No-op if no chapter is marked.
     pub async fn delete_by_comic(&self, comic_directory_id: i64) -> Result<u64, DbError> {
         let table = ChapterRead::table_name();
