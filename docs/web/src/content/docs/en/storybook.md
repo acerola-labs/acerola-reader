@@ -6,8 +6,8 @@ order: 1
 ---
 
 <script>
-	import CardGrid from '#lib/mdsvex/card-grid.svelte';
-	import Card from '#lib/mdsvex/card.svelte';
+	import CardGrid from '#lib/mdsvex/card/card-grid.svelte';
+	import Card from '#lib/mdsvex/card/card.svelte';
 	import { STORYBOOK_URL } from '#lib/constants/site.ts';
 </script>
 

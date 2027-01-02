@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearAvailabilityCache } from '#lib/server/apk-status-cache.ts';
+import { clearAvailabilityCache } from '#lib/server/apk/status-cache.ts';
 import { getApkBucket } from '#lib/server/r2.ts';
 import { GET } from './+server';
 

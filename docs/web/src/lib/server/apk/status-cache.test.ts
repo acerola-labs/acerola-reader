@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cachedAvailability, clearAvailabilityCache } from './apk-status-cache';
+import { cachedAvailability, clearAvailabilityCache } from './status-cache';
 
 describe('cachedAvailability', () => {
 	beforeEach(() => {

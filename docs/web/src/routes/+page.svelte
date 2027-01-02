@@ -15,8 +15,8 @@
 	import AcerolaHero from '#lib/components/acerola-hero/acerola-hero.svelte';
 	import AcerolaMicrosoftStoreButton from '#lib/components/acerola-microsoft-store-button/acerola-microsoft-store-button.svelte';
 	import AcerolaSection from '#lib/components/acerola-section/acerola-section.svelte';
-	import CardGrid from '#lib/mdsvex/card-grid.svelte';
-	import PlatformCard from '#lib/mdsvex/platform-card.svelte';
+	import CardGrid from '#lib/mdsvex/card/card-grid.svelte';
+	import PlatformCard from '#lib/mdsvex/card/platform-card.svelte';
 	import Steps from '#lib/mdsvex/steps.svelte';
 	import AcerolaMarketingFeatureCode, {
 		type FeatureItem,

@@ -1,6 +1,6 @@
 import { AwsClient } from 'aws4fetch';
 import { R2_ACCESS_KEY_ID, R2_BUCKET, R2_ENDPOINT, R2_SECRET_ACCESS_KEY } from '$app/env/private';
-import type { ApkBucket } from '#lib/server/apk-bucket.ts';
+import type { ApkBucket } from '#lib/server/apk/bucket.ts';
 
 // The R2 bucket through its S3-compatible API: the site runs as a Node server, so the
 // Worker binding is gone. The credentials come from an R2 API token scoped to this bucket, read
