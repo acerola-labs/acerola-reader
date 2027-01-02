@@ -5,6 +5,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import app.cash.turbine.test
+import arrow.core.Either
 import br.acerola.comic.MainDispatcherRule
 import br.acerola.comic.adapter.contract.gateway.ChapterReadGateway
 import br.acerola.comic.adapter.contract.gateway.ChapterSyncStatusGateway
@@ -12,6 +13,7 @@ import br.acerola.comic.adapter.contract.gateway.ComicGateway
 import br.acerola.comic.config.permission.FileSystemAccessManager
 import br.acerola.comic.dto.archive.ChapterPageDto
 import br.acerola.comic.dto.archive.ComicDirectoryDto
+import br.acerola.comic.error.message.LibrarySyncError
 import br.acerola.comic.logging.AcerolaLogger
 import br.acerola.comic.logging.LogSource
 import br.acerola.comic.usecase.chapter.ObserveChaptersUseCase
@@ -19,6 +21,8 @@ import br.acerola.comic.usecase.comic.CoverFromChapterUseCase
 import br.acerola.comic.usecase.comic.ObserveLibraryUseCase
 import br.acerola.comic.usecase.metadata.ManageCategoriesUseCase
 import com.google.common.truth.Truth.assertThat
+import io.mockk.clearMocks
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -120,5 +124,47 @@ class ComicDirectoryViewModelTest {
             viewModel.progress.test {
                 assertThat(awaitItem()).isEqualTo(75)
             }
+        }
+
+    private fun forgetInitialSync() = clearMocks(workManager, answers = false)
+
+    @Test
+    fun `without a library folder nothing is scanned and the user is told`() =
+        runTest {
+            every { manager.folderUri } returns null
+            forgetInitialSync()
+
+            viewModel = createViewModel()
+
+            viewModel.uiEvents.test {
+                assertThat(awaitItem()).isNotNull()
+            }
+            verify(exactly = 0) { workManager.enqueueUniqueWork(any<String>(), any<ExistingWorkPolicy>(), any<OneTimeWorkRequest>()) }
+        }
+
+    @Test
+    fun `a cover extracted from a chapter rescans only that comic`() =
+        runTest {
+            coEvery { coverFromChapterUseCase(5L) } returns Either.Right(Unit)
+            forgetInitialSync()
+
+            viewModel.extractCoverFromChapter(5L)
+
+            verify { workManager.enqueueUniqueWork("library_sync_5", ExistingWorkPolicy.REPLACE, any<OneTimeWorkRequest>()) }
+        }
+
+    @Test
+    fun `a failed cover extraction reports the error and rescans nothing`() =
+        runTest {
+            val error = LibrarySyncError.DatabaseError()
+            coEvery { coverFromChapterUseCase(5L) } returns Either.Left(error)
+            forgetInitialSync()
+
+            viewModel.uiEvents.test {
+                viewModel.extractCoverFromChapter(5L)
+
+                assertThat(awaitItem()).isEqualTo(error)
+            }
+            verify(exactly = 0) { workManager.enqueueUniqueWork(any<String>(), any<ExistingWorkPolicy>(), any<OneTimeWorkRequest>()) }
         }
 }

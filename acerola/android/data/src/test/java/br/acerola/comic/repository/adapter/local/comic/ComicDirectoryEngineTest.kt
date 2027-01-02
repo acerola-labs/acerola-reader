@@ -9,6 +9,7 @@ import br.acerola.comic.adapter.contract.gateway.ChapterSyncGateway
 import br.acerola.comic.adapter.library.engine.ComicDirectoryEngine
 import br.acerola.comic.config.preference.ComicDirectoryPreference
 import br.acerola.comic.error.message.IoError
+import br.acerola.comic.error.message.LibrarySyncError
 import br.acerola.comic.fixtures.MangaDirectoryFixtures
 import br.acerola.comic.local.dao.archive.ComicDirectoryDao
 import br.acerola.comic.service.library.DirectoryScanner
@@ -218,6 +219,84 @@ class ComicDirectoryEngineTest {
             assertTrue(result.isRight())
             coVerify(exactly = 1) { directoryDao.upsertDirectoryTransaction(match { it.name == "BPRD" }, any()) }
             coVerify(exactly = 1) { comicDirectoryOps.refreshComicChapters(comicId = existing.id, baseUri = rootUri) }
+        }
+
+    @Test
+    fun `incrementalScan removes only the folders that are gone from disk`() =
+        runTest {
+            val rootUri = mockk<Uri>()
+            val discovered = MangaDirectoryFixtures.createMangaDirectory(name = "Spy x Family")
+            val kept = MangaDirectoryFixtures.createMangaDirectory(id = 1L, name = "spyxfamily")
+            val gone = MangaDirectoryFixtures.createMangaDirectory(id = 2L, name = "Gone")
+
+            coEvery { directoryScanner.buildLibrary(rootUri, any()) } returns listOf(discovered)
+            every { directoryDao.getAllDirectories() } returns flowOf(listOf(kept, gone))
+            coEvery { directoryDao.delete(any()) } returns Unit
+            coEvery { directoryDao.upsertDirectoryTransaction(any(), any()) } returns kept.id
+
+            val result = repository.incrementalScan(rootUri)
+
+            assertTrue(result.isRight())
+            coVerify(exactly = 1) { directoryDao.delete(gone) }
+            coVerify(exactly = 0) { directoryDao.delete(kept) }
+        }
+
+    @Test
+    fun `refreshManga keeps the id and the sync setting of the comic`() =
+        runTest {
+            val rootUri = mockk<Uri>()
+            val folderUri = mockk<Uri>()
+            val folderDoc = mockk<DocumentFile>()
+            val existing = MangaDirectoryFixtures.createMangaDirectory(id = 8L).copy(externalSyncEnabled = false)
+
+            coEvery { directoryDao.getDirectoryById(8L) } returns existing
+            every { Uri.parse(any()) } returns folderUri
+            every { DocumentsContract.getDocumentId(folderUri) } returns "comic_id"
+            every { DocumentFile.fromSingleUri(context, folderUri) } returns folderDoc
+            every { folderDoc.isDirectory } returns true
+            every { folderDoc.name } returns "Renamed"
+            every { folderDoc.uri } returns folderUri
+            every { folderDoc.lastModified() } returns 2000L
+            coEvery { directoryDao.update(any()) } returns Unit
+
+            val result = repository.refreshManga(8L, rootUri)
+
+            assertTrue(result.isRight())
+            coVerify(exactly = 1) { directoryDao.update(match { it.id == 8L && !it.externalSyncEnabled && it.name == "Renamed" }) }
+            coVerify(exactly = 1) { comicDirectoryOps.refreshComicChapters(comicId = 8L, baseUri = rootUri) }
+        }
+
+    @Test
+    fun `rebuildLibrary rescans the chapters of every visible comic and resets progress`() =
+        runTest {
+            val rootUri = mockk<Uri>()
+            val first = MangaDirectoryFixtures.createMangaDirectory(id = 1L, name = "A")
+            val second = MangaDirectoryFixtures.createMangaDirectory(id = 2L, name = "B")
+
+            coEvery { directoryScanner.buildLibrary(rootUri, any()) } returns emptyList()
+            every { directoryDao.getVisibleDirectories() } returns flowOf(listOf(first, second))
+
+            val result = repository.rebuildLibrary(rootUri)
+
+            assertTrue(result.isRight())
+            coVerify(exactly = 1) { comicDirectoryOps.refreshComicChapters(comicId = 1L, baseUri = rootUri) }
+            coVerify(exactly = 1) { comicDirectoryOps.refreshComicChapters(comicId = 2L, baseUri = rootUri) }
+            coVerify(exactly = 0) { directoryDao.delete(any()) }
+            assertEquals(-1, repository.progress.value)
+            assertEquals(false, repository.isIndexing.value)
+        }
+
+    @Test
+    fun `rebuildLibrary stops before the chapters when the library cannot be read`() =
+        runTest {
+            val rootUri = mockk<Uri>()
+            coEvery { directoryScanner.buildLibrary(rootUri, any()) } throws SecurityException("revoked")
+
+            val result = repository.rebuildLibrary(rootUri)
+
+            assertTrue(result.leftOrNull() is LibrarySyncError.FolderAccessDenied)
+            coVerify(exactly = 0) { comicDirectoryOps.refreshComicChapters(any(), any()) }
+            assertEquals(false, repository.isIndexing.value)
         }
 
     @Test

@@ -701,4 +701,211 @@ mod tests {
             "runtime was blocked during get_reading_progress"
         );
     }
+
+    fn progress(comic: &str, chapter: &str, page: i32, updated_at: i64) -> FfiReadingProgressEntry {
+        FfiReadingProgressEntry {
+            comic_name: comic.to_string(),
+            chapter_sort: chapter.to_string(),
+            last_page: page,
+            is_completed: false,
+            updated_at,
+        }
+    }
+
+    fn read_marker(comic: &str, chapter: &str) -> FfiChapterReadEntry {
+        FfiChapterReadEntry {
+            comic_name: comic.to_string(),
+            chapter_sort: chapter.to_string(),
+            created_at: 900,
+        }
+    }
+
+    /// Last write wins; on a tie the local row stays, so two devices do not overwrite each other.
+    #[test]
+    fn only_strictly_newer_or_unknown_progress_is_applied() {
+        let local = HistoryManifest {
+            reading_progress: vec![
+                progress("Newer", "1", 1, 100),
+                progress("Older", "1", 1, 100),
+                progress("Tie", "1", 1, 100),
+            ],
+            chapters_read: vec![],
+        };
+        let peer = vec![
+            progress("Newer", "1", 2, 101),
+            progress("Older", "1", 2, 99),
+            progress("Tie", "1", 2, 100),
+            progress("Unknown", "1", 2, 1),
+            progress("Tie", "2", 2, 1),
+        ];
+
+        let applied: Vec<(String, String)> = progress_entries_to_apply(&local, peer)
+            .into_iter()
+            .map(|entry| (entry.comic_name, entry.chapter_sort))
+            .collect();
+
+        let expected = [("Newer", "1"), ("Unknown", "1"), ("Tie", "2")]
+            .map(|(comic, chapter)| (comic.to_string(), chapter.to_string()));
+        assert_eq!(applied, expected);
+    }
+
+    #[test]
+    fn only_read_markers_missing_locally_are_applied() {
+        let local = HistoryManifest {
+            reading_progress: vec![],
+            chapters_read: vec![read_marker("Berserk", "1")],
+        };
+        let peer = vec![
+            read_marker("Berserk", "1"),
+            read_marker("Berserk", "2"),
+            read_marker("Monster", "1"),
+        ];
+
+        let applied: Vec<(String, String)> = chapters_read_entries_to_apply(&local, peer)
+            .into_iter()
+            .map(|entry| (entry.comic_name, entry.chapter_sort))
+            .collect();
+
+        let expected = [("Berserk", "2"), ("Monster", "1")]
+            .map(|(comic, chapter)| (comic.to_string(), chapter.to_string()));
+        assert_eq!(applied, expected);
+    }
+
+    /// Rows the provider refuses (comic unknown on this device) count as skipped.
+    #[tokio::test]
+    async fn diff_and_apply_counts_refused_rows_as_skipped() {
+        struct OnlyBerserk;
+
+        impl HistorySyncProvider for OnlyBerserk {
+            fn get_reading_progress(&self) -> Vec<FfiReadingProgressEntry> {
+                vec![]
+            }
+            fn get_chapters_read(&self) -> Vec<FfiChapterReadEntry> {
+                vec![]
+            }
+            fn apply_reading_progress(&self, entry: FfiReadingProgressEntry) -> bool {
+                entry.comic_name == "Berserk"
+            }
+            fn apply_chapter_read(&self, entry: FfiChapterReadEntry) -> bool {
+                entry.comic_name == "Berserk"
+            }
+            fn get_reading_progress_for_comic(
+                &self,
+                _comic_name: String,
+            ) -> Option<FfiReadingProgressEntry> {
+                None
+            }
+            fn get_reading_progress_for_chapters(
+                &self,
+                _comic_name: String,
+                _chapter_sorts: Vec<String>,
+            ) -> Vec<FfiReadingProgressEntry> {
+                vec![]
+            }
+            fn get_chapters_read_for_chapters(
+                &self,
+                _comic_name: String,
+                _chapter_sorts: Vec<String>,
+            ) -> Vec<FfiChapterReadEntry> {
+                vec![]
+            }
+            fn comic_exists(&self, _comic_name: String) -> bool {
+                false
+            }
+        }
+
+        let provider: Arc<dyn HistorySyncProvider> = Arc::new(OnlyBerserk);
+        let peer = HistoryManifest {
+            reading_progress: vec![
+                progress("Berserk", "1", 3, 10),
+                progress("Monster", "1", 3, 10),
+                progress("Pluto", "1", 3, 10),
+            ],
+            chapters_read: vec![
+                read_marker("Berserk", "1"),
+                read_marker("Berserk", "2"),
+                read_marker("Monster", "1"),
+            ],
+        };
+
+        let stats = diff_and_apply(&HistoryManifest::default(), peer, &provider)
+            .await
+            .unwrap();
+
+        assert_eq!(stats.progress_applied, 1);
+        assert_eq!(stats.progress_skipped, 2);
+        assert_eq!(stats.chapters_read_applied, 2);
+        assert_eq!(stats.chapters_read_skipped, 1);
+    }
+
+    #[tokio::test]
+    async fn full_exchange_converges_both_sides_to_the_newest_progress() {
+        let outbound_provider: Arc<dyn HistorySyncProvider> = Arc::new(
+            InMemoryProvider::with_entry(progress("Berserk", "12", 30, 2000))
+                .with_chapters_read(vec![read_marker("Berserk", "11")]),
+        );
+        let inbound_provider: Arc<dyn HistorySyncProvider> = Arc::new(
+            InMemoryProvider::with_entry(progress("Berserk", "12", 4, 1000))
+                .with_chapters_read(vec![read_marker("Monster", "1")]),
+        );
+        let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+        let (client_recv, client_send) = tokio::io::split(client_io);
+        let (server_recv, server_send) = tokio::io::split(server_io);
+        let peer = test_peer();
+        let emit = noop_emitter();
+
+        let (outbound_result, inbound_result) = tokio::join!(
+            run_exchange(
+                true,
+                &peer,
+                &emit,
+                &outbound_provider,
+                Box::new(client_send),
+                Box::new(client_recv),
+            ),
+            run_exchange(
+                false,
+                &peer,
+                &emit,
+                &inbound_provider,
+                Box::new(server_send),
+                Box::new(server_recv),
+            ),
+        );
+        outbound_result.unwrap();
+        inbound_result.unwrap();
+
+        for provider in [&outbound_provider, &inbound_provider] {
+            let saved = provider.get_reading_progress_for_comic("Berserk".to_string());
+            assert_eq!(saved.map(|entry| entry.last_page), Some(30));
+            assert_eq!(provider.get_chapters_read().len(), 2);
+        }
+    }
+
+    #[tokio::test]
+    async fn full_exchange_applies_nothing_from_a_manifest_that_does_not_decode() {
+        let provider: Arc<dyn HistorySyncProvider> = Arc::new(InMemoryProvider::new());
+        let (local_io, remote_io) = tokio::io::duplex(1024);
+        let (recv, send) = tokio::io::split(local_io);
+        let (_remote_recv, remote_send) = tokio::io::split(remote_io);
+        let mut hostile: Writer =
+            FramedWrite::new(Box::new(remote_send), LengthDelimitedCodec::new());
+        crate::protocol::framing::write_json(&mut hostile, &"not a manifest")
+            .await
+            .unwrap();
+
+        let result = run_exchange(
+            false,
+            &test_peer(),
+            &noop_emitter(),
+            &provider,
+            Box::new(send),
+            Box::new(recv),
+        )
+        .await;
+
+        assert!(matches!(result, Err(P2pError::StreamFailed(_))));
+        assert!(provider.get_reading_progress().is_empty());
+        assert!(provider.get_chapters_read().is_empty());
+    }
 }

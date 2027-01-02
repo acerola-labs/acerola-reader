@@ -456,4 +456,135 @@ mod tests {
 
         assert!(storage.load_device_info().await.unwrap().is_empty());
     }
+
+    /// A backend that cannot write, and optionally cannot read either.
+    struct BrokenBlobStore {
+        load_fails: bool,
+    }
+
+    fn broken() -> SecureBlobStoreError {
+        SecureBlobStoreError::AccessFailed {
+            reason: "keystore unavailable".to_string(),
+        }
+    }
+
+    impl SecureBlobStore for BrokenBlobStore {
+        fn save_blob(&self, _key: String, _value: Vec<u8>) -> Result<(), SecureBlobStoreError> {
+            Err(broken())
+        }
+
+        fn load_blob(&self, _key: String) -> Result<Option<Vec<u8>>, SecureBlobStoreError> {
+            if self.load_fails {
+                Err(broken())
+            } else {
+                Ok(None)
+            }
+        }
+
+        fn clear_blob(&self, _key: String) -> Result<(), SecureBlobStoreError> {
+            Err(broken())
+        }
+    }
+
+    /// A directory holding the two legacy plain-text files, removed on drop.
+    struct LegacyDir(std::path::PathBuf);
+
+    impl LegacyDir {
+        fn new(test: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "acerola-legacy-storage-{test}-{}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&path).unwrap();
+            std::fs::write(path.join("identity.seed"), b"legacy-seed").unwrap();
+            let peers = serde_json::to_vec(&vec![make_peer("legacy-peer")]).unwrap();
+            std::fs::write(path.join("peers.json"), peers).unwrap();
+            Self(path)
+        }
+
+        fn has(&self, file: &str) -> bool {
+            self.0.join(file).exists()
+        }
+    }
+
+    impl Drop for LegacyDir {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    #[tokio::test]
+    async fn open_migrates_the_legacy_identity_and_peers_and_deletes_the_files() {
+        let legacy = LegacyDir::new("migrate");
+
+        let storage = SecureP2pStorage::open(Arc::new(FakeBlobStore::new()), Some(&legacy.0));
+
+        assert_eq!(
+            storage.load_identity().await.unwrap(),
+            Some(b"legacy-seed".to_vec())
+        );
+        let peers = storage.load_peers().await.unwrap();
+        assert_eq!(peers.len(), 1);
+        assert_eq!(peers[0].id.id, "legacy-peer");
+        assert!(!legacy.has("identity.seed"));
+        assert!(!legacy.has("peers.json"));
+    }
+
+    #[tokio::test]
+    async fn open_never_overwrites_the_secure_identity_with_the_legacy_one() {
+        let legacy = LegacyDir::new("keep-current");
+        let blob_store = Arc::new(FakeBlobStore::new());
+        blob_store
+            .save_blob(IDENTITY_KEY.to_string(), b"current-seed".to_vec())
+            .unwrap();
+
+        let storage = SecureP2pStorage::open(blob_store, Some(&legacy.0));
+
+        assert_eq!(
+            storage.load_identity().await.unwrap(),
+            Some(b"current-seed".to_vec())
+        );
+        assert!(!legacy.has("identity.seed"));
+    }
+
+    #[test]
+    fn open_keeps_the_legacy_files_when_the_secure_store_cannot_be_used() {
+        for load_fails in [true, false] {
+            let legacy = LegacyDir::new(&format!("broken-{load_fails}"));
+
+            SecureP2pStorage::open(Arc::new(BrokenBlobStore { load_fails }), Some(&legacy.0));
+
+            assert!(legacy.has("identity.seed"), "load_fails = {load_fails}");
+            assert!(legacy.has("peers.json"), "load_fails = {load_fails}");
+        }
+    }
+
+    /// A failing backend must surface as an error, never as "no identity yet" (which would make
+    /// the node mint a new one and break every pairing).
+    #[tokio::test]
+    async fn backend_failures_are_reported_instead_of_looking_empty() {
+        let storage = SecureP2pStorage::open(Arc::new(BrokenBlobStore { load_fails: true }), None);
+
+        assert!(storage.load_identity().await.is_err());
+        assert!(storage.save_identity(b"seed").await.is_err());
+        assert!(storage.load_iroh_services_ticket().is_err());
+        assert!(storage.clear_iroh_services_ticket().is_err());
+        assert!(storage.save_peer(&make_peer("peer-a")).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn corrupted_blobs_open_as_empty_instead_of_failing() {
+        let blob_store = Arc::new(FakeBlobStore::new());
+        for key in [PEERS_KEY, DEVICE_INFO_KEY, IROH_SERVICES_TICKET_KEY] {
+            blob_store
+                .save_blob(key.to_string(), vec![0xff, 0xfe, b'{'])
+                .unwrap();
+        }
+
+        let storage = SecureP2pStorage::open(blob_store, None);
+
+        assert!(storage.load_peers().await.unwrap().is_empty());
+        assert!(storage.load_device_info().await.unwrap().is_empty());
+        assert_eq!(storage.load_iroh_services_ticket().unwrap(), None);
+    }
 }

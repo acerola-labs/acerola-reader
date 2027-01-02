@@ -3,6 +3,7 @@ package br.acerola.comic.module.comic
 import android.content.Context
 import android.util.Log
 import app.cash.turbine.test
+import arrow.core.Either
 import br.acerola.comic.MainDispatcherRule
 import br.acerola.comic.adapter.contract.gateway.ChapterReadGateway
 import br.acerola.comic.adapter.contract.gateway.ChapterSyncStatusGateway
@@ -24,6 +25,7 @@ import br.acerola.comic.dto.archive.VolumeArchiveDto
 import br.acerola.comic.dto.archive.VolumeChapterGroupDto
 import br.acerola.comic.dto.metadata.comic.ComicMetadataDto
 import br.acerola.comic.error.UserMessage
+import br.acerola.comic.error.message.IoError
 import br.acerola.comic.logging.AcerolaLogger
 import br.acerola.comic.logging.LogSource
 import br.acerola.comic.service.SyncDirection
@@ -62,6 +64,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -612,5 +615,83 @@ class ComicViewModelTest {
             viewModel.uiEvents.test {
                 expectNoEvents()
             }
+        }
+
+    private suspend fun awaitAllChapters(vararg sorts: String) {
+        allChaptersFlow.value =
+            ChapterPageDto(
+                sorts.map { ChapterFileDto(id = it.toLong(), name = "Cap $it", path = "", chapterSort = it) },
+                emptyList(),
+                20,
+                0,
+                sorts.size,
+            )
+        viewModel.allChapters.test {
+            var item = awaitItem()
+            while (item.size < sorts.size) item = awaitItem()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `marking a selection as unread touches only it and saves no progress`() =
+        runTest {
+            awaitAllChapters("1", "2")
+
+            viewModel.toggleChapterSelection("2")
+            viewModel.markSelectedChaptersReadStatus(false)
+
+            coVerify(exactly = 1) { trackReadingProgressUseCase.unmarkChapterAsRead(1L, "2") }
+            coVerify(exactly = 1) { trackReadingProgressUseCase.unmarkChapterAsRead(any(), any()) }
+            coVerify(exactly = 0) { trackReadingProgressUseCase.saveProgress(any()) }
+            assertThat(viewModel.selectedChapterSorts.value).isEmpty()
+        }
+
+    @Test
+    fun `toggling an unread chapter marks it and saves it as completed`() =
+        runTest {
+            viewModel.toggleChapterReadStatus("1")
+
+            coVerify { trackReadingProgressUseCase.toggleReadStatus(1L, "1", false, any()) }
+            coVerify { trackReadingProgressUseCase.saveProgress(match { it.chapterSort == "1" && it.isCompleted }) }
+        }
+
+    @Test
+    fun `toggling a read chapter unmarks it without saving progress`() =
+        runTest {
+            every { historyGateway.getReadChaptersByMangaId(1L) } returns MutableStateFlow(listOf("1"))
+            viewModel.readChapters.test {
+                var item = awaitItem()
+                while ("1" !in item) item = awaitItem()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            viewModel.toggleChapterReadStatus("1")
+
+            coVerify { trackReadingProgressUseCase.toggleReadStatus(1L, "1", true, any()) }
+            coVerify(exactly = 0) { trackReadingProgressUseCase.saveProgress(any()) }
+        }
+
+    @Test
+    fun `extracting all volume covers refreshes the cache`() =
+        runTest {
+            coEvery { extractAllVolumeCoversUseCase(1L) } returns Either.Right(Unit)
+
+            viewModel.extractAllVolumeCovers()
+
+            io.mockk.verify(exactly = 1) { cacheHandler.clear() }
+        }
+
+    @Test
+    fun `a failed volume cover reports an error and keeps the cache`() =
+        runTest {
+            coEvery { extractVolumeCoverUseCase(1L, 10L) } returns Either.Left(IoError.FileNotFound("missing"))
+
+            viewModel.uiEvents.test {
+                viewModel.extractVolumeCover(10L)
+
+                assertThat(awaitItem()).isInstanceOf(UserMessage.Raw::class.java)
+            }
+            io.mockk.verify(exactly = 0) { cacheHandler.clear() }
         }
 }

@@ -154,3 +154,49 @@ impl ChapterTransfer for InMemoryChapterTransfer {
         *self.latency.lock().unwrap()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn transfer_without_node() -> BlobChapterTransfer {
+        BlobChapterTransfer::new(BlobContext::new())
+    }
+
+    fn test_peer() -> PeerIdentity {
+        PeerIdentity {
+            id: "peer-a".to_string(),
+            device_id: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn publish_fails_while_the_node_is_not_running() {
+        let result = transfer_without_node().publish(vec![1, 2, 3]).await;
+
+        assert!(
+            matches!(&result, Err(P2pError::StreamFailed(msg)) if msg.contains("not initialized")),
+            "got {result:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_fails_while_the_node_is_not_running() {
+        // The `Ok` type (a reader) is not `Debug`, so only the error side is inspected.
+        let error = transfer_without_node()
+            .fetch_reader("not-a-hash", &test_peer())
+            .await
+            .err();
+
+        assert!(
+            matches!(&error, Some(P2pError::StreamFailed(msg)) if msg.contains("not initialized")),
+            "got {error:?}"
+        );
+    }
+
+    /// No connection to measure means minimum parallelism, never an error.
+    #[tokio::test]
+    async fn latency_is_unknown_while_the_node_is_not_running() {
+        assert_eq!(transfer_without_node().latency(&test_peer()).await, None);
+    }
+}

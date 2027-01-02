@@ -3,6 +3,7 @@ package br.acerola.comic.module.main.remotelibrary
 import app.cash.turbine.test
 import br.acerola.comic.MainDispatcherRule
 import br.acerola.comic.error.UserMessage
+import br.acerola.comic.error.message.SyncProtocolError
 import br.acerola.comic.module.main.remotelibrary.state.RemoteLibraryUiState
 import br.acerola.comic.service.PeerAddress
 import br.acerola.comic.service.SyncDirection
@@ -21,9 +22,11 @@ import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RemoteLibraryViewModelTest {
@@ -134,5 +137,97 @@ class RemoteLibraryViewModelTest {
             viewModel.uiEvents.test {
                 expectNoEvents()
             }
+        }
+
+    private fun viewModelWithEvents(events: MutableSharedFlow<P2pEvent>): RemoteLibraryViewModel {
+        val eventBus = mockk<P2pEventBus> { every { this@mockk.events } returns events }
+        return RemoteLibraryViewModel(p2pUseCase, eventBus, syncComicWithPeerUseCase).also {
+            it.init(peerId = "peer-1", peerDisplayName = "Peer 1")
+        }
+    }
+
+    /** Waits for the timeout job too, so no coroutine reaches `Dispatchers.Main` after the rule resets it. */
+    private fun startSync(viewModel: RemoteLibraryViewModel) {
+        coEvery { syncComicWithPeerUseCase(any(), any(), any(), any()) } returns SyncWithPeerResult.STARTED
+        viewModel.syncComic("One Piece")
+        assertThat(awaitState(viewModel) { it.syncingComicName != null }.syncingComicName).isEqualTo("One Piece")
+        Thread.sleep(100)
+    }
+
+    @Test
+    fun `only an error from the opened peer is shown`() =
+        runTest {
+            val events = MutableSharedFlow<P2pEvent>(extraBufferCapacity = 8)
+            val viewModel = viewModelWithEvents(events)
+
+            events.emit(P2pEvent.LibraryBrowseError(peerId = "other", message = "not mine"))
+            assertThat(viewModel.uiState.value.errorMessage).isNull()
+
+            events.emit(P2pEvent.LibraryBrowseError(peerId = "peer-1", message = "boom", error = SyncProtocolError.Timeout))
+
+            assertThat(viewModel.uiState.value.errorMessage).isEqualTo("boom")
+            assertThat(viewModel.uiState.value.errorType).isEqualTo(SyncProtocolError.Timeout)
+            assertThat(viewModel.uiState.value.loaded).isTrue()
+        }
+
+    @Test
+    fun `retry asks the peer for its library again`() {
+        coVerify(timeout = 2000, exactly = 1) { p2pUseCase.browseLibrary(any()) }
+
+        viewModel.retry()
+
+        coVerify(timeout = 2000, exactly = 2) { p2pUseCase.browseLibrary(any()) }
+    }
+
+    @Test
+    fun `a second tap while syncing explains itself and does not sync again`() =
+        runTest {
+            startSync(viewModel)
+
+            viewModel.uiEvents.test {
+                viewModel.syncComic("Berserk")
+                assertNotNull(awaitItem())
+            }
+
+            assertThat(viewModel.uiState.value.syncingComicName).isEqualTo("One Piece")
+            coVerify(exactly = 1) { syncComicWithPeerUseCase(any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `a single chapter failure keeps syncing and a session failure stops it`() =
+        runTest {
+            val events = MutableSharedFlow<P2pEvent>(extraBufferCapacity = 8)
+            val viewModel = viewModelWithEvents(events)
+            startSync(viewModel)
+
+            events.emit(P2pEvent.FileSyncChapterFailed("peer-1", "One Piece", "1", "broken"))
+            assertThat(viewModel.uiState.value.syncingComicName).isEqualTo("One Piece")
+
+            events.emit(P2pEvent.FileSyncChapterFailed("peer-1", "", "", "session"))
+            assertThat(viewModel.uiState.value.syncingComicName).isNull()
+        }
+
+    @Test
+    fun `completion from the opened peer ends the sync`() =
+        runTest {
+            val events = MutableSharedFlow<P2pEvent>(extraBufferCapacity = 8)
+            val viewModel = viewModelWithEvents(events)
+            startSync(viewModel)
+
+            events.emit(P2pEvent.FileSyncComplete("other", 1, 0, 0))
+            assertThat(viewModel.uiState.value.syncingComicName).isEqualTo("One Piece")
+
+            events.emit(P2pEvent.FileSyncComplete("peer-1", 1, 0, 0))
+            assertThat(viewModel.uiState.value.syncingComicName).isNull()
+        }
+
+    @Test
+    fun `a sync that never answers stops spinning after the timeout`() =
+        runTest(coroutineRule.testDispatcher) {
+            startSync(viewModel)
+
+            testScheduler.advanceTimeBy(60_001)
+
+            assertThat(viewModel.uiState.value.syncingComicName).isNull()
         }
 }
