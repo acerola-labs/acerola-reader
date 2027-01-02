@@ -1,4 +1,9 @@
-use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
+use std::{
+    future::Future,
+    path::PathBuf,
+    pin::Pin,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
 
 use tokio::{fs, sync::mpsc};
 
@@ -32,19 +37,28 @@ impl ScannerEngine {
     /// * `root` - The starting point on the filesystem.
     /// * `tx` - Channel used to send the found results.
     /// * `filter` - Filter function deciding which files must be included in the scan.
+    ///
+    /// Returns the paths below `root` that exist but could not be read: what is inside them is
+    /// unknown, not gone, even when the error is "not found" (a drive unplugged during the
+    /// scan). Fails when `root` itself cannot be read.
     pub async fn scan<F>(
         &self, root: PathBuf, tx: mpsc::Sender<DirectoryEntry>, filter: F,
-    ) -> Result<(), std::io::Error>
+    ) -> Result<Vec<PathBuf>, std::io::Error>
     where
         F: Fn(&PathBuf) -> bool + Send + Sync + 'static,
     {
         let shared_filter = Arc::new(filter);
-        self.walk(root, tx, 0, shared_filter).await.map(|_| ())
+        let unreadable = Arc::new(Mutex::new(Vec::new()));
+        self.walk(root, tx, 0, shared_filter, unreadable.clone()).await?;
+
+        let paths = std::mem::take(&mut *lock(&unreadable));
+        Ok(paths)
     }
 
     /// Internal recursive function that walks the directory tree.
     fn walk<F>(
         &self, path: PathBuf, tx: mpsc::Sender<DirectoryEntry>, depth: usize, filter: Arc<F>,
+        unreadable: Arc<Mutex<Vec<PathBuf>>>,
     ) -> Pin<Box<dyn Future<Output = Result<bool, std::io::Error>> + Send + '_>>
     where
         F: Fn(&PathBuf) -> bool + Send + Sync + 'static,
@@ -56,21 +70,19 @@ impl ScannerEngine {
                 }
             }
 
-            let mut entries = match fs::read_dir(&path).await {
-                Ok(e) => e,
-                Err(err) => {
-                    tracing::warn!("Scanner error reading directory {:?}: {}", path, err);
-                    return Ok(false);
-                },
-            };
+            let mut entries = fs::read_dir(&path).await?;
             let mut subdirs: Vec<PathBuf> = vec![];
             let mut files: Vec<PathBuf> = vec![];
 
-            while let Ok(Some(entry)) = entries.next_entry().await {
+            while let Some(entry) = entries.next_entry().await? {
                 let entry_path = entry.path();
                 let metadata = match entry.metadata().await {
                     Ok(m) => m,
-                    Err(_) => continue,
+                    Err(err) => {
+                        tracing::warn!("Scanner error reading {:?}: {}", entry_path, err);
+                        lock(&unreadable).push(entry_path);
+                        continue;
+                    },
                 };
 
                 if metadata.is_dir() {
@@ -85,11 +97,21 @@ impl ScannerEngine {
 
             let mut child_found = false;
             for subdirectory in subdirs.clone() {
-                match self.walk(subdirectory, tx.clone(), depth + 1, filter.clone()).await {
+                let walked = self
+                    .walk(
+                        subdirectory.clone(),
+                        tx.clone(),
+                        depth + 1,
+                        filter.clone(),
+                        unreadable.clone(),
+                    )
+                    .await;
+                match walked {
                     Ok(true) => child_found = true,
                     Ok(false) => {},
                     Err(err) => {
-                        tracing::warn!("Scanner error during walk: {}", err);
+                        tracing::warn!("Scanner error reading {:?}: {}", subdirectory, err);
+                        lock(&unreadable).push(subdirectory);
                     },
                 }
             }
@@ -105,6 +127,10 @@ impl ScannerEngine {
     }
 }
 
+fn lock(paths: &Mutex<Vec<PathBuf>>) -> MutexGuard<'_, Vec<PathBuf>> {
+    paths.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -113,6 +139,7 @@ mod tests {
     use tokio::sync::mpsc;
 
     use super::{DirectoryEntry, ScannerEngine};
+    use crate::tests::utils::unreadable_dir::UnreadableDir;
 
     async fn collect(root: std::path::PathBuf) -> Vec<DirectoryEntry> {
         let (tx, mut rx) = mpsc::channel(32);
@@ -206,6 +233,27 @@ mod tests {
         }
 
         assert_eq!(entries.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn test_reports_unreadable_folders_and_fails_on_an_unreadable_root() {
+        let root = tempdir().unwrap();
+        let berserk = root.path().join("Berserk");
+        fs::create_dir_all(&berserk).unwrap();
+        fs::write(root.path().join("cap1.cbz"), b"").unwrap();
+        let (tx, mut rx) = mpsc::channel(32);
+
+        let locked = UnreadableDir::new(&berserk);
+        let scanned =
+            ScannerEngine::new().scan(root.path().to_path_buf(), tx.clone(), |_| true).await;
+        drop(locked);
+        let locked = UnreadableDir::new(root.path());
+        let failed = ScannerEngine::new().scan(root.path().to_path_buf(), tx, |_| true).await;
+        drop(locked);
+
+        assert_eq!(scanned.unwrap(), vec![berserk]);
+        assert_eq!(rx.recv().await.unwrap().files.len(), 1);
+        assert!(failed.is_err());
     }
 
     #[tokio::test]

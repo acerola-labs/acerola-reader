@@ -27,7 +27,6 @@ fun Acerola.Component.Scaffold(
                 .fillMaxSize()
                 .background(containerColor),
     ) {
-        Scrim(color = containerColor)
         Box(
             modifier =
                 Modifier

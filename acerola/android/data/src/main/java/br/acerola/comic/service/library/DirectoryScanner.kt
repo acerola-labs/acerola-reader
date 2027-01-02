@@ -77,8 +77,8 @@ class DirectoryScanner
             val currentUri = DocumentsContract.buildDocumentUriUsingTree(rootUri, currentDocId)
             val folderDoc = DocumentFile.fromSingleUri(context, currentUri) ?: return
 
-            val coverMetadata = children.firstOrNull { MediaFile.isCover(it.name) }
-            val bannerMetadata = children.firstOrNull { MediaFile.isBanner(it.name) }
+            val coverMetadata = MediaFile.findCover(children) { it.name }
+            val bannerMetadata = MediaFile.findBanner(children) { it.name }
             val firstChapterName = children.firstOrNull { ArchiveFormat.isSupported(it.name) }?.name
             val detectedTemplate =
                 firstChapterName?.let {

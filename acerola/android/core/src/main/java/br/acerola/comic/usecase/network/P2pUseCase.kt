@@ -9,6 +9,7 @@ import br.acerola.comic.service.PeerAddress
 import br.acerola.comic.service.RelaySettings
 import br.acerola.comic.service.SyncDirection
 import br.acerola.comic.service.network.MobileDataSyncGate
+import br.acerola.comic.service.network.cover.RemoteCoverCache
 import java.io.Closeable
 import javax.inject.Inject
 
@@ -17,6 +18,7 @@ class P2pUseCase
     constructor(
         private val p2pService: P2pService,
         private val mobileDataSyncGate: MobileDataSyncGate,
+        private val remoteCoverCache: RemoteCoverCache,
     ) : Closeable {
         fun getLocalId(): String {
             val id = p2pService.getLocalId()
@@ -88,6 +90,13 @@ class P2pUseCase
             p2pService.browseLibrary(peerAddress)
         }
 
+        /** Cover already on disk for this exact version, so it needs no connection at all. */
+        fun cachedCover(
+            peerId: String,
+            comicName: String,
+            coverVersion: Long,
+        ): String? = remoteCoverCache.find(peerId, comicName, coverVersion)
+
         fun browseCover(
             peerAddress: PeerAddress,
             comicName: String,
@@ -129,11 +138,6 @@ class P2pUseCase
         fun clearIrohServicesTicket() {
             AcerolaLogger.i("P2pUseCase", "Clearing Iroh Services ticket", LogSource.NETWORK)
             p2pService.clearIrohServicesTicket()
-        }
-
-        fun applyRelaySettings(relaySettings: RelaySettings) {
-            AcerolaLogger.i("P2pUseCase", "Applying relay settings live", LogSource.NETWORK)
-            p2pService.applyRelaySettings(relaySettings)
         }
 
         fun restart(relaySettings: RelaySettings) {

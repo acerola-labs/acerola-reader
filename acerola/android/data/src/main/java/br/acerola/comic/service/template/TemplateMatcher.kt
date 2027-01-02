@@ -10,19 +10,15 @@ import javax.inject.Singleton
 class TemplateMatcher
     @Inject
     constructor() {
-        private val regexCache = ConcurrentHashMap<Long, Regex>()
+        private val regexCache = ConcurrentHashMap<String, Regex>()
 
         fun detect(
             fileName: String,
             templates: List<ArchiveTemplate>,
         ): ArchiveTemplate? {
-            if (regexCache.size != templates.size) {
-                regexCache.clear()
-            }
-
             for (template in templates) {
                 val regex =
-                    regexCache.getOrPut(template.id) {
+                    regexCache.getOrPut(template.pattern) {
                         templateToRegex(template.pattern)
                     }
                 if (regex.matches(fileName)) return template

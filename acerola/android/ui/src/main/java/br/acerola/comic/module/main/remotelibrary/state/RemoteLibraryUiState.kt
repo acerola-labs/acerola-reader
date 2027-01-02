@@ -1,7 +1,7 @@
 package br.acerola.comic.module.main.remotelibrary.state
 
 import br.acerola.comic.error.message.SyncProtocolError
-import br.acerola.comic.service.network.ComicSummary
+import br.acerola.comic.service.network.event.ComicSummary
 
 data class RemoteLibraryUiState(
     val peerDisplayName: String = "",

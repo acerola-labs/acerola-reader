@@ -188,4 +188,20 @@ mod tests {
         first_file.read_to_end(&mut bytes).unwrap();
         assert!(!bytes.is_empty(), "First rendered page is empty");
     }
+
+
+    #[tokio::test]
+    async fn existing_cbz_is_reused_without_overwriting_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let pdf_path = directory.path().join("book.pdf");
+        let cbz_path = directory.path().join("book.cbz");
+        std::fs::write(&pdf_path, b"pdf content").unwrap();
+        std::fs::write(&cbz_path, b"user cbz").unwrap();
+
+        let result = ConverterService::new().convert_pdf_to_cbz(pdf_path.clone()).await.unwrap();
+
+        assert_eq!(result, cbz_path);
+        assert_eq!(std::fs::read(&cbz_path).unwrap(), b"user cbz");
+        assert_eq!(std::fs::read(&pdf_path).unwrap(), b"pdf content");
+    }
 }

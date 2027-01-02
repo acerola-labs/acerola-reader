@@ -1,0 +1,69 @@
+<template>
+  <style>
+    @font-face { font-family: "DM Sans"; src: url("assets/fonts/dm_sans.ttf") format("truetype"); font-weight: 100 1000; }
+    @font-face { font-family: "Titan One"; src: url("assets/fonts/titan_one.ttf") format("truetype"); font-weight: 400; }
+    #root { position: absolute; inset: 0; overflow: hidden; font-family: "DM Sans", sans-serif; color: #f1f5f9; }
+    #root * { margin: 0; padding: 0; box-sizing: border-box; }
+    .title { position: absolute; font-weight: 800; letter-spacing: -0.03em; line-height: 1.08; }
+    #s1-phone { position: absolute; }
+    #s1-body { position: absolute; left: 0; top: 0; width: 1160px; height: 2427px; transform-origin: 0 0; border-radius: 150px; background: #0e0e15; box-shadow: 0 0 0 6px #33354a, 0 130px 320px rgba(0, 0, 0, 0.7); }
+    #s1-screen { position: absolute; left: 40px; top: 40px; width: 1080px; height: 2347px; border-radius: 112px; overflow: hidden; background: #11111a; }
+    #s1-strip { position: absolute; left: 0; top: -1418px; width: 1080px; }
+    #s1-strip img { display: block; width: 1080px; height: 1554px; }
+    #s1-screen .bar { position: absolute; background-image: url("assets/images/android-reader-bar.png"); background-size: 1080px 300px; }
+    #s1-cam { position: absolute; left: 518px; top: 46px; width: 44px; height: 44px; border-radius: 999px; background: #05050a; }
+    #s1-card { position: absolute; left: 44px; top: 1876px; width: 992px; height: 361px; border-radius: 90px; background: #181824; }
+    #s1-card .label { position: absolute; left: 55px; top: 62px; font-size: 36px; font-weight: 500; line-height: 46px; color: #94a3b8; }
+    #s1-card .count { position: absolute; right: 55px; top: 44px; font-size: 50px; font-weight: 800; line-height: 64px; }
+    #s1-card .track { position: absolute; left: 55px; top: 130px; width: 882px; height: 11px; border-radius: 99px; background: #222332; overflow: hidden; }
+    #s1-fill { width: 882px; height: 11px; border-radius: 99px; background: #cba6f7; transform-origin: 0 50%; }
+    #s1-card .next { position: absolute; right: 55px; top: 191px; height: 121px; padding: 0 56px; border-radius: 99px; background: #cba6f7; color: #11111a; font-size: 40px; font-weight: 800; line-height: 121px; }
+    #s1-phone { left: 1330px; top: 80px; width: 440px; height: 920px; }
+    #s1-title { left: 150px; top: 372px; width: 1060px; font-size: 138px; }
+    #s1-title .word { display: inline-block; }
+    #s1-title .six { color: #cba6f7; }
+  </style>
+  <div id="root" data-composition-id="stop" data-width="1920" data-height="1080">
+      <div class="title" id="s1-title"><span class="word">Você parou na</span><br /><span class="word">página</span> <span class="word six">6.</span></div>
+
+      <div id="s1-phone" data-layout-allow-overflow>
+        <div id="s1-body" style="transform: scale(0.37907)">
+          <div id="s1-screen" data-layout-allow-overflow>
+            <div id="s1-strip" data-layout-allow-overflow>
+              <img src="assets/images/page-5.jpg" alt="" /><img src="assets/images/page-6.jpg" alt="" /><img src="assets/images/page-7.jpg" alt="" />
+            </div>
+            <div class="bar" style="left: 0; top: 0; width: 1080px; height: 136px"></div>
+            <div class="bar" style="left: 45px; top: 165px; width: 120px; height: 120px; border-radius: 99px; background-position: -45px -165px"></div>
+            <div class="bar" style="left: 329px; top: 158px; width: 423px; height: 133px; border-radius: 67px; background-position: -329px -158px"></div>
+            <div class="bar" style="left: 916px; top: 165px; width: 120px; height: 120px; border-radius: 99px; background-position: -916px -165px"></div>
+            <div id="s1-card" data-layout-ignore>
+              <div class="label" data-layout-ignore>Páginas</div>
+              <div class="count" id="s1-five" data-layout-ignore>5 / 8</div><div class="count" id="s1-six" data-layout-ignore>6 / 8</div>
+              <div class="track"><div id="s1-fill"></div></div>
+              <div class="next" data-layout-ignore>Próximo</div>
+            </div>
+            <div id="s1-cam"></div>
+          </div>
+        </div>
+      </div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      // the camera starts on the panels and pulls back to the whole phone
+      tl.fromTo("#s1-phone", { scale: 1.75, x: -120, y: -40, transformOrigin: "50% 42%" }, { scale: 1, x: 0, y: 0, duration: 1.9, ease: "expo.out" }, 0.1);
+      // the thumb scrolls from page 5 to page 6
+      tl.fromTo("#s1-strip", { y: 520 }, { y: 0, duration: 1.25, ease: "power2.inOut" }, 0.75);
+      tl.fromTo("#s1-title .word", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.22, ease: "power4.out", stagger: 0.3 }, 0.25);
+      // beat-locked: 2.02s, the counter reaches page 6
+      tl.fromTo("#s1-fill", { scaleX: 0.625 }, { scaleX: 0.75, duration: 0.3, ease: "power3.out" }, 2.02);
+      tl.fromTo("#s1-five", { opacity: 1 }, { opacity: 0, duration: 0.06, ease: "none" }, 2.02);
+      tl.fromTo("#s1-six", { opacity: 0, scale: 1.5, color: "#cba6f7", transformOrigin: "100% 50%" }, { opacity: 1, scale: 1, duration: 0.45, ease: "power4.out" }, 2.02);
+      // the camera goes to the counter, then back to where scene 2 picks the phone up
+      tl.to("#s1-phone", { scale: 1.55, y: -285, duration: 0.6, ease: "power2.inOut" }, 2.0);
+      tl.to("#s1-phone", { scale: 1, y: 0, duration: 0.55, ease: "power2.inOut" }, 3.75);
+      tl.to("#s1-title .word", { opacity: 0, filter: "blur(10px)", duration: 0.2, ease: "power2.in", stagger: 0.04 }, 4.1);
+      window.__timelines["stop"] = tl;
+    })();
+  </script>
+</template>

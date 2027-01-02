@@ -27,7 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import br.acerola.comic.common.ux.Acerola
-import br.acerola.comic.common.ux.component.ScrimButton
+import br.acerola.comic.common.ux.component.IconButton
 import br.acerola.comic.common.ux.modifier.float
 import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaShapes
@@ -58,10 +58,11 @@ fun Reader.Template.TopBar(
                     .padding(horizontal = SpacingTokens.Large, vertical = SpacingTokens.Small),
         ) {
             // Back Button
-            Acerola.Component.ScrimButton(
+            Acerola.Component.IconButton(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(id = R.string.description_icon_navigation_back),
                 onClick = onBackClick,
+                modifier = Modifier.float(AcerolaShapes.Full),
             )
 
             Box(
@@ -74,10 +75,11 @@ fun Reader.Template.TopBar(
                 TitleCapsule(title = title, subtitle = subtitle)
             }
 
-            Acerola.Component.ScrimButton(
+            Acerola.Component.IconButton(
                 icon = Icons.Filled.Settings,
                 contentDescription = stringResource(id = R.string.label_config_activity),
                 onClick = onSettingsClick,
+                modifier = Modifier.float(AcerolaShapes.Full),
             )
         }
     }

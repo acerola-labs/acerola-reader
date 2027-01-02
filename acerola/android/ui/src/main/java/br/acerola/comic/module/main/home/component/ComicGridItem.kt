@@ -2,6 +2,7 @@ package br.acerola.comic.module.main.home.component
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
@@ -29,7 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -44,7 +43,6 @@ import br.acerola.comic.common.ux.component.BookmarkRibbon
 import br.acerola.comic.common.ux.component.ButtonVariant
 import br.acerola.comic.common.ux.component.IconButton
 import br.acerola.comic.common.ux.component.ImageCard
-import br.acerola.comic.common.ux.theme.AcerolaColors
 import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaShapes
 import br.acerola.comic.common.ux.theme.AcerolaTheme
@@ -145,20 +143,6 @@ fun Main.Home.Component.ComicGridItem(
             Box(
                 modifier =
                     Modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                        .align(Alignment.BottomCenter)
-                        .clip(AcerolaShapes.Tile.copy(topStart = CornerSize(0.dp), topEnd = CornerSize(0.dp)))
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, AcerolaColors.Scrim.copy(alpha = 0.5f)),
-                            ),
-                        ),
-            )
-
-            Box(
-                modifier =
-                    Modifier
                         .fillMaxSize()
                         .padding(bottom = SpacingTokens.Small, end = SpacingTokens.Small),
                 contentAlignment = Alignment.BottomEnd,
@@ -174,7 +158,11 @@ fun Main.Home.Component.ComicGridItem(
                         painter = painterResource(id = sourceIcon),
                         contentDescription = null,
                         tint = Color.Unspecified,
-                        modifier = Modifier.size(SizeTokens.IconExtraSmall),
+                        modifier =
+                            Modifier
+                                .size(SizeTokens.IconExtraSmall)
+                                .background(color = AcerolaExtendedTheme.colors.card, shape = AcerolaShapes.Inner)
+                                .padding(2.dp),
                     )
                 }
             }
@@ -195,14 +183,14 @@ fun Main.Home.Component.ComicGridItem(
                 Icon(
                     imageVector = Icons.Rounded.VisibilityOff,
                     contentDescription = stringResource(id = R.string.description_icon_comic_hidden),
-                    tint = AcerolaColors.OnScrim,
+                    tint = AcerolaExtendedTheme.colors.foreground,
                     modifier =
                         Modifier
                             .align(Alignment.BottomStart)
                             .padding(bottom = SpacingTokens.Small, start = SpacingTokens.Small)
                             .size(SizeTokens.IconExtraSmall)
                             .background(
-                                color = AcerolaColors.Scrim.copy(alpha = 0.5f),
+                                color = AcerolaExtendedTheme.colors.card,
                                 shape = AcerolaShapes.Inner,
                             ).padding(2.dp),
                 )
@@ -216,7 +204,7 @@ fun Main.Home.Component.ComicGridItem(
                                 .fillMaxSize()
                                 .padding(top = SpacingTokens.Small)
                                 .clip(AcerolaShapes.Tile)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                                .border(width = 3.dp, color = MaterialTheme.colorScheme.primary, shape = AcerolaShapes.Tile),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
@@ -242,16 +230,15 @@ fun Main.Home.Component.ComicGridItem(
                         modifier =
                             Modifier
                                 .fillMaxSize()
-                                .padding(top = SpacingTokens.Small)
-                                .clip(AcerolaShapes.Tile)
-                                .background(AcerolaColors.Scrim.copy(alpha = 0.5f)),
+                                .padding(top = SpacingTokens.Small),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
                             modifier =
                                 Modifier
                                     .size(40.dp)
-                                    .background(color = AcerolaColors.OnScrim.copy(alpha = 0.2f), shape = CircleShape),
+                                    .background(color = AcerolaExtendedTheme.colors.card, shape = CircleShape)
+                                    .border(width = 2.dp, color = AcerolaExtendedTheme.colors.mutedForeground, shape = CircleShape),
                         )
                     }
                 }

@@ -16,7 +16,7 @@
 	import AcerolaInput from '#lib/components/acerola-input/acerola-input.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { InvalidConnectionCodeError } from '#lib/utils/connection-code.util.ts';
-	import { toastAsync } from '#lib/utils/toast-async.util.ts';
+	import { toastAsync } from '#lib/utils/toast/async.util.ts';
 	import AcerolaSettingSection from '#lib/components/acerola-setting-section/acerola-setting-section.svelte';
 
 	let { data, events }: NetworkConnectCardProps = $props();

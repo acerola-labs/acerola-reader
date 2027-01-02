@@ -7,9 +7,9 @@ import br.acerola.comic.config.preference.types.VolumeViewType
 import br.acerola.comic.dto.ChapterDto
 import br.acerola.comic.dto.archive.ChapterFileDto
 import br.acerola.comic.module.comic.Comic
-import br.acerola.comic.module.comic.component.ChapterItem
-import br.acerola.comic.module.comic.component.CoverVolumeSectionHeader
-import br.acerola.comic.module.comic.component.VolumeSectionHeader
+import br.acerola.comic.module.comic.component.chapter.ChapterItem
+import br.acerola.comic.module.comic.component.volume.CoverVolumeSectionHeader
+import br.acerola.comic.module.comic.component.volume.VolumeSectionHeader
 
 fun Comic.Template.chapterSection(
     scope: LazyListScope,

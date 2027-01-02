@@ -8,8 +8,8 @@ order: 1
 <script>
 	import Callout from '#lib/components/acerola-callout/acerola-callout.svelte';
 	import Steps from '#lib/mdsvex/steps.svelte';
-	import CardGrid from '#lib/mdsvex/card-grid.svelte';
-	import PlatformCard from '#lib/mdsvex/platform-card.svelte';
+	import CardGrid from '#lib/mdsvex/card/card-grid.svelte';
+	import PlatformCard from '#lib/mdsvex/card/platform-card.svelte';
 	import AcerolaMicrosoftStoreButton from '#lib/components/acerola-microsoft-store-button/acerola-microsoft-store-button.svelte';
 	import AcerolaApkDownloadButton from '#lib/components/acerola-apk-download-button/acerola-apk-download-button.svelte';
 	import MicrosoftStoreIcon from '#lib/assets/icons/microsoft-store.svg?component';

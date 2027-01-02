@@ -6,8 +6,8 @@ order: 1
 ---
 
 <script>
-	import CardGrid from '#lib/mdsvex/card-grid.svelte';
-	import Card from '#lib/mdsvex/card.svelte';
+	import CardGrid from '#lib/mdsvex/card/card-grid.svelte';
+	import Card from '#lib/mdsvex/card/card.svelte';
 </script>
 
 Acerola is a **monorepo**: each platform lives isolated, with its own stack, and none depends directly on another. Android and desktop consume the [acerola-p2p](https://github.com/acerola-labs/acerola-p2p) library, which has its own repository, by git tag in `Cargo.toml`.

@@ -1,4 +1,4 @@
-import type { ChapterFilePayload } from '#lib/contracts/library/chapter.payloads.ts';
+import type { ChapterFilePayload } from '#lib/contracts/library/chapter/chapter.payloads.ts';
 
 export type ReaderChapterPayload = ChapterFilePayload;
 

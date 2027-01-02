@@ -33,9 +33,9 @@ import br.acerola.comic.common.ux.theme.AcerolaSurfaceLevel
 import br.acerola.comic.common.ux.theme.AcerolaTheme
 import br.acerola.comic.common.ux.theme.ProvideSurfaceLevel
 import br.acerola.comic.common.ux.tokens.SpacingTokens
-import br.acerola.comic.config.preference.types.ComicSortType
-import br.acerola.comic.config.preference.types.HomeSortPreference
-import br.acerola.comic.config.preference.types.SortDirection
+import br.acerola.comic.config.preference.types.sort.ComicSortType
+import br.acerola.comic.config.preference.types.sort.HomeSortPreference
+import br.acerola.comic.config.preference.types.sort.SortDirection
 import br.acerola.comic.dto.metadata.category.CategoryDto
 import br.acerola.comic.module.main.Main
 import br.acerola.comic.module.main.home.state.FilterSettings

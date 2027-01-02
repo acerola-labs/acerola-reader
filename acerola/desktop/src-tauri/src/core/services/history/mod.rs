@@ -1,11 +1,11 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use sqlx::SqlitePool;
 
 use crate::{
     cmd::events::history::ReadingHistoryPayload,
     data::{
-        models::history::{chapter_read::ChapterRead, reading_history::ReadingHistory},
+        models::history::{
+            chapter_read::ChapterRead, reading_history::ReadingHistory, timestamp::now_millis,
+        },
         repositories::history::{
             chapter_read_repo::ChapterReadRepository,
             reading_history_repo::ReadingHistoryRepository,
@@ -33,7 +33,7 @@ impl HistoryService {
     pub async fn update_progress(
         &self, comic_directory_id: i64, chapter_archive_id: i64, last_page: i64, is_completed: bool,
     ) -> Result<ReadingHistory, DbError> {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        let now = now_millis();
 
         let history = ReadingHistory {
             comic_directory_id,
@@ -86,7 +86,7 @@ impl HistoryService {
     pub async fn mark_chapter_read(
         &self, comic_directory_id: i64, chapter_archive_id: i64,
     ) -> Result<(), DbError> {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        let now = now_millis();
         let chapter_read_entry =
             ChapterRead { comic_directory_id, chapter_archive_id, created_at: now };
         self.chapter_repo.insert_or_ignore(&chapter_read_entry).await?;
@@ -127,7 +127,7 @@ impl HistoryService {
     pub async fn mark_chapters_read_batch(
         &self, comic_directory_id: i64, chapter_ids: &[i64],
     ) -> Result<usize, DbError> {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        let now = now_millis();
         let marked = self.chapter_repo.insert_batch(comic_directory_id, chapter_ids, now).await?;
 
         if let Some(&chapter_archive_id) = chapter_ids.last() {
@@ -184,6 +184,32 @@ mod tests {
         assert_eq!(result.chapter_archive_id, 1);
         assert_eq!(result.last_page, 10);
         assert!(!result.is_completed);
+    }
+
+    /// Regression: seconds written here sorted after any progress synced from Android
+    /// (milliseconds), so what was just read on the desktop never became the hero of History.
+    #[tokio::test]
+    async fn local_reading_comes_before_older_progress_synced_from_android() {
+        let (pool, service) = setup().await;
+        sqlx::query(
+            "INSERT INTO comic_directory (id, name, path, last_modified, external_sync_enabled, hidden)
+             VALUES (2, 'Synced', '/synced', 0, 0, 0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        insert_chapter_archive(&pool, 1, 1).await;
+        insert_chapter_archive(&pool, 2, 2).await;
+        sqlx::query("INSERT INTO reading_history VALUES (2, 2, 7, 0, 1700000000000)")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        service.update_progress(1, 1, 3, false).await.unwrap();
+
+        let history = service.find_all().await.unwrap();
+        assert_eq!(history[0].comic_name, "Test");
+        assert_eq!(history[1].comic_name, "Synced");
     }
 
     #[tokio::test]

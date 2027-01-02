@@ -1,6 +1,7 @@
 package br.acerola.comic.config.preference
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -214,21 +215,41 @@ object RelayPreference {
         context: Context,
         value: Boolean,
     ) {
-        context.dataStore.edit { prefs -> prefs[USE_IROH_PUBLIC_NETWORK] = value }
+        context.dataStore.edit { prefs ->
+            prefs.foldLegacyRelayKeys()
+            prefs[USE_IROH_PUBLIC_NETWORK] = value
+        }
     }
 
     suspend fun addCustomRelayUrl(
         context: Context,
         url: String,
     ) {
-        context.dataStore.edit { prefs -> prefs[CUSTOM_RELAY_URLS] = (prefs[CUSTOM_RELAY_URLS] ?: emptySet()) + url }
+        context.dataStore.edit { prefs ->
+            prefs.foldLegacyRelayKeys()
+            prefs[CUSTOM_RELAY_URLS] = (prefs[CUSTOM_RELAY_URLS] ?: emptySet()) + url
+        }
     }
 
     suspend fun removeCustomRelayUrl(
         context: Context,
         url: String,
     ) {
-        context.dataStore.edit { prefs -> prefs[CUSTOM_RELAY_URLS] = (prefs[CUSTOM_RELAY_URLS] ?: emptySet()) - url }
+        context.dataStore.edit { prefs ->
+            prefs.foldLegacyRelayKeys()
+            prefs[CUSTOM_RELAY_URLS] = (prefs[CUSTOM_RELAY_URLS] ?: emptySet()) - url
+        }
+    }
+
+    /**
+     * Moves the relays saved by old versions into the current key before the first change, so they
+     * are neither lost nor impossible to remove.
+     */
+    private fun MutablePreferences.foldLegacyRelayKeys() {
+        val urls = toRelaySettings(this).customRelayUrls.toSet()
+        if (urls.isNotEmpty()) this[CUSTOM_RELAY_URLS] = urls
+        remove(LEGACY_RELAY_URL_OVERRIDE)
+        remove(LEGACY_IROH_RELAY_URLS)
     }
 
     fun relaySettingsFlow(context: Context): Flow<RelaySettings> = context.dataStore.data.map(::toRelaySettings)

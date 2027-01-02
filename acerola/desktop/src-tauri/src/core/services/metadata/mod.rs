@@ -912,4 +912,104 @@ mod tests {
             .expect("anilist_source row should exist");
         assert_eq!(source.average_score, Some(91), "score should be updated, not duplicated");
     }
+
+
+    use crate::tests::utils::setup_test_db::{
+        insert_chapter_archive, insert_comic_directory, insert_comic_metadata, setup_test_db,
+    };
+
+    /// A synced comic (id 1) inside a temp folder, with artwork, ComicInfo.xml and rows.
+    async fn setup_synced_comic() -> (SqlitePool, MetadataService, tempfile::TempDir) {
+        let pool = setup_test_db().await;
+        let directory = tempdir().unwrap();
+        for name in ["ComicInfo.xml", "cover.jpg", "banner.png", "001.jpg", "chapter.cbz"] {
+            std::fs::write(directory.path().join(name), b"data").unwrap();
+        }
+        insert_comic_directory(&pool, 1, "Berserk", &directory.path().to_string_lossy()).await;
+        sqlx::query("UPDATE comic_directory SET cover = 'c', banner = 'b' WHERE id = 1")
+            .execute(&pool)
+            .await
+            .unwrap();
+        insert_comic_metadata(&pool, 1, 1, "Berserk & Guts").await;
+        insert_chapter_archive(&pool, 1, 1).await;
+
+        let service = MetadataService::new(pool.clone());
+        service.upsert_author("Miura", "writer", 1).await.unwrap();
+
+        (pool, service, directory)
+    }
+
+    #[tokio::test]
+    async fn clear_comic_metadata_removes_synced_files_and_keeps_the_comic_files() {
+        let (pool, service, directory) = setup_synced_comic().await;
+
+        service.clear_comic_metadata(1).await.unwrap();
+
+        for name in ["ComicInfo.xml", "cover.jpg", "banner.png"] {
+            assert!(!directory.path().join(name).exists(), "{name} should be removed");
+        }
+        assert!(directory.path().join("001.jpg").exists());
+        assert!(directory.path().join("chapter.cbz").exists());
+        assert_eq!(service.get_cover_and_banner(1).await, (None, None));
+        assert!(service.repo.get_comic_metadata_by_comic_id(1).await.unwrap().is_none());
+        assert!(service
+            .repo
+            .get_author_metadata_by_comic_metadata_id(1)
+            .await
+            .unwrap()
+            .is_empty());
+        let chapters: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM chapter_archive")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(chapters, 1);
+    }
+
+    #[tokio::test]
+    async fn clear_comic_metadata_still_clears_the_database_when_the_folder_is_gone() {
+        let (_pool, service, directory) = setup_synced_comic().await;
+        directory.close().unwrap();
+
+        service.clear_comic_metadata(1).await.unwrap();
+
+        assert!(service.repo.get_comic_metadata_by_comic_id(1).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn clear_batch_counts_only_the_comics_it_cleared() {
+        let (_pool, service, directory) = setup_synced_comic().await;
+
+        assert!(matches!(service.clear_comic_metadata(999).await, Err(ComicError::NotFound)));
+        assert_eq!(service.clear_comics_metadata_batch(&[999, 1]).await, 1);
+        assert!(!directory.path().join("ComicInfo.xml").exists());
+    }
+
+    #[tokio::test]
+    async fn generated_comic_info_keeps_title_and_writer() {
+        let (_pool, service, directory) = setup_synced_comic().await;
+
+        service.generate_and_save_comic_info(1, 1).await.unwrap();
+
+        let xml = std::fs::read_to_string(directory.path().join("ComicInfo.xml")).unwrap();
+        let parsed = quick_xml::de::from_str::<comic_info::ComicInfo>(&xml).unwrap();
+        assert_eq!(parsed.title.as_deref(), Some("Berserk & Guts"));
+        assert_eq!(parsed.writer.as_deref(), Some("Miura"));
+    }
+
+    #[tokio::test]
+    async fn a_comic_cannot_be_synced_twice_at_the_same_time() {
+        let service = MetadataService::new(setup_test_db_with_comic().await);
+        let xml = "<ComicInfo><Title>T</Title></ComicInfo>";
+
+        let held = SyncGuard::acquire(&service.syncing, 1).unwrap();
+        let busy = service.parse_and_sync_comic_info(xml, 1).await;
+        assert!(matches!(busy, Err(ComicError::SyncInProgress)));
+        drop(held);
+
+        let broken = service.parse_and_sync_comic_info("<ComicInfo><Title>", 1).await;
+        assert!(matches!(broken, Err(ComicError::InvalidRequest(_))));
+
+        let saved = service.parse_and_sync_comic_info(xml, 1).await.unwrap();
+        assert_eq!(saved.title, "T");
+    }
 }

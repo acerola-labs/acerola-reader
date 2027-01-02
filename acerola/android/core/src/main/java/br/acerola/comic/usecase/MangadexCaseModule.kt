@@ -6,8 +6,8 @@ import br.acerola.comic.adapter.contract.gateway.ComicSingleSyncGateway
 import br.acerola.comic.adapter.metadata.mangadex.MangadexEngine
 import br.acerola.comic.dto.metadata.comic.ComicMetadataDto
 import br.acerola.comic.usecase.comic.ObserveLibraryUseCase
-import br.acerola.comic.usecase.library.RescanComicUseCase
 import br.acerola.comic.usecase.library.SyncLibraryUseCase
+import br.acerola.comic.usecase.library.rescan.RescanComicUseCase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn

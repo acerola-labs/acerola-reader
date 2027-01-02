@@ -59,7 +59,7 @@ flowchart TD
 
 - **`routes/`** — SvelteKit pages (`/home`, `/comic/[slug]`, `/reader`).
 - **`lib/components/`** — reusable components from the project's own design system, prefixed `acerola-` (`acerola-button`, `acerola-input`, `acerola-card`).
-- **`lib/hooks/store/`** — reactive state built with Svelte 5 runes (`$state`/`$effect`).
+- **`lib/hooks/<subject>/`** (`comic/`, `network/`, `reader/`…) — reactive state built with Svelte 5 runes (`$state`/`$effect`).
 - **`lib/contracts/`** — types and Tauri IPC constants, so nothing is hardcoded between backend and frontend.
 - **`lib/paraglide/`** — i18n; UI copy comes from here (`m['pages.home.loading']()`).
 

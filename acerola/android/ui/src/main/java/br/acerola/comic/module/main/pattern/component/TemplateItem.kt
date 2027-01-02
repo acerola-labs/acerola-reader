@@ -11,11 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import br.acerola.comic.common.ux.Acerola
-import br.acerola.comic.common.ux.component.ActionIcon
 import br.acerola.comic.common.ux.component.Badge
 import br.acerola.comic.common.ux.component.ButtonVariant
 import br.acerola.comic.common.ux.component.SettingRow
 import br.acerola.comic.common.ux.component.Tone
+import br.acerola.comic.common.ux.component.action.ActionIcon
 import br.acerola.comic.common.ux.theme.AcerolaTheme
 import br.acerola.comic.common.ux.tokens.SpacingTokens
 import br.acerola.comic.dto.archive.ArchiveTemplateDto

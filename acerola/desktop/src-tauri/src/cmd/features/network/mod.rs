@@ -12,12 +12,13 @@ use crate::{
         sync::{
             messages::SyncDirection,
             protocol::{
-                comic_sync_registry::PendingComicSyncRegistry,
-                cover_request_registry::PendingCoverRequestRegistry,
-                history_entry_registry::{HistoryEntryScope, PendingHistoryEntryRegistry},
+                comic::registry::PendingComicSyncRegistry,
+                cover_browse::registry::PendingCoverRequestRegistry,
+                history::entry_registry::{HistoryEntryScope, PendingHistoryEntryRegistry},
                 COMIC_SYNC_ALPN, COVER_BROWSE_ALPN, FILE_SYNC_ALPN, HISTORY_ENTRY_SYNC_ALPN,
                 HISTORY_SYNC_ALPN, LIBRARY_BROWSE_ALPN,
             },
+            remote_cover_cache::RemoteCoverCache,
         },
     },
 };
@@ -173,7 +174,7 @@ pub async fn remove_paired_peer(
 
 /// Starts a history sync session with an already-paired peer. Progress and completion
 /// reach the frontend via the `sync:history:*` events, emitted directly by the
-/// protocol (see `infra::sync::protocol::history_handler`) as soon as the connection is accepted.
+/// protocol (see `infra::sync::protocol::history::handler`) as soon as the connection is accepted.
 #[tauri::command]
 pub async fn sync_history(
     service: State<'_, Arc<dyn NetworkServiceApi>>, peer_id: String, addrs: Vec<u8>,
@@ -247,7 +248,7 @@ pub async fn sync_all(
 
 /// Starts an individual sync session of ONE comic with an already-paired peer — works both
 /// to "push" (I have it, the peer doesn't) and to "pull" (the peer has it, I don't), see the
-/// design comment in `infra::sync::protocol::comic_handler`. Registers the `comic_name` in
+/// design comment in `infra::sync::protocol::comic::handler`. Registers the `comic_name` in
 /// `PendingComicSyncRegistry` before connecting, because the `Handler` (`ComicSyncOutbound`) is a
 /// boot-time singleton and does not receive this parameter per `connect()` call. Progress via
 /// the `sync:comic:*` events.
@@ -297,20 +298,31 @@ pub async fn query_remote_library(
 /// calls this command in parallel (one per comic in the list) for the same peer — that is why
 /// the registry is a per-peer queue (`push`/`take` FIFO), not a single slot where one call would
 /// overwrite the other (bug reported/fixed on 2026-08-22, see the registry docs).
-/// Result via `browse:cover:result`/`browse:cover:error`.
+/// A `cover_version` (from the library list) downloaded before is answered right here with its
+/// path, without touching the network; `None` means the result comes later via
+/// `browse:cover:result`/`browse:cover:error`.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn query_remote_cover(
     service: State<'_, Arc<dyn NetworkServiceApi>>,
-    registry: State<'_, Arc<PendingCoverRequestRegistry>>, peer_id: String, addrs: Vec<u8>,
-    comic_name: String, known_version: Option<i64>,
-) -> Result<(), String> {
+    registry: State<'_, Arc<PendingCoverRequestRegistry>>, cache: State<'_, RemoteCoverCache>,
+    peer_id: String, addrs: Vec<u8>, comic_name: String, cover_version: Option<i64>,
+    known_version: Option<i64>,
+) -> Result<Option<String>, String> {
     use acerola_p2p::api::peer::{PeerAddr, PeerIdentity};
+
+    // Before `push`: a request nobody consumes would be taken by the next cover's stream.
+    if let Some(version) = cover_version {
+        if let Some(path) = cache.find(&peer_id, &comic_name, version).await {
+            return Ok(Some(path));
+        }
+    }
 
     registry.push(peer_id.clone(), comic_name, known_version);
 
     let peer_addr = PeerAddr { id: PeerIdentity { id: peer_id, device_id: None }, addrs };
     service.connect(peer_addr, COVER_BROWSE_ALPN.to_vec()).await?;
-    Ok(())
+    Ok(None)
 }
 
 /// Last persisted sync sessions (history and files) — survives restarts, unlike the

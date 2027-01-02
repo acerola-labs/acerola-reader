@@ -45,7 +45,7 @@ class TabsTest {
         }
 
         // Clicks the settings tab (or the second tab)
-        composeTestRule.onNodeWithText("Configurações", substring = true).performClick()
+        composeTestRule.onNodeWithText("Preferências", substring = true).performClick()
 
         assert(selectedTab == MainTab.SETTINGS)
     }

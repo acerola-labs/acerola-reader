@@ -3,7 +3,9 @@ package br.acerola.comic.service.network
 import android.content.Context
 import br.acerola.comic.core.R
 import br.acerola.comic.service.P2pSyncForegroundService
-import br.acerola.comic.usecase.network.SyncHistoryLogUseCase
+import br.acerola.comic.service.network.event.P2pEvent
+import br.acerola.comic.service.network.event.P2pEventBus
+import br.acerola.comic.usecase.network.history.SyncHistoryLogUseCase
 import br.acerola.comic.util.notification.NotificationHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope

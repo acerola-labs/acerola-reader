@@ -72,7 +72,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import br.acerola.comic.common.state.LocalSnackbarHostState
 import br.acerola.comic.common.state.SyncActionVisualState
 import br.acerola.comic.common.ux.Acerola
-import br.acerola.comic.common.ux.component.ActionIcon
 import br.acerola.comic.common.ux.component.Badge
 import br.acerola.comic.common.ux.component.Button
 import br.acerola.comic.common.ux.component.ButtonVariant
@@ -93,6 +92,7 @@ import br.acerola.comic.common.ux.component.Switch
 import br.acerola.comic.common.ux.component.TextField
 import br.acerola.comic.common.ux.component.ToggleCard
 import br.acerola.comic.common.ux.component.Tone
+import br.acerola.comic.common.ux.component.action.ActionIcon
 import br.acerola.comic.common.ux.component.colors
 import br.acerola.comic.common.ux.component.showSnackbar
 import br.acerola.comic.common.ux.theme.AcerolaColors
@@ -115,6 +115,8 @@ import br.acerola.comic.module.main.sync.state.SyncResult
 import br.acerola.comic.module.main.sync.state.SyncUiState
 import br.acerola.comic.module.main.sync.state.TransferLogEntry
 import br.acerola.comic.module.main.transferlog.TransferLogActivity
+import br.acerola.comic.module.main.transferlog.describeEntry
+import br.acerola.comic.module.main.transferlog.formatLogTimestamp
 import br.acerola.comic.service.NetworkMode
 import br.acerola.comic.ui.R
 import br.acerola.comic.util.p2p.PairingCode

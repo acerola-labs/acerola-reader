@@ -98,7 +98,7 @@ impl ChapterTransfer for BlobChapterTransfer {
 /// Rejection text used both in the local event (`emit_busy`) and in the `SessionBusy` message
 /// written to the wire (`write_session_busy`) — same reason in both places. Shared between
 /// `acerola/sync-files/1` and `acerola/sync-comic/1`: both compete for the same
-/// `FileSyncSessionGuard` per peer (see `file_session_guard.rs`).
+/// `FileSyncSessionGuard` per peer (see `files/session_guard.rs`).
 pub const SESSION_BUSY_REASON: &str = "file sync session already in progress for this peer";
 
 /// Value of the `error` field in `SessionBusy` — the same literal used by Android
@@ -156,8 +156,8 @@ pub(super) enum SyncErrorCode {
     /// other side has not synced that comic's files yet.
     ComicNotFound,
     /// The session ended without a protocol error, but not every item arrived (see the docs of
-    /// `receive_files`/`receive_extras`) — previously these two occurrences (`comic_handler.rs`,
-    /// `file_handler.rs`) built the message in pt-BR directly in the backend, without any
+    /// `receive_files`/`receive_extras`) — previously these two occurrences (`comic/handler.rs`,
+    /// `files/handler.rs`) built the message in pt-BR directly in the backend, without any
     /// `code`: it broke the typed-error rule in two ways at once (fixed text in a
     /// language Y decided by the backend, AND no translation at all for the frontend to use).
     PartialSync,
@@ -216,7 +216,7 @@ pub fn emit_busy(emit: &EventEmitter, event_name: &str, peer_id: &str) {
 
 /// Builds the `sync:*:error` JSON used both by `emit_busy` and by the generic `Err(error)` branch
 /// of `FileSyncOutbound`/`FileSyncInbound`/`ComicSyncOutbound`/`ComicSyncInbound`
-/// (`file_handler.rs`/`comic_handler.rs`) — a single place for the payload shape instead of 5
+/// (`files/handler.rs`/`comic/handler.rs`) — a single place for the payload shape instead of 5
 /// near-identical scattered `serde_json::json!({...})`, which already diverged from each other (not all
 /// included `comicName`). `code: None` serializes as `null` — the frontend treats that as "no
 /// known translation, show the raw `message`" (`translateSyncMessage`).
@@ -527,7 +527,7 @@ async fn receive_one_chapter(
     // Resolves the comic folder BEFORE writing the temporary file — writes it already in the
     // final destination (the same folder `persist_received_chapter` will use for the rename),
     // without a separate staging folder that was left visible in the user's library.
-    let comic_dir = match service.resolve_comic_dir(&header.comic_name).await {
+    let comic_dir = match service.resolve_chapter_dir(&header.comic_name, &header.file_name).await {
         Ok(comic) => std::path::PathBuf::from(comic.path),
         Err(err) => {
             tracing::warn!(
@@ -551,6 +551,7 @@ async fn receive_one_chapter(
     };
     let temp_path = comic_dir.join(format!(".incoming-{}.tmp", rand::random::<u64>()));
     if let Err(err) = tokio::fs::write(&temp_path, &bytes).await {
+        tokio::fs::remove_file(&temp_path).await.ok();
         tracing::warn!(
             comic_name = %header.comic_name,
             chapter = %header.chapter,
@@ -898,7 +899,10 @@ pub async fn receive_extras(
             },
         };
         let temp_path = comic_dir.join(format!(".incoming-{}.tmp", rand::random::<u64>()));
-        tokio::fs::write(&temp_path, &bytes).await.map_err(RpcError::from)?;
+        if let Err(err) = tokio::fs::write(&temp_path, &bytes).await {
+            tokio::fs::remove_file(&temp_path).await.ok();
+            return Err(RpcError::from(err).into());
+        }
 
         let persisted = service
             .persist_received_extra(&header.comic_name, &header.kind, &header.file_name, &temp_path)
@@ -1070,5 +1074,216 @@ mod tests {
 
         assert_eq!(code, Some(SyncErrorCode::ConnectionLost));
         assert_eq!(serde_json::to_value(code).unwrap(), "connection_lost");
+    }
+
+    use std::sync::Mutex;
+
+    use crate::infra::sync::{framing::framed_reader, messages::FileWantList};
+
+    type RecordedEvents = Arc<Mutex<Vec<(String, String)>>>;
+
+    fn mock_emitter() -> (EventEmitter, RecordedEvents) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let events_clone = Arc::clone(&events);
+        let emit: EventEmitter =
+            Arc::new(move |name, data| events_clone.lock().unwrap().push((name.to_string(), data)));
+        (emit, events)
+    }
+
+    fn peer() -> PeerIdentity {
+        PeerIdentity { id: "peer-transfer".to_string(), device_id: None }
+    }
+
+    async fn setup() -> (FileSyncService, Arc<MetadataService>, tempfile::TempDir) {
+        let pool = crate::tests::utils::setup_test_db::setup_test_db().await;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let service = FileSyncService::new(pool.clone(), move || root.clone());
+        (service, Arc::new(MetadataService::new(pool)), dir)
+    }
+
+    /// `(item, code)` of every recorded per-item error, sorted by item.
+    fn item_errors(events: &RecordedEvents) -> Vec<(String, String)> {
+        let mut errors: Vec<(String, String)> = events
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, data)| {
+                let payload: serde_json::Value = serde_json::from_str(data).unwrap();
+                assert_eq!(payload["itemLevel"], true);
+                (
+                    payload["item"].as_str().unwrap().to_string(),
+                    payload["code"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect();
+        errors.sort();
+        errors
+    }
+
+    fn chapter_header(chapter: &str, size: u64, blob_hash: Option<String>) -> FileHeader {
+        FileHeader {
+            comic_name: "Hostile".to_string(),
+            chapter: chapter.to_string(),
+            file_name: format!("{chapter}.cbz"),
+            size,
+            checksum: Some("not-the-real-checksum".to_string()),
+            blob_hash,
+        }
+    }
+
+    #[tokio::test]
+    async fn receive_files_skips_every_bad_item_without_writing_anything() {
+        let (service, _metadata, dir) = setup().await;
+        let (transfer, _) = InMemoryChapterTransfer::shared_pair();
+        let published = transfer.publish(b"real bytes".to_vec()).await.unwrap();
+        let (emit, events) = mock_emitter();
+
+        let (peer_io, local_io) = tokio::io::duplex(64 * 1024);
+        let mut writer = framed_writer(Box::new(peer_io));
+        for header in [
+            chapter_header("unavailable", 0, None),
+            chapter_header("no-hash", 10, None),
+            chapter_header("unknown-blob", 10, Some("missing".to_string())),
+            chapter_header("tampered", 10, Some(published)),
+        ] {
+            write_json(&mut writer, &header).await.unwrap();
+        }
+        let mut reader = framed_reader(Box::new(local_io));
+
+        let skipped =
+            receive_files(&mut reader, 4, &service, &emit, "progress", "error", &peer(), &transfer)
+                .await
+                .unwrap();
+
+        assert_eq!(skipped, 4);
+        let expected = [
+            ("no-hash", "missing_blob_hash"),
+            ("tampered", "checksum_mismatch"),
+            ("unknown-blob", "blob_fetch_failed"),
+        ]
+        .map(|(item, code)| (item.to_string(), code.to_string()));
+        assert_eq!(item_errors(&events), expected);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn receive_files_fails_when_the_stream_ends_before_every_header() {
+        let (service, _metadata, _dir) = setup().await;
+        let (transfer, _) = InMemoryChapterTransfer::shared_pair();
+        let (emit, _events) = mock_emitter();
+
+        let (peer_io, local_io) = tokio::io::duplex(4096);
+        let mut writer = framed_writer(Box::new(peer_io));
+        write_json(&mut writer, &chapter_header("only-one", 0, None)).await.unwrap();
+        drop(writer);
+        let mut reader = framed_reader(Box::new(local_io));
+
+        let result =
+            receive_files(&mut reader, 2, &service, &emit, "progress", "error", &peer(), &transfer)
+                .await;
+
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn receive_extras_skips_every_bad_item_without_writing_anything() {
+        let (service, metadata, dir) = setup().await;
+        let (transfer, _) = InMemoryChapterTransfer::shared_pair();
+        let published = transfer.publish(b"real bytes".to_vec()).await.unwrap();
+        let (emit, events) = mock_emitter();
+
+        let (peer_io, local_io) = tokio::io::duplex(64 * 1024);
+        let mut writer = framed_writer(Box::new(peer_io));
+        for (kind, size, blob_hash) in [
+            ("unavailable", 0, None),
+            ("no-hash", 10, None),
+            ("unknown-blob", 10, Some("missing".to_string())),
+            ("tampered", 10, Some(published)),
+        ] {
+            let header = FileExtraHeader {
+                comic_name: "Hostile".to_string(),
+                kind: kind.to_string(),
+                file_name: "cover.jpg".to_string(),
+                size,
+                checksum: Some("not-the-real-checksum".to_string()),
+                blob_hash,
+            };
+            write_json(&mut writer, &header).await.unwrap();
+        }
+        let mut reader = framed_reader(Box::new(local_io));
+
+        let skipped = receive_extras(
+            &mut reader,
+            4,
+            &service,
+            &metadata,
+            &emit,
+            "progress",
+            "error",
+            &peer(),
+            &transfer,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(skipped, 4);
+        let expected = [
+            ("no-hash", "missing_blob_hash"),
+            ("tampered", "checksum_mismatch"),
+            ("unknown-blob", "blob_fetch_failed"),
+        ]
+        .map(|(item, code)| (item.to_string(), code.to_string()));
+        assert_eq!(item_errors(&events), expected);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn send_files_announces_a_vanished_chapter_as_unavailable() {
+        let (service, _metadata, _dir) = setup().await;
+        let (transfer, _) = InMemoryChapterTransfer::shared_pair();
+        let (emit, events) = mock_emitter();
+
+        let (local_io, peer_io) = tokio::io::duplex(4096);
+        let mut writer = framed_writer(Box::new(local_io));
+        let wanted = [("Gone".to_string(), "Cap 1".to_string())];
+        let skipped =
+            send_files(&mut writer, &wanted, &service, &emit, "progress", &transfer).await.unwrap();
+
+        assert_eq!(skipped, 1);
+        assert!(events.lock().unwrap().is_empty(), "no progress for an item that was not sent");
+        let mut reader = framed_reader(Box::new(peer_io));
+        let header: FileHeader = read_json(&mut reader).await.unwrap();
+        assert_eq!(header.comic_name, "Gone");
+        assert_eq!(header.size, 0);
+        assert!(header.blob_hash.is_none());
+    }
+
+    #[tokio::test]
+    async fn read_or_busy_rejects_a_message_of_the_wrong_shape() {
+        let (peer_io, local_io) = tokio::io::duplex(1024);
+        let mut writer = framed_writer(Box::new(peer_io));
+        write_json(&mut writer, &serde_json::json!({ "error": "other" })).await.unwrap();
+        let mut reader = framed_reader(Box::new(local_io));
+
+        let result = read_or_busy::<FileWantList>(&mut reader).await;
+
+        assert!(matches!(
+            result,
+            Err(P2pError::StreamFailed(message)) if message.contains("deserialize")
+        ));
+    }
+
+    #[test]
+    fn classify_sync_error_recognizes_only_our_own_stream_reasons() {
+        let classify = |message: &str| classify_sync_error(&P2pError::StreamFailed(message.into()));
+
+        assert_eq!(classify(NO_PENDING_SCOPE_REASON), Some(SyncErrorCode::NoPendingRequest));
+        assert_eq!(classify(PEER_COMIC_NOT_FOUND_REASON), Some(SyncErrorCode::ComicNotFound));
+        assert_eq!(
+            classify(&format!("peer busy: {SESSION_BUSY_REASON}")),
+            Some(SyncErrorCode::Busy)
+        );
+        assert_eq!(classify("disk exploded"), None);
     }
 }

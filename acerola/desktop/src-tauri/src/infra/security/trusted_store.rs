@@ -178,4 +178,29 @@ mod tests {
         let reopened_with_correct_key = SecureTrustedStore::open(dir.path(), [1u8; 32]).unwrap();
         assert!(reopened_with_correct_key.contains("trusted-peer").await);
     }
+
+
+    #[tokio::test]
+    async fn is_blocked_reflects_the_blocked_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = [5u8; 32];
+        let blocked = HashSet::from(["bad-peer".to_string()]);
+        let json = serde_json::to_vec(&blocked).unwrap();
+        std::fs::write(dir.path().join("blocked.enc"), encrypt(&key, &json)).unwrap();
+
+        let store = SecureTrustedStore::open(dir.path(), key).unwrap();
+
+        assert!(store.is_blocked("bad-peer").await);
+        assert!(!store.is_blocked("good-peer").await);
+        assert!(!store.contains("bad-peer").await, "blocked is not trusted");
+    }
+
+    #[test]
+    fn open_fails_on_a_corrupted_blocked_file() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("blocked.enc"), b"garbage that is not a blob").unwrap();
+
+        // Opening with an empty block list would silently unblock everyone.
+        assert!(SecureTrustedStore::open(dir.path(), [5u8; 32]).is_err());
+    }
 }

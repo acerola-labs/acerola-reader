@@ -43,9 +43,6 @@ import br.acerola.comic.common.ux.component.resolveSnackbarVariant
 import br.acerola.comic.common.ux.theme.AcerolaTheme
 import br.acerola.comic.common.viewmodel.network.MobileDataSyncViewModel
 import dagger.hilt.android.AndroidEntryPoint
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 
 @AndroidEntryPoint
 abstract class BaseActivity : ComponentActivity() {
@@ -127,7 +124,6 @@ abstract class BaseActivity : ComponentActivity() {
                     } else {
                         // In portrait mode: original layout with bottom bar
                         Acerola.Component.Scaffold {
-                            val hazeState = rememberHazeState()
                             Scaffold(
                                 topBar = { TopBar(navController) },
                                 snackbarHost = {
@@ -140,15 +136,10 @@ abstract class BaseActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                bottomBar = { BottomBar(navController, hazeState) },
+                                bottomBar = { BottomBar(navController) },
                             ) { padding ->
                                 val contentPadding = if (applyScaffoldPadding) padding else PaddingValues(all = 0.dp)
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .padding(paddingValues = contentPadding)
-                                            .hazeSource(hazeState),
-                                ) {
+                                Box(modifier = Modifier.padding(paddingValues = contentPadding)) {
                                     NavHost(navController, startDestination) { setupNavGraph(context = this@BaseActivity, navController) }
                                 }
                             }
@@ -164,10 +155,7 @@ abstract class BaseActivity : ComponentActivity() {
     }
 
     @Composable
-    open fun BottomBar(
-        navController: NavHostController,
-        hazeState: HazeState,
-    ) {
+    open fun BottomBar(navController: NavHostController) {
     }
 
     @Composable

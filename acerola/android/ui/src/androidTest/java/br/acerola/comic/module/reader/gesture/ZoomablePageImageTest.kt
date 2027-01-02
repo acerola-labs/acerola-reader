@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import br.acerola.comic.module.reader.Reader
+import br.acerola.comic.setAcerolaContent
 import org.junit.Rule
 import org.junit.Test
 
@@ -14,7 +15,7 @@ class ZoomablePageImageTest {
 
     @Test
     fun should_render_with_fake_bitmap() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Reader.Gesture.ZoomablePageImage(
                 comicId = 1L,
                 chapterId = 1L,
@@ -29,7 +30,7 @@ class ZoomablePageImageTest {
     @Test
     fun should_identify_click_at_image_center() {
         var tappedArea: br.acerola.comic.module.reader.state.TapArea? = null
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Reader.Gesture.ZoomablePageImage(
                 comicId = 1L,
                 chapterId = 1L,

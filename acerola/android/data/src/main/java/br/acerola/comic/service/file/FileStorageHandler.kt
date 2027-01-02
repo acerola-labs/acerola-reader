@@ -8,6 +8,7 @@ import br.acerola.comic.error.message.IoError
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -36,7 +37,8 @@ class FileStorageHandler
 
                 Either
                     .catch {
-                        context.contentResolver.openOutputStream(file.uri, "wt")?.use { it.write(bytes) }
+                        val output = context.contentResolver.openOutputStream(file.uri, "wt") ?: throw IOException("No output stream for $fileName")
+                        output.use { it.write(bytes) }
                         file.uri.toString()
                     }.mapLeft { cause ->
                         if (existingFile == null) file.delete()

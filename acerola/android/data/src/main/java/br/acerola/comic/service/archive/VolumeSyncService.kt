@@ -64,7 +64,7 @@ class VolumeSyncService
                     }
 
                 val cover =
-                    subFolderChildren.find { MediaFile.isCover(it.name) }?.let {
+                    MediaFile.findCover(subFolderChildren) { it.name }?.let {
                         if (baseUri != null) {
                             DocumentsContract.buildDocumentUriUsingTree(baseUri, it.id).toString()
                         } else {
@@ -73,7 +73,7 @@ class VolumeSyncService
                     }
 
                 val banner =
-                    subFolderChildren.find { MediaFile.isBanner(it.name) }?.let {
+                    MediaFile.findBanner(subFolderChildren) { it.name }?.let {
                         if (baseUri != null) {
                             DocumentsContract.buildDocumentUriUsingTree(baseUri, it.id).toString()
                         } else {

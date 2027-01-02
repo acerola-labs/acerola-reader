@@ -5,6 +5,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.test.junit4.createComposeRule
 import br.acerola.comic.config.preference.types.ReadingMode
 import br.acerola.comic.module.reader.Reader
+import br.acerola.comic.setAcerolaContent
 import org.junit.Rule
 import org.junit.Test
 
@@ -14,7 +15,7 @@ class PageContentTest {
 
     @Test
     fun `should_render_reader_content_without_errors`() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             val pagerState = rememberPagerState(pageCount = { 10 })
             val listState = rememberLazyListState()
 

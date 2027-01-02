@@ -18,7 +18,7 @@
 	import AcerolaPopover from '#lib/components/acerola-popover/acerola-popover.svelte';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { cn } from '#lib/utils/cn.util.ts';
-	import { useBookmarks } from '#lib/hooks/store/use-bookmarks.svelte.ts';
+	import { useBookmarks } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
@@ -26,9 +26,9 @@
 
 	import { resolveArtworkPath } from '#lib/utils/artwork.util.ts';
 	import type { ReadingHistoryPayload } from '#lib/contracts/history/history.payloads.ts';
-	import { useHistory } from '#lib/hooks/store/use-history.svelte.ts';
-	import { usePeerConnection, shortId } from '#lib/hooks/store/use-peer-connection.svelte.ts';
-	import type { useNetworkSync } from '#lib/hooks/store/use-network-sync.svelte.ts';
+	import { useHistory } from '#lib/hooks/history/use-history.svelte.ts';
+	import { usePeerConnection, shortId } from '#lib/hooks/network/use-peer-connection.svelte.ts';
+	import type { useNetworkSync } from '#lib/hooks/network/use-network-sync.svelte.ts';
 	import { CONTEXT_KEYS } from '#lib/constants/context-keys.ts';
 
 	const history = useHistory();
@@ -197,7 +197,8 @@
 	});
 </script>
 
-<div class="flex h-full flex-col overflow-hidden">
+<!-- Full height minus the sticky top bar (h-18), which shares the scroll area of <main>. -->
+<div class="flex h-[calc(100%-4.5rem)] flex-col overflow-hidden">
 	<div class="flex shrink-0 items-center justify-between px-8 py-6">
 		<div>
 			<p class="text-xs font-semibold text-muted-foreground">
@@ -304,8 +305,9 @@
 		</div>
 	</div>
 
-	{#if history.loading}
-		<!-- Loading: skeleton in the shape of the hero and the list. -->
+	{#if history.loading && !history.loaded}
+		<!-- First load only: skeleton in the shape of the hero and the list. A refresh after a sync
+		keeps the current content, otherwise the whole screen flashes. -->
 		<div class="flex-1 space-y-6 p-8" role="status" aria-label={m['pages.history.loading']()}>
 			<div class="h-100 w-full animate-pulse rounded-b-tile bg-surface"></div>
 			{#each Array.from({ length: 4 }, (_, i) => i) as i (i)}

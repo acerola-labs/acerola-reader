@@ -19,9 +19,9 @@
 	} from './components/acerola-network-peer-list.svelte';
 	import AcerolaNetworkTransfersLog from './components/acerola-network-transfers-log.svelte';
 
-	import { usePeerConnection } from '#lib/hooks/store/use-peer-connection.svelte.ts';
-	import type { useNetworkSync } from '#lib/hooks/store/use-network-sync.svelte.ts';
-	import { useRemoteLibrary } from '#lib/hooks/store/use-remote-library.svelte.ts';
+	import { usePeerConnection } from '#lib/hooks/network/use-peer-connection.svelte.ts';
+	import type { useNetworkSync } from '#lib/hooks/network/use-network-sync.svelte.ts';
+	import { useRemoteLibrary } from '#lib/hooks/network/use-remote-library.svelte.ts';
 	import { useRelaySettings } from '#lib/hooks/preferences/use-relay-settings.svelte.ts';
 	import { NETWORK_COMMANDS } from '#lib/contracts/network/network.commands.ts';
 	import { NETWORK_EVENTS } from '#lib/contracts/network/network.events.ts';

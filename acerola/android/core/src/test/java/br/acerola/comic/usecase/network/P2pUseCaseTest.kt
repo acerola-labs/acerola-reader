@@ -27,7 +27,7 @@ class P2pUseCaseTest {
 
     @Before
     fun setup() {
-        p2pUseCase = P2pUseCase(p2pService, mobileDataSyncGate)
+        p2pUseCase = P2pUseCase(p2pService, mobileDataSyncGate, mockk())
     }
 
     @Test

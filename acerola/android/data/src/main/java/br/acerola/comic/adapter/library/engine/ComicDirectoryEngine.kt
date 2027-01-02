@@ -98,8 +98,8 @@ class ComicDirectoryEngine
                                     throw IOException("Failed to list files for comic: $comicId ($ioError)")
                                 }
 
-                            val bannerMetadata = folderChildren.firstOrNull { MediaFile.isBanner(it.name) }
-                            val coverMetadata = folderChildren.firstOrNull { MediaFile.isCover(it.name) }
+                            val bannerMetadata = MediaFile.findBanner(folderChildren) { it.name }
+                            val coverMetadata = MediaFile.findCover(folderChildren) { it.name }
 
                             val firstChapterName =
                                 folderChildren

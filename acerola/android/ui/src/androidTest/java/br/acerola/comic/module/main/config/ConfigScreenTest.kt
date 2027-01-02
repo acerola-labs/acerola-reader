@@ -42,10 +42,12 @@ class ConfigScreenTest {
 
         every { comicDirVM.isIndexing } returns MutableStateFlow(false)
         every { comicDirVM.progress } returns MutableStateFlow(-1)
+        every { comicDirVM.activeSyncType } returns MutableStateFlow(null)
         every { comicDirVM.uiEvents } returns emptyEvents
 
         every { comicDexVM.isIndexing } returns MutableStateFlow(false)
         every { comicDexVM.progress } returns MutableStateFlow(-1)
+        every { comicDexVM.activeSyncSource } returns MutableStateFlow(null)
         every { comicDexVM.uiEvents } returns emptyEvents
         every { comicDexVM.allCategories } returns MutableStateFlow(emptyList())
 
@@ -75,7 +77,7 @@ class ConfigScreenTest {
         // ConfigScreen.kt) instead of the old SectionHeader with .uppercase() — the displayed text
         // is the exact strings.xml value, with no case transformation.
         composeTestRule
-            .onNodeWithText("Categorias e Marcações", useUnmergedTree = true)
+            .onNodeWithText("Marcadores", useUnmergedTree = true)
             .performScrollTo()
             .assertIsDisplayed()
 

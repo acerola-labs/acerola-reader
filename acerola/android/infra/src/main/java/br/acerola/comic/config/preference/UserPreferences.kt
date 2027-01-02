@@ -6,13 +6,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import br.acerola.comic.config.preference.types.ChapterPageSizeType
-import br.acerola.comic.config.preference.types.ChapterSortPreferenceData
-import br.acerola.comic.config.preference.types.ChapterSortType
-import br.acerola.comic.config.preference.types.ComicSortType
 import br.acerola.comic.config.preference.types.HomeLayoutType
-import br.acerola.comic.config.preference.types.HomeSortPreference
 import br.acerola.comic.config.preference.types.ReadingMode
-import br.acerola.comic.config.preference.types.SortDirection
+import br.acerola.comic.config.preference.types.sort.ChapterSortPreferenceData
+import br.acerola.comic.config.preference.types.sort.ChapterSortType
+import br.acerola.comic.config.preference.types.sort.ComicSortType
+import br.acerola.comic.config.preference.types.sort.HomeSortPreference
+import br.acerola.comic.config.preference.types.sort.SortDirection
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 

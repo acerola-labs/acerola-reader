@@ -18,6 +18,30 @@ Quem lê é quem vai instalar o app no Windows. Escreva para essa pessoa, não p
 3. Cada item numa linha, começando pelo nome da coisa em negrito: `- **Tela de rede:** …`.
 4. Fora do texto: CI, refatoração, teste, lint, docs internas e nomes de classe ou arquivo.
 
+## 1.3.0 · 2 jan 2027
+
+O que você lê no celular agora aparece no histórico do desktop, e a biblioteca do outro aparelho abre mais rápido.
+
+### Correções
+
+- **Histórico entre aparelhos:** a leitura feita no celular entra no desktop, e o último quadrinho lido fica em destaque.
+- **Biblioteca do outro aparelho:** os pedidos não ficam mais sem resposta, o que fazia a tela esperar e mostrar erro.
+- **Reconstruir a biblioteca:** o histórico de leitura e as opções de cada quadrinho são mantidos.
+- **Pasta sem acesso:** se uma pasta não puder ser lida (HD desconectado, falta de permissão), os quadrinhos e o histórico dela não são apagados.
+- **Busca:** encontra títulos com acento.
+- **Telas:** abrem sempre no topo, e o histórico não pisca ao sincronizar.
+- **Recebimento de arquivos:** uma transferência que falha não deixa arquivo temporário para trás, e os nomes recebidos de outro aparelho são validados.
+
+### Mudanças e melhorias
+
+- **Capas do outro aparelho:** chegam mais rápido e ficam salvas, sem baixar de novo.
+- **Ícone do app:** maior na barra de tarefas do Windows.
+- **Barra lateral:** o ícone da Rede fica centralizado.
+
+### Atenção
+
+- **Sincronização:** atualize também o Acerola do celular para a 1.3.0, para ter as correções nos dois lados.
+
 ## 1.2.2 · 19 dez 2026
 
 O app da Microsoft Store deixa de pedir acesso a todos os seus arquivos, e a leitura de CBZ fica mais segura.

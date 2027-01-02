@@ -4,7 +4,7 @@ description = "Aplicativo para ler e gerenciar bibliotecas de quadrinhos locais.
 edition = "2021"
 license = "MPL-2.0"
 name = "acerola"
-version = "1.2.2"
+version = "1.3.0"
 
 # NOTE: In Rust, run cargo build to download the libs
 [lib]
@@ -23,7 +23,7 @@ test = false
 tauri-build = {version = "2", features = [] }
 
 [dependencies]
-acerola-p2p = { git = "https://github.com/acerola-labs/acerola-p2p", tag = "v1.1.2", features = ["iroh", "iroh-blobs-adapter"] }
+acerola-p2p = { git = "https://github.com/acerola-labs/acerola-p2p", tag = "v1.1.3", features = ["iroh", "iroh-blobs-adapter"] }
 anyhow = "1.0.102"
 async-trait = "0.1.89"
 axum = "0.8.8"
@@ -36,7 +36,9 @@ log = "0.4"
 lru = "0.19.2"
 mdns-sd = "0.23.1"
 once_cell = "1.21"
-pdfium-render = { version = "0.9", features = ["thread_safe"] }
+# Must not be newer than the bundled .bin/pdfium.dll (build 7776): the default "pdfium_latest" makes
+# the app panic on startup when the library lacks a newer function.
+pdfium-render = { version = "0.9", default-features = false, features = ["image_latest", "pdfium_7763", "thread_safe"] }
 quick-xml = { version = "0.43.0", features = ["serialize"] }
 rand = "0.10.5"
 regex = "1.12.3"

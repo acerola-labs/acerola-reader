@@ -5,8 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,8 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -32,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import br.acerola.comic.common.ux.Acerola
 import br.acerola.comic.common.ux.component.Button
 import br.acerola.comic.common.ux.modifier.lift
-import br.acerola.comic.common.ux.theme.AcerolaColors
 import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaShapes
 import br.acerola.comic.common.ux.theme.AcerolaTheme
@@ -57,7 +52,7 @@ fun Main.History.Component.HistoryHeroCard(
     val bannerUri = comic.directory.bannerUri ?: comic.directory.coverUri ?: comic.remoteInfo?.banner?.url
     val title = comic.remoteInfo?.title ?: comic.directory.name
 
-    // Brand hero card: `rounded-card` art with the scrim, a "most recent" pill and the primary action.
+    // Brand hero card: `rounded-card` art with a "most recent" pill, and a solid panel with the title and the primary action.
     androidx.compose.material3.Surface(
         onClick = onClick,
         shape = AcerolaShapes.Card,
@@ -68,76 +63,49 @@ fun Main.History.Component.HistoryHeroCard(
                 .height(SizeTokens.HistoryHeroHeight)
                 .lift(AcerolaShapes.Card),
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AsyncImage(
-                model =
-                    ImageRequest
-                        .Builder(context)
-                        .data(bannerUri)
-                        .memoryCacheKey("${bannerUri}_${comic.directory.lastModified}")
-                        .diskCacheKey("${bannerUri}_${comic.directory.lastModified}")
-                        .crossfade(true)
-                        .build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                AsyncImage(
+                    model =
+                        ImageRequest
+                            .Builder(context)
+                            .data(bannerUri)
+                            .memoryCacheKey("${bannerUri}_${comic.directory.lastModified}")
+                            .diskCacheKey("${bannerUri}_${comic.directory.lastModified}")
+                            .crossfade(true)
+                            .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors =
-                                    listOf(
-                                        Color.Transparent,
-                                        AcerolaColors.Scrim.copy(alpha = 0.4f),
-                                        AcerolaColors.Scrim.copy(alpha = 0.9f),
-                                    ),
-                                startY = 0f,
-                            ),
-                        ),
-            )
+                Text(
+                    text = stringResource(id = R.string.label_history_hero_most_recent),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = AcerolaExtendedTheme.colors.foreground,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(SpacingTokens.Medium)
+                            .background(color = AcerolaExtendedTheme.colors.card, shape = AcerolaShapes.Full)
+                            .padding(horizontal = 10.dp, vertical = SpacingTokens.ExtraSmall),
+                )
+            }
 
             Column(
                 modifier =
                     Modifier
-                        .fillMaxSize()
-                        .padding(SpacingTokens.ExtraLarge),
-                verticalArrangement = Arrangement.Bottom,
+                        .fillMaxWidth()
+                        .background(AcerolaExtendedTheme.colors.card)
+                        .padding(SpacingTokens.Large),
+                verticalArrangement = Arrangement.spacedBy(SpacingTokens.Medium),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(SpacingTokens.Small),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .background(
-                                    color = AcerolaColors.Scrim.copy(alpha = 0.5f),
-                                    shape = AcerolaShapes.Full,
-                                ).padding(horizontal = 10.dp, vertical = SpacingTokens.ExtraSmall),
-                    ) {
-                        Text(
-                            text = stringResource(id = R.string.label_history_hero_most_recent),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = AcerolaColors.OnScrim,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(SpacingTokens.Medium))
-
                 Text(
                     text = title,
-                    style =
-                        MaterialTheme.typography.headlineSmall.copy(color = AcerolaColors.OnScrim),
-                    maxLines = 2,
+                    style = MaterialTheme.typography.titleLarge.copy(color = AcerolaExtendedTheme.colors.foreground),
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-
-                Spacer(modifier = Modifier.height(SpacingTokens.ExtraLarge))
 
                 Acerola.Component.Button(
                     text = stringResource(id = R.string.label_history_hero_continue),

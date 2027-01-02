@@ -5,13 +5,14 @@ import br.acerola.comic.config.preference.DeviceAliasPreference
 import br.acerola.comic.config.preference.RelayPreference
 import br.acerola.comic.service.P2pService
 import br.acerola.comic.service.RelaySettings
-import br.acerola.comic.service.network.CoverBrowseProviderImpl
 import br.acerola.comic.service.network.FileSyncProviderImpl
 import br.acerola.comic.service.network.HistorySyncProviderImpl
 import br.acerola.comic.service.network.MobileDataSyncGate
-import br.acerola.comic.service.network.P2pEventBus
 import br.acerola.comic.service.network.P2pSyncCoordinator
 import br.acerola.comic.service.network.SecureBlobStoreImpl
+import br.acerola.comic.service.network.cover.CoverBrowseProviderImpl
+import br.acerola.comic.service.network.cover.RemoteCoverCache
+import br.acerola.comic.service.network.event.P2pEventBus
 import br.acerola.comic.usecase.network.P2pUseCase
 import dagger.Module
 import dagger.Provides
@@ -71,5 +72,6 @@ object NetworkCaseModule {
     fun provideP2pUseCase(
         p2pService: P2pService,
         mobileDataSyncGate: MobileDataSyncGate,
-    ): P2pUseCase = P2pUseCase(p2pService, mobileDataSyncGate)
+        remoteCoverCache: RemoteCoverCache,
+    ): P2pUseCase = P2pUseCase(p2pService, mobileDataSyncGate, remoteCoverCache)
 }

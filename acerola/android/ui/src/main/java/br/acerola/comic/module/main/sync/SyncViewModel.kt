@@ -21,23 +21,28 @@ import br.acerola.comic.module.main.sync.state.TransferLogEntry
 import br.acerola.comic.service.PeerAddress
 import br.acerola.comic.service.RelaySettings
 import br.acerola.comic.service.SyncDirection
-import br.acerola.comic.service.network.ComicSummary
-import br.acerola.comic.service.network.P2pEvent
-import br.acerola.comic.service.network.P2pEventBus
+import br.acerola.comic.service.network.event.ComicSummary
+import br.acerola.comic.service.network.event.P2pEvent
+import br.acerola.comic.service.network.event.P2pEventBus
 import br.acerola.comic.usecase.network.P2pUseCase
-import br.acerola.comic.usecase.network.SyncHistoryLogUseCase
+import br.acerola.comic.usecase.network.history.SyncHistoryLogUseCase
 import br.acerola.comic.util.p2p.PairingCode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectIndexed
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
@@ -81,6 +86,7 @@ class SyncViewModel
         val uiState: StateFlow<SyncUiState> = _uiState.asStateFlow()
 
         private val nextLogId = AtomicLong(0)
+        private val restartMutex = Mutex()
 
         /** Latest snapshot of [PeerNicknamePreference.nicknamesFlow] — read by
          *  [refreshLocalInfo] so it doesn't wipe the already-applied nicknames while rebuilding
@@ -96,12 +102,15 @@ class SyncViewModel
          *  matters to the UI. */
         private val knownCoverVersions = ConcurrentHashMap<String, Long>()
 
+        /** Running timeout of each key in [SyncUiState.syncingKeys]. */
+        private val syncTimeouts = ConcurrentHashMap<String, Job>()
+
         init {
             viewModelScope.launch { refreshLocalInfo() }
             viewModelScope.launch { loadPersistedLog() }
 
             viewModelScope.launch {
-                RelayPreference.relaySettingsFlow(context).collect { settings ->
+                RelayPreference.relaySettingsFlow(context).distinctUntilChanged().collectIndexed { index, settings ->
                     // `.copy(...)` on top of the current `relaySettings`, not a brand-new
                     // `RelaySettingsUiState` — `hasIrohServicesTicket` comes from another source (the
                     // node's native vault, see below), not from DataStore, and must not be reset on
@@ -116,11 +125,9 @@ class SyncViewModel
                         )
                     }
 
-                    // Applies to the ALREADY RUNNING node — without this, changing any relay source
-                    // on screen only took effect on the NEXT app boot. Redundant (but harmless, the
-                    // diff becomes a no-op) on the first emission of this Flow, which just repeats
-                    // the config the node was already built with.
-                    withContext(Dispatchers.IO) { applyCurrentRelaySettingsLive() }
+                    // The first emission just repeats the config the node was already built with —
+                    // restarting there would drop the active connections every time the screen opens.
+                    if (index > 0) launch(Dispatchers.IO) { restartNode() }
                 }
             }
 
@@ -347,7 +354,7 @@ class SyncViewModel
                             irohServicesTicketError = false,
                         )
                     }
-                    applyCurrentRelaySettingsLive()
+                    restartNode()
                 } catch (error: IllegalArgumentException) {
                     AcerolaLogger.w("SyncViewModel", "Invalid Iroh Services ticket: ${error.message}", LogSource.UI)
                     _uiState.update { it.copy(irohServicesTicketError = true) }
@@ -361,42 +368,27 @@ class SyncViewModel
                 _uiState.update {
                     it.copy(relaySettings = it.relaySettings.copy(hasIrohServicesTicket = false))
                 }
-                applyCurrentRelaySettingsLive()
+                restartNode()
             }
         }
 
-        /** Reapplies `relaySettings` (current UI state) to the already running node — called after
-         *  saving/removing the ticket, since that changes the result of `resolve()` (e.g. turns the
-         *  "Iroh public network" source on/off) without `RelayPreference.relaySettingsFlow` having
-         *  emitted anything new (the ticket doesn't live in DataStore). Must already run on
-         *  `Dispatchers.IO` (blocking call on the Rust side). */
-        private suspend fun applyCurrentRelaySettingsLive() {
-            val relaySettings = _uiState.value.relaySettings
-            runCatching {
-                p2pUseCase.applyRelaySettings(
-                    RelaySettings(
-                        useIrohPublicNetwork = relaySettings.useIrohPublicNetwork,
-                        customRelayUrls = relaySettings.customRelayUrls,
-                    ),
-                )
-            }.onFailure { error ->
-                AcerolaLogger.w(
-                    "SyncViewModel",
-                    "Failed to apply relay settings live: ${error.message}",
-                    LogSource.UI,
-                )
-            }
-        }
-
-        /** Manual "Restart" button — shuts down the current P2P node and starts a new one from scratch
-         *  (same identity/storage/paired peers, see `P2PNode::restart` in Rust). Passes the CURRENT
-         *  relay config from the UI (same source as [applyCurrentRelaySettingsLive]), since the new
-         *  node must resolve the relay mode from scratch, with no previous `Endpoint` to inherit from. */
+        /** Manual "Restart" button — ignored while another restart is already running. */
         private fun restartP2p() {
             if (_uiState.value.relaySettings.restarting) return
             _uiState.update { it.copy(relaySettings = it.relaySettings.copy(restarting = true, restartError = false)) }
+            viewModelScope.launch(Dispatchers.IO) { restartNode() }
+        }
 
-            viewModelScope.launch(Dispatchers.IO) {
+        /** Shuts down the current P2P node and starts a new one from scratch (same identity/storage/
+         *  paired peers, see `P2PNode::restart` in Rust) with the CURRENT relay config from the UI.
+         *  Also runs after any relay source change: switching the relay on a live `Endpoint` left it
+         *  unable to dial (every attempt timed out until a manual restart) — same rule as Desktop's
+         *  `NetworkService::apply_relay_settings`. Restarts are serialized, and a queued one is never
+         *  dropped, so the last change always reaches the node. Must already run on `Dispatchers.IO`. */
+        private suspend fun restartNode() =
+            restartMutex.withLock {
+                _uiState.update { it.copy(relaySettings = it.relaySettings.copy(restarting = true, restartError = false)) }
+
                 val relaySettings = _uiState.value.relaySettings
                 val result =
                     runCatching {
@@ -425,9 +417,9 @@ class SyncViewModel
                     )
                 }
             }
-        }
 
-        /** Fires `acerola/browse-cover/1` in parallel for each comic in the list — streams are
+        /** Shows the covers already on disk and only asks the peer for the others.
+         *  Fires `acerola/browse-cover/1` in parallel for each comic in the list — streams are
          *  cheap on a connection already pooled by `(peer, alpn)` (see `acerola-p2p`), so there's
          *  no need to serialize. `known_version` comes from the in-memory cache
          *  ([knownCoverVersions]); absent = first time this cover is seen in this session. */
@@ -436,6 +428,17 @@ class SyncViewModel
             comics: List<ComicSummary>,
         ) {
             viewModelScope.launch(Dispatchers.IO) {
+                val cached =
+                    comics
+                        .filter { knownCoverVersions[coverKey(peerId, it.comicName)] != it.coverVersion }
+                        .mapNotNull { comic ->
+                            val path = p2pUseCase.cachedCover(peerId, comic.comicName, comic.coverVersion) ?: return@mapNotNull null
+                            val key = coverKey(peerId, comic.comicName)
+                            knownCoverVersions[key] = comic.coverVersion
+                            key to path
+                        }
+                _uiState.update { it.copy(remoteCoverPaths = it.remoteCoverPaths + cached) }
+
                 val addr = p2pUseCase.getPairedPeers().find { it.id == peerId } ?: return@launch
                 comics.forEach { comic ->
                     val key = coverKey(peerId, comic.comicName)
@@ -488,15 +491,12 @@ class SyncViewModel
                 )
             }
 
-            viewModelScope.launch {
-                delay(SYNC_IN_FLIGHT_TIMEOUT_MS)
-                _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
-            }
+            startSyncTimeout(key)
 
             viewModelScope.launch(Dispatchers.IO) {
                 val addr = p2pUseCase.getPairedPeers().find { it.id == peerId }
                 if (addr == null) {
-                    _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+                    stopSyncing(key)
                     return@launch
                 }
                 // Comes from browsing the remote library (`RemoteLibrarySheet`) — the user can
@@ -505,7 +505,7 @@ class SyncViewModel
                 // User declined mobile data (see `MobileDataSyncGate`) — without this the spinner
                 // stayed stuck until the 60s timeout waiting for an event that never arrives.
                 if (!started) {
-                    _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+                    stopSyncing(key)
                 }
             }
         }
@@ -638,32 +638,45 @@ class SyncViewModel
 
             _uiState.update { it.copy(syncingKeys = it.syncingKeys + key) }
 
-            viewModelScope.launch {
-                delay(SYNC_IN_FLIGHT_TIMEOUT_MS)
-                _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
-            }
+            startSyncTimeout(key)
 
             viewModelScope.launch(Dispatchers.IO) {
                 val addr = p2pUseCase.getPairedPeers().find { it.id == peerId }
                 if (addr == null) {
-                    _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+                    stopSyncing(key)
                     return@launch
                 }
                 val started = p2pUseCase.connect(addr, alpn.toByteArray())
                 // User declined mobile data (see `MobileDataSyncGate`) — without this the spinner
                 // stayed stuck until the 60s timeout waiting for an event that never arrives.
                 if (!started) {
-                    _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+                    stopSyncing(key)
                 }
             }
+        }
+
+        private fun startSyncTimeout(key: String) {
+            syncTimeouts
+                .put(
+                    key,
+                    viewModelScope.launch {
+                        delay(SYNC_IN_FLIGHT_TIMEOUT_MS)
+                        _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+                    },
+                )?.cancel()
+        }
+
+        /** Also cancels the timeout: left running, it would stop the spinner of the next sync. */
+        private fun stopSyncing(key: String) {
+            syncTimeouts.remove(key)?.cancel()
+            _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
         }
 
         private fun clearSyncing(
             peerId: String,
             kind: String,
         ) {
-            val key = syncKey(peerId, kind)
-            _uiState.update { it.copy(syncingKeys = it.syncingKeys - key) }
+            stopSyncing(syncKey(peerId, kind))
         }
 
         /**
@@ -914,7 +927,11 @@ class SyncViewModel
         /** Calls into the Rust node block the thread (JNI + `runtime.block_on` on that side). */
         private suspend fun refreshLocalInfo() =
             withContext(Dispatchers.IO) {
-                val localAddress = p2pUseCase.getLocalAddress()
+                // Without a node there is nothing to show: the screen stays empty instead of crashing.
+                val localAddress =
+                    runCatching { p2pUseCase.getLocalAddress() }
+                        .onFailure { AcerolaLogger.w("SyncViewModel", "P2P unavailable: ${it.message}", LogSource.UI) }
+                        .getOrNull() ?: return@withContext
                 val pairingCode = PairingCode.encode(localAddress.id, localAddress.deviceId, localAddress.addrs)
                 // Device name comes from getPairedPeers() (which already resolves via the
                 // persistent known_peers() on the native side) -- getConnectedPeersWithInfo()

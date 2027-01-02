@@ -5,21 +5,28 @@ import br.acerola.comic.MainDispatcherRule
 import br.acerola.comic.config.preference.DeviceAliasPreference
 import br.acerola.comic.config.preference.PeerNicknamePreference
 import br.acerola.comic.config.preference.RelayPreference
+import br.acerola.comic.module.main.sync.state.ConnectError
+import br.acerola.comic.module.main.sync.state.LogState
 import br.acerola.comic.module.main.sync.state.SyncAction
 import br.acerola.comic.module.main.sync.state.SyncUiState
 import br.acerola.comic.service.NetworkMode
 import br.acerola.comic.service.PeerAddress
-import br.acerola.comic.service.network.P2pEventBus
+import br.acerola.comic.service.RelaySettings
+import br.acerola.comic.service.network.event.P2pEventBus
 import br.acerola.comic.usecase.network.P2pUseCase
-import br.acerola.comic.usecase.network.SyncHistoryLogUseCase
+import br.acerola.comic.usecase.network.history.SyncHistoryLogUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -27,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+
 
 /**
  * Covers how [SyncViewModel] reacts to a `P2pUseCase.connect` declined by the
@@ -144,7 +152,106 @@ class SyncViewModelTest {
             assertThat(finalState.connectError).isNull()
         }
 
+    @Test
+    fun `changing the relay restarts the node with the new config`() =
+        runTest {
+            val settings = MutableStateFlow(RelayPreference.RelaySettings())
+            every { RelayPreference.relaySettingsFlow(any()) } returns settings
+            createViewModel()
+
+            settings.value = RelayPreference.RelaySettings(customRelayUrls = listOf("https://relay.test.local"))
+
+            verify(timeout = 2000, exactly = 1) {
+                p2pUseCase.restart(RelaySettings(useIrohPublicNetwork = false, customRelayUrls = listOf("https://relay.test.local")))
+            }
+        }
+
+    @Test
+    fun `opening the screen does not restart the node`() =
+        runTest {
+            // The same config emitted twice: the initial read and an unrelated rewrite.
+            every { RelayPreference.relaySettingsFlow(any()) } returns
+                flowOf(RelayPreference.RelaySettings(), RelayPreference.RelaySettings())
+            createViewModel()
+
+            Thread.sleep(300)
+            verify(exactly = 0) { p2pUseCase.restart(any()) }
+        }
+
     private fun encodePairingCode(peerId: String) =
         br.acerola.comic.util.p2p.PairingCode
             .encode(id = peerId, deviceId = null, addrs = byteArrayOf())
+
+    @Test
+    fun `a code that is not a pairing code is rejected`() =
+        runTest {
+            val viewModel = createViewModel()
+
+            viewModel.onAction(SyncAction.ProposeConnect("not a pairing code"))
+
+            assertThat(viewModel.uiState.value.connectError).isEqualTo(ConnectError.INVALID_CODE)
+            assertThat(viewModel.uiState.value.pendingConnect).isNull()
+        }
+
+    @Test
+    fun `sync all runs both protocols once even when tapped twice`() =
+        runTest {
+            coEvery { p2pUseCase.connect(any(), any()) } returns true
+            val viewModel = createViewModel()
+
+            viewModel.onAction(SyncAction.SyncAll(peerId = "peer-1"))
+            viewModel.onAction(SyncAction.SyncAll(peerId = "peer-1"))
+
+            assertThat(viewModel.uiState.value.syncingKeys).containsExactly("peer-1:history", "peer-1:files")
+            Thread.sleep(300)
+            coVerify(exactly = 2) { p2pUseCase.connect(any(), any()) }
+        }
+
+    @Test
+    fun `a history error stops only the history spinner and marks the peer as failed`() =
+        runTest {
+            coEvery { p2pUseCase.connect(any(), any()) } returns true
+            val viewModel = createViewModel()
+            viewModel.onAction(SyncAction.SyncAll(peerId = "peer-1"))
+
+            p2pEventBus.emit("sync:history:error", """{"peerId":"peer-1","message":"boom","code":null}""")
+
+            val state = awaitState(viewModel) { "peer-1" in it.lastSyncResultByPeer }
+            assertThat(state.syncingKeys).containsExactly("peer-1:files")
+            assertThat(state.lastSyncResultByPeer["peer-1"]?.state).isEqualTo(LogState.ERROR)
+            assertThat(state.lastSyncResultByPeer["peer-1"]?.message).isEqualTo("boom")
+            assertThat(state.lastSyncedByPeer).doesNotContainKey("peer-1")
+        }
+
+    @Test
+    fun `removing a peer unpairs it and forgets its nickname`() =
+        runTest {
+            coEvery { PeerNicknamePreference.setNickname(any(), any(), any()) } returns Unit
+            val viewModel = createViewModel()
+            assertThat(awaitState(viewModel) { it.pairedPeers.isNotEmpty() }.pairedPeers).hasSize(1)
+
+            viewModel.onAction(SyncAction.RemovePeer(peerId = "peer-1"))
+
+            assertThat(awaitState(viewModel) { it.pairedPeers.isEmpty() }.pairedPeers).isEmpty()
+            verify { p2pUseCase.removePairedPeer("peer-1") }
+            coVerify { PeerNicknamePreference.setNickname(context, "peer-1", null) }
+        }
+
+    @Test
+    fun `the timeout of a finished sync does not stop the spinner of the next one`() =
+        runTest {
+            coEvery { p2pUseCase.connect(any(), any()) } returns true
+            val viewModel = createViewModel()
+            viewModel.onAction(SyncAction.SyncHistory(peerId = "peer-1"))
+            p2pEventBus.emit("sync:history:error", """{"peerId":"peer-1","message":"boom","code":null}""")
+            assertThat(awaitState(viewModel) { it.syncingKeys.isEmpty() }.syncingKeys).isEmpty()
+            advanceTimeBy(40_000)
+
+            viewModel.onAction(SyncAction.SyncHistory(peerId = "peer-1"))
+            advanceTimeBy(30_000)
+            assertThat(viewModel.uiState.value.syncingKeys).containsExactly("peer-1:history")
+
+            advanceTimeBy(31_000)
+            assertThat(viewModel.uiState.value.syncingKeys).isEmpty()
+        }
 }

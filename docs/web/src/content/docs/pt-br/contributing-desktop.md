@@ -59,7 +59,7 @@ flowchart TD
 
 - **`routes/`** — páginas SvelteKit (`/home`, `/comic/[slug]`, `/reader`).
 - **`lib/components/`** — componentes reusáveis do design system próprio, prefixo `acerola-` (`acerola-button`, `acerola-input`, `acerola-card`).
-- **`lib/hooks/store/`** — estado reativo com Runes (`$state`/`$effect`) do Svelte 5.
+- **`lib/hooks/<assunto>/`** (`comic/`, `network/`, `reader/`…) — estado reativo com Runes (`$state`/`$effect`) do Svelte 5.
 - **`lib/contracts/`** — tipagens e constantes de IPC do Tauri, pra não haver hardcode entre backend e frontend.
 - **`lib/paraglide/`** — i18n; os textos da UI vêm daqui (`m['pages.home.loading']()`).
 

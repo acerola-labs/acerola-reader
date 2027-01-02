@@ -5,7 +5,7 @@
 	import AcerolaButtonIcon from '#lib/components/acerola-button/acerola-button-icon.svelte';
 	import AcerolaEmptyState from '#lib/components/acerola-empty-state/acerola-empty-state.svelte';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { useBookmarks } from '#lib/hooks/store/use-bookmarks.svelte.ts';
+	import { useBookmarks } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { autoAnimateList } from '#lib/utils/auto-animate.util.ts';
 

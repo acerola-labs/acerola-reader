@@ -18,6 +18,7 @@ import br.acerola.comic.logging.AcerolaLogger
 import br.acerola.comic.logging.LogSource
 import br.acerola.comic.pattern.media.MediaFile
 import br.acerola.comic.service.file.FileStorageHandler
+import br.acerola.comic.service.file.deleteReplacedArtwork
 import br.acerola.comic.service.reader.ChapterSourceFactory
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -154,12 +155,6 @@ class CoverExtractor
                                 val bytes = outputStream.toByteArray()
                                 bitmap.recycle()
 
-                                // Only cleans existing covers in the TARGET folder (root or volume)
-                                folderDoc.listFiles().forEach { file ->
-                                    val name = file.name ?: return@forEach
-                                    if (MediaFile.isCover(name)) file.delete()
-                                }
-
                                 fileStorageHandler
                                     .saveFile(
                                         folder = folderDoc,
@@ -167,7 +162,10 @@ class CoverExtractor
                                         mimeType = "image/jpeg",
                                         bytes = bytes,
                                     ).also { result ->
-                                        result.onRight { uri -> onSuccess(uri) }
+                                        result.onRight { uri ->
+                                            folderDoc.deleteReplacedArtwork(MediaFile.COVER, uri)
+                                            onSuccess(uri)
+                                        }
                                     }.map { Unit }
                             }
                     } finally {

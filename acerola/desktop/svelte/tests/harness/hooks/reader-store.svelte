@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { useReader } from '#lib/hooks/store/use-reader.svelte.ts';
+	import { useReader } from '#lib/hooks/reader/use-reader.svelte.ts';
 
 	let {
 		onReady

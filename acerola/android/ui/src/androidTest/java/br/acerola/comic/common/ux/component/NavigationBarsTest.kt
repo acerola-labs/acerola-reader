@@ -1,6 +1,5 @@
 package br.acerola.comic.common.ux.component
 
-import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -8,7 +7,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.navigation.compose.rememberNavController
 import br.acerola.comic.common.ux.Acerola
 import br.acerola.comic.common.ux.theme.AcerolaTheme
-import dev.chrisbanes.haze.HazeState
 import org.junit.Rule
 import org.junit.Test
 
@@ -20,21 +18,16 @@ class NavigationBarsTest {
     fun `BottomBar_should_display_main_destinations`() {
         composeTestRule.setContent {
             val navController = rememberNavController()
-            val hazeState = remember { HazeState() }
 
             AcerolaTheme {
-                Acerola.Component.BottomBar(
-                    navController = navController,
-                    hazeState = hazeState, // Passed as required by the component
-                )
+                Acerola.Component.BottomBar(navController = navController)
             }
         }
 
         // Since the BottomBar uses label = null, we need to look up the icons' contentDescription
-        // Replace the texts below with the exact strings returned by `stringResource(destination.contentDescriptionRes)`
-        composeTestRule.onNodeWithContentDescription("home", ignoreCase = true).assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Histórico", ignoreCase = true).assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Configurações", ignoreCase = true).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Tela de início", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Tela de histórico de quadrinhos", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Personalize sua experiência", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -59,6 +52,6 @@ class NavigationBarsTest {
         }
 
         // The SideBar has the Text(), so onNodeWithText will work
-        composeTestRule.onNodeWithText("home", ignoreCase = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Início").assertIsDisplayed()
     }
 }

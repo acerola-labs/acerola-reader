@@ -1,8 +1,8 @@
 import { test, type Page } from '@playwright/test';
 import { HOME_COMMANDS } from '../../svelte/src/lib/contracts/home/home.commands';
 import { HOME_EVENTS } from '../../svelte/src/lib/contracts/home/home.events';
-import { LIBRARY_COMMANDS } from '../../svelte/src/lib/contracts/library/chapter.commands';
-import { LIBRARY_EVENTS } from '../../svelte/src/lib/contracts/library/chapter.events';
+import { LIBRARY_COMMANDS } from '../../svelte/src/lib/contracts/library/chapter/chapter.commands';
+import { LIBRARY_EVENTS } from '../../svelte/src/lib/contracts/library/chapter/chapter.events';
 import { NETWORK_COMMANDS } from '../../svelte/src/lib/contracts/network/network.commands';
 import { NETWORK_EVENTS } from '../../svelte/src/lib/contracts/network/network.events';
 import { READER_COMMANDS } from '../../svelte/src/lib/contracts/reader/reader.commands';

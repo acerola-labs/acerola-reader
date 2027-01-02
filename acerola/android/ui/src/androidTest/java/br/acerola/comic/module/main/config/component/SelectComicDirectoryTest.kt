@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import br.acerola.comic.module.main.Main
+import br.acerola.comic.setAcerolaContent
 import org.junit.Rule
 import org.junit.Test
 
@@ -14,7 +15,7 @@ class SelectComicDirectoryTest {
 
     @Test
     fun should_display_comic_directory_selection_configuration() {
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             Main.Config.Component.SelectComicDirectory(
                 folderName = "Downloads/Manga",
                 onFolderSelected = {},
@@ -22,7 +23,7 @@ class SelectComicDirectoryTest {
         }
 
         composeTestRule.onNodeWithText("Pasta dos quadrinhos", substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("Pasta selecionada: Downloads/Manga").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("pasta", substring = true, ignoreCase = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Downloads/Manga").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Escolher pasta").assertIsDisplayed()
     }
 }

@@ -42,7 +42,7 @@ class MetadataCleaner
                 val folderDoc = DocumentFile.fromTreeUri(context, directory.path.toUri()) ?: return
                 folderDoc.listFiles().forEach { file ->
                     val name = file.name ?: return@forEach
-                    if (name.equals("ComicInfo.xml", ignoreCase = true) || MediaFile.isCover(name) || MediaFile.isBanner(name)) {
+                    if (name.equals("ComicInfo.xml", ignoreCase = true) || MediaFile.from(name) != null) {
                         file.delete()
                     }
                 }

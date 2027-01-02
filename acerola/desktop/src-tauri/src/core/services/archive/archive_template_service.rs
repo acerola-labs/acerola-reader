@@ -7,7 +7,7 @@ use crate::{
     },
     infra::{
         error::ComicError,
-        pattern::template_validator::{validate_chapter_template, validate_volume_template},
+        pattern::template::validator::{validate_chapter_template, validate_volume_template},
     },
 };
 
@@ -72,5 +72,96 @@ impl ArchiveTemplateService {
         }
 
         Ok(self.repo.base.delete(id).await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::utils::setup_test_db::setup_test_db_with_seeds;
+
+    async fn setup() -> ArchiveTemplateService {
+        ArchiveTemplateService::new(setup_test_db_with_seeds().await)
+    }
+
+    #[tokio::test]
+    async fn lists_default_templates_before_user_templates() {
+        let service = setup().await;
+        service
+            .create_template("AAA".into(), "AAA {chapter}.{extension}".into(), SortType::Chapter)
+            .await
+            .unwrap();
+
+        let templates = service.list_templates().await.unwrap();
+
+        let (user, defaults) = templates.split_last().unwrap();
+        assert_eq!(user.label, "AAA");
+        assert!(defaults.iter().all(|template| template.is_default));
+        assert!(defaults.windows(2).all(|pair| pair[0].label <= pair[1].label));
+    }
+
+    #[tokio::test]
+    async fn create_trims_the_input_and_never_marks_it_as_default() {
+        let service = setup().await;
+
+        let created = service
+            .create_template("  Tome  ".into(), "  Tome {volume}  ".into(), SortType::Volume)
+            .await
+            .unwrap();
+
+        assert_eq!(created.label, "Tome");
+        assert_eq!(created.pattern, "Tome {volume}");
+        assert_eq!(created.sort_type, SortType::Volume);
+        assert!(!created.is_default);
+    }
+
+    #[tokio::test]
+    async fn create_rejects_invalid_input_without_persisting_it() {
+        let service = setup().await;
+        let before = service.list_templates().await.unwrap().len();
+
+        let cases = [
+            ("   ", "Ch. {chapter}.{extension}", SortType::Chapter),
+            ("No extension", "Ch. {chapter}", SortType::Chapter),
+            ("Wrong type", "Ch. {chapter}.{extension}", SortType::Volume),
+        ];
+        for (label, pattern, sort_type) in cases {
+            let result = service.create_template(label.into(), pattern.into(), sort_type).await;
+            assert!(matches!(result, Err(ComicError::InvalidRequest(_))), "accepted {label:?}");
+        }
+
+        assert_eq!(service.list_templates().await.unwrap().len(), before);
+    }
+
+    #[tokio::test]
+    async fn create_rejects_a_duplicated_label() {
+        let service = setup().await;
+
+        let result = service
+            .create_template("Vol. 01".into(), "Vol. {volume}".into(), SortType::Volume)
+            .await;
+
+        assert!(matches!(result, Err(ComicError::AlreadyExists)));
+    }
+
+    #[tokio::test]
+    async fn delete_removes_only_user_templates() {
+        let service = setup().await;
+        let created = service
+            .create_template("Mine".into(), "Mine {chapter}.{extension}".into(), SortType::Chapter)
+            .await
+            .unwrap();
+        let before = service.list_templates().await.unwrap().len();
+
+        let default_result = service.delete_template(-1).await;
+        assert!(matches!(default_result, Err(ComicError::InvalidRequest(_))));
+        assert!(matches!(service.delete_template(999).await, Err(ComicError::NotFound)));
+        assert_eq!(service.list_templates().await.unwrap().len(), before);
+
+        service.delete_template(created.id).await.unwrap();
+
+        let remaining = service.list_templates().await.unwrap();
+        assert_eq!(remaining.len(), before - 1);
+        assert!(remaining.iter().all(|template| template.id != created.id));
     }
 }

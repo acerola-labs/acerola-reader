@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -48,7 +47,6 @@ import br.acerola.comic.common.ux.component.BookmarkRibbon
 import br.acerola.comic.common.ux.component.Button
 import br.acerola.comic.common.ux.component.Tone
 import br.acerola.comic.common.ux.modifier.lift
-import br.acerola.comic.common.ux.theme.AcerolaColors
 import br.acerola.comic.common.ux.theme.AcerolaExtendedTheme
 import br.acerola.comic.common.ux.theme.AcerolaShapes
 import br.acerola.comic.common.ux.theme.AcerolaTheme
@@ -124,16 +122,6 @@ fun Comic.Template.Header(
                         .align(Alignment.TopCenter),
             )
 
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(height = SizeTokens.ComicHeaderBannerHeight)
-                        .background(
-                            Brush.verticalGradient(colors = listOf(Color.Transparent, MaterialTheme.colorScheme.background)),
-                        ),
-            )
-
             Column(
                 modifier =
                     Modifier
@@ -185,14 +173,14 @@ fun Comic.Template.Header(
                             Icon(
                                 imageVector = Icons.Rounded.VisibilityOff,
                                 contentDescription = stringResource(id = R.string.description_icon_comic_hidden),
-                                tint = AcerolaColors.OnScrim,
+                                tint = AcerolaExtendedTheme.colors.foreground,
                                 modifier =
                                     Modifier
                                         .align(Alignment.BottomStart)
                                         .padding(SpacingTokens.Small)
                                         .size(SizeTokens.IconSmall)
                                         .background(
-                                            color = AcerolaColors.Scrim.copy(alpha = 0.5f),
+                                            color = AcerolaExtendedTheme.colors.card,
                                             shape = AcerolaShapes.Inner,
                                         ).padding(2.dp),
                             )

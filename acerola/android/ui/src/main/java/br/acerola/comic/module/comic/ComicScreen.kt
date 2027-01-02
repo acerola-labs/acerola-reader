@@ -47,22 +47,24 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.acerola.comic.common.state.LocalSnackbarHostState
 import br.acerola.comic.common.state.SyncActionVisualState
 import br.acerola.comic.common.ux.Acerola
-import br.acerola.comic.common.ux.component.ScrimButton
+import br.acerola.comic.common.ux.component.IconButton
 import br.acerola.comic.common.ux.component.SelectionAction
 import br.acerola.comic.common.ux.component.SelectionActionDock
 import br.acerola.comic.common.ux.component.SelectionTopBar
 import br.acerola.comic.common.ux.component.SnackbarVariant
 import br.acerola.comic.common.ux.component.TopBar
 import br.acerola.comic.common.ux.component.showSnackbar
+import br.acerola.comic.common.ux.modifier.float
+import br.acerola.comic.common.ux.theme.AcerolaShapes
 import br.acerola.comic.common.ux.theme.AcerolaTheme
 import br.acerola.comic.common.ux.tokens.SpacingTokens
 import br.acerola.comic.common.viewmodel.library.archive.ChapterArchiveViewModel
 import br.acerola.comic.common.viewmodel.library.archive.ComicDirectoryViewModel
 import br.acerola.comic.common.viewmodel.library.metadata.ComicMetadataViewModel
-import br.acerola.comic.config.preference.types.ChapterSortPreferenceData
+import br.acerola.comic.config.preference.types.sort.ChapterSortPreferenceData
 import br.acerola.comic.dto.ComicDto
 import br.acerola.comic.dto.archive.ComicDirectoryDto
-import br.acerola.comic.module.comic.component.ChapterSortSheet
+import br.acerola.comic.module.comic.component.chapter.ChapterSortSheet
 import br.acerola.comic.module.comic.state.ComicAction
 import br.acerola.comic.module.comic.state.ComicChapterAction
 import br.acerola.comic.module.comic.state.ComicSyncAction
@@ -608,17 +610,19 @@ private fun ComicScreenContent(
         } else {
             Acerola.Component.TopBar(
                 navigationIcon = {
-                    Acerola.Component.ScrimButton(
+                    Acerola.Component.IconButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(id = R.string.description_icon_navigation_back),
                         onClick = { onAction(ComicAction.NavigateBack) },
+                        modifier = Modifier.float(AcerolaShapes.Full),
                     )
                 },
                 actions = {
-                    Acerola.Component.ScrimButton(
+                    Acerola.Component.IconButton(
                         icon = Icons.Default.FilterList,
                         contentDescription = stringResource(id = R.string.description_icon_home_filter),
                         onClick = { showSortSheet = true },
+                        modifier = Modifier.float(AcerolaShapes.Full),
                     )
                 },
             )

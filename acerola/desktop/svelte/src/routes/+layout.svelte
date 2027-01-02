@@ -8,7 +8,7 @@
 
 	import HistoryIcon from '@lucide/svelte/icons/history';
 	import HouseIcon from '@lucide/svelte/icons/house';
-	import Share2Icon from '@lucide/svelte/icons/share-2';
+	import NetworkIcon from '@lucide/svelte/icons/network';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 
 	import AcerolaLogo from '#lib/assets/icons/acerola-logo-foreground.svg?component';
@@ -29,26 +29,26 @@
 	const navItems: SidebarItem[] = $derived([
 		{ label: m['routes.home'](), href: '/home', icon: HouseIcon },
 		{ label: m['routes.history'](), href: '/history', icon: HistoryIcon },
-		{ label: m['routes.network'](), href: '/network', icon: Share2Icon },
+		{ label: m['routes.network'](), href: '/network', icon: NetworkIcon },
 		{ label: m['routes.config'](), href: '/config', icon: SettingsIcon }
 	]);
 </script>
 
 <script lang="ts">
 	import { DIRECTORY_SCAN_COMMANDS } from '#lib/contracts/library/library.commands.ts';
-	import { useLibraryScanner } from '#lib/hooks/store/use-comic-scanner.svelte.ts';
-	import { useComicSummary } from '#lib/hooks/store/use-comic-summary.svelte.ts';
-	import { useSelectFolder } from '#lib/hooks/store/use-select-folder.svelte.ts';
-	import { useBookmarks } from '#lib/hooks/store/use-bookmarks.svelte.ts';
-	import { useNetworkSync } from '#lib/hooks/store/use-network-sync.svelte.ts';
-	import { usePeerConnection } from '#lib/hooks/store/use-peer-connection.svelte.ts';
+	import { useLibraryScanner } from '#lib/hooks/comic/use-comic-scanner.svelte.ts';
+	import { useComicSummary } from '#lib/hooks/comic/use-comic-summary.svelte.ts';
+	import { useSelectFolder } from '#lib/hooks/library/use-select-folder.svelte.ts';
+	import { useBookmarks } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
+	import { useNetworkSync } from '#lib/hooks/network/use-network-sync.svelte.ts';
+	import { usePeerConnection } from '#lib/hooks/network/use-peer-connection.svelte.ts';
 	import { useOnboarding } from '#lib/hooks/onboarding/use-onboarding.svelte.ts';
 	import { setComicContext } from '#lib/state/comic-context.svelte.ts';
 	import { CONTEXT_KEYS } from '#lib/constants/context-keys.ts';
 	import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 	import { onDestroy, onMount, setContext } from 'svelte';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolveCover } from '#lib/utils/artwork.util.ts';
 
 	import AcerolaModePicker from '#lib/components/acerola-mode-picker/acerola-mode-picker.svelte';
@@ -79,6 +79,7 @@
 	let appWindow = $state<any>(null);
 	let packageIdentity = $state<string | null>(null);
 	let isSearchDialogOpen = $state(false);
+	let mainElement = $state<HTMLElement>();
 
 	const folder = useSelectFolder();
 	const summary = useComicSummary();
@@ -143,6 +144,12 @@
 
 		headerSync.startListening();
 		headerPeers.startListening();
+	});
+
+	// SvelteKit only resets the window scroll, but here <main> is what scrolls: without this, a new
+	// screen opened at the scroll position of the previous one.
+	afterNavigate(({ from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) mainElement?.scrollTo(0, 0);
 	});
 
 	onDestroy(() => {
@@ -233,7 +240,7 @@
 			</AcerolaSidebar>
 		{/if}
 
-		<main class="h-full flex-1 overflow-y-auto">
+		<main bind:this={mainElement} class="h-full flex-1 overflow-y-auto">
 			{#if page.error}
 				<!-- Acerola standard: only the error on screen, no navigation; its two actions are the way out. -->
 				{@render children()}

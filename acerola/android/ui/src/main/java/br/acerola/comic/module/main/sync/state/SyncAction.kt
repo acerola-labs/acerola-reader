@@ -58,11 +58,10 @@ sealed interface SyncAction {
         val comicName: String,
     ) : SyncAction
 
-    /** All relay actions below persist to DataStore AND apply right away
-     *  (`P2pUseCase.applyRelaySettings`, switches the relay mode on an `Endpoint` that stays
-     *  alive, without dropping connections) — see [RelaySettingsUiState]. A rare case the live
-     *  switch doesn't solve on its own (connection stuck after an OS physical network change) has
-     *  the manual [RestartP2p] button as a way out, which tears down and restarts the whole node. */
+    /** All relay actions below persist the change AND restart the P2P node right away
+     *  (`P2pUseCase.restart`), so the new relay is really in use — see [RelaySettingsUiState]. The
+     *  manual [RestartP2p] button does the same restart for a connection stuck after an OS physical
+     *  network change. */
     data class ToggleUseIrohPublicNetwork(
         val value: Boolean,
     ) : SyncAction

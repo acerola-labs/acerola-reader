@@ -11,10 +11,10 @@ import br.acerola.comic.common.viewmodel.library.archive.ChapterArchiveViewModel
 import br.acerola.comic.common.viewmodel.library.archive.ComicDirectoryViewModel
 import br.acerola.comic.common.viewmodel.library.metadata.ComicMetadataViewModel
 import br.acerola.comic.config.preference.types.ChapterPageSizeType
-import br.acerola.comic.config.preference.types.ChapterSortPreferenceData
-import br.acerola.comic.config.preference.types.ChapterSortType
-import br.acerola.comic.config.preference.types.SortDirection
 import br.acerola.comic.config.preference.types.VolumeViewType
+import br.acerola.comic.config.preference.types.sort.ChapterSortPreferenceData
+import br.acerola.comic.config.preference.types.sort.ChapterSortType
+import br.acerola.comic.config.preference.types.sort.SortDirection
 import br.acerola.comic.dto.ComicDto
 import br.acerola.comic.dto.archive.ComicDirectoryDto
 import br.acerola.comic.dto.metadata.comic.ComicMetadataDto
@@ -59,10 +59,18 @@ class ComicScreenTest {
         every { comicViewModel.volumeViewMode } returns MutableStateFlow(VolumeViewType.CHAPTER)
         every { comicViewModel.activeVolumeId } returns MutableStateFlow<Long?>(null)
 
+        every { comicViewModel.isSyncingWithPeer } returns MutableStateFlow(false)
+        every { comicViewModel.isSendingChaptersToPeer } returns MutableStateFlow(false)
+        every { comicViewModel.pairedPeers } returns MutableStateFlow(emptyList())
+
+        every { comicDirVM.isIndexing } returns MutableStateFlow(false)
+        every { comicDirVM.activeSyncType } returns MutableStateFlow(null)
         every { comicDirVM.uiEvents } returns emptyEvents
+        every { chapterArchiveVM.isIndexing } returns MutableStateFlow(false)
         every { chapterArchiveVM.uiEvents } returns emptyEvents
 
         every { comicRemoteVM.isIndexing } returns MutableStateFlow(false)
+        every { comicRemoteVM.activeSyncSource } returns MutableStateFlow(null)
         every { comicRemoteVM.uiEvents } returns emptyEvents
         every { comicRemoteVM.allCategories } returns MutableStateFlow(emptyList())
     }

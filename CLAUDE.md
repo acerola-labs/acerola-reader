@@ -97,9 +97,23 @@ Antes de mexer, carregue a skill certa e siga-a:
 - **Pastas**: os apps moram em `acerola/<app>/`; o portal fica em `docs/web/` com local de commit
   `web`; o front do desktop fica em `acerola/desktop/svelte/` (o `src-tauri/` é a outra metade);
   `monorepo` é o local da configuração da raiz e de `scripts/`, para manter o histórico.
+- **Pasta no lugar de prefixo e sufixo**: dois ou mais arquivos irmãos sobre o mesmo assunto viram
+  uma pasta com o nome do assunto, nunca `history_handler.rs` e `history_entry_handler.rs` lado a
+  lado. Modelos: `acerola/desktop/src-tauri/src/data/repositories/` e `infra/sync/protocol/`.
+  - Em Rust o arquivo perde o prefixo (`history/entry_handler.rs`) e o `mod.rs` só declara e reexporta.
+  - Classe Kotlin, componente e hook mantêm o nome inteiro, que é o que o arquivo exporta; só a pasta
+    muda (`usecase/network/history/SyncHistoryWithPeerUseCase.kt`).
+  - Hooks do desktop: pasta por assunto, com os nomes de `lib/contracts/`
+    (`lib/hooks/comic/use-comic-chapters.svelte.ts`), e não `hooks/use-<nome>/` como na skill
+    `acerola-project`: os hooks do mesmo assunto são lidos juntos.
+  - Não mudam de lugar: rota pública (`docs/web/src/routes/api/`), classe do `AndroidManifest.xml`,
+    `Worker` (o WorkManager guarda o nome da classe) e arquivo sozinho no assunto.
 - **Chaves do Android**: nome de recurso do `strings.xml` não aninha, então a chave é em inglês e
   em snake_case (`action_home_select_folder`), a convenção do Android. O idioma base é o
   `values/` (pt-br) e o inglês fica em `values-en/`, com as mesmas chaves.
+- **Android sem transparência**: botão, etiqueta, barra e texto sobre capa ou arte usam fundo sólido
+  (`card`), nunca `bg-scrim/50`, vidro, desfoque ou degradê sobre a imagem. O `scrim` fica só no
+  fundo escurecido atrás de sheet e diálogo e nas sombras.
 - **Estrutura do Android**: o app é multi-módulo (`app`, `ui`, `core`, `data`, `infra`,
   `native`), não um `app/` só. O tema mora em `ui/…/common/ux/theme/` (`AcerolaColors.kt`, `Shape.kt`,
   `Type.kt`), e as telas em `ui/…/module/<área>/`.

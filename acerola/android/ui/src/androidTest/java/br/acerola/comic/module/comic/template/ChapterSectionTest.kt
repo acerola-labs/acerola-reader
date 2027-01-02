@@ -13,6 +13,7 @@ import br.acerola.comic.dto.archive.VolumeArchiveDto
 import br.acerola.comic.dto.archive.VolumeChapterGroupDto
 import br.acerola.comic.fixtures.ComicFixtures
 import br.acerola.comic.module.comic.Comic
+import br.acerola.comic.setAcerolaContent
 import org.junit.Rule
 import org.junit.Test
 
@@ -30,7 +31,7 @@ class ChapterSectionTest {
                     ),
             )
 
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             LazyColumn {
                 Comic.Template.chapterSection(
                     scope = this,
@@ -79,7 +80,7 @@ class ChapterSectionTest {
                 showVolumeHeaders = true,
             )
 
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             LazyColumn {
                 Comic.Template.chapterSection(
                     scope = this,
@@ -119,7 +120,7 @@ class ChapterSectionTest {
                 showVolumeHeaders = false,
             )
 
-        composeTestRule.setContent {
+        composeTestRule.setAcerolaContent {
             LazyColumn {
                 Comic.Template.chapterSection(
                     scope = this,

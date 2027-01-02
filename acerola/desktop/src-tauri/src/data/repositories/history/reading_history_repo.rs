@@ -148,7 +148,7 @@ impl ReadingHistoryRepository {
     }
 
     /// Deletes the reading history of a single comic — used when deleting the comic
-    /// (the FK cascade does not run at runtime, see the comment in
+    /// (not left to the FK cascade, see the comment in
     /// `VolumeRepository::delete_by_comic`). No-op if there is no history.
     pub async fn delete_by_comic_id(&self, comic_directory_id: i64) -> Result<(), DbError> {
         let table = ReadingHistory::table_name();
@@ -296,5 +296,25 @@ mod tests {
     async fn test_delete_by_comic_id_without_history_does_not_fail() {
         let (_, repo) = setup().await;
         repo.delete_by_comic_id(999).await.unwrap();
+    }
+
+
+    #[tokio::test]
+    async fn test_enriched_history_is_newest_first_with_its_own_comic_data() {
+        let (pool, repo) = setup().await;
+        insert_comic_directory(&pool, 2, "Other", "/other").await;
+        insert_chapter_archive(&pool, 1, 1).await;
+        insert_chapter_archive(&pool, 2, 2).await;
+        repo.upsert(&historico(1, 1, 3)).await.unwrap();
+        repo.upsert(&ReadingHistory { updated_at: 2000, ..historico(2, 2, 7) }).await.unwrap();
+
+        let all = repo.find_all_payload_ordered().await.unwrap();
+
+        assert_eq!(all.len(), 2);
+        assert_eq!((all[0].comic_name.as_str(), all[0].last_page), ("Other", 7));
+        assert_eq!((all[1].comic_name.as_str(), all[1].last_page), ("Test", 3));
+        let one = repo.find_payload_by_comic_id(1).await.unwrap().unwrap();
+        assert_eq!(one.chapter_name, "1");
+        assert!(repo.find_payload_by_comic_id(999).await.unwrap().is_none());
     }
 }
