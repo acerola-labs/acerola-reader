@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractErrorMessage } from './error.util';
+import { errorAction, errorKind, extractErrorMessage, type ErrorKind } from './error.util';
 import type { ErrorPayload } from '#lib/contracts/shared/shared.payloads.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -59,4 +59,44 @@ describe('extractErrorMessage', () => {
 	it('stringifies numbers and other primitives', () => {
 		expect(extractErrorMessage(42)).toBe('42');
 	});
+});
+
+describe('errorKind', () => {
+	it.each<[number, ErrorKind]>([
+		[400, 'badRequest'],
+		[401, 'unauthorized'],
+		[403, 'forbidden'],
+		[404, 'notFound'],
+		[408, 'timeout'],
+		[429, 'tooMany'],
+		[500, 'server'],
+		[502, 'unavailable'],
+		[503, 'unavailable'],
+		[504, 'unavailable'],
+		[507, 'server'],
+		[418, 'badRequest'],
+		[302, 'unknown']
+	])('maps status %i to %s', (status, kind) => {
+		expect(errorKind(status)).toBe(kind);
+	});
+
+	it('reports offline whatever the status is', () => {
+		expect(errorKind(404, false)).toBe('offline');
+	});
+});
+
+describe('errorAction', () => {
+	it.each<ErrorKind>(['timeout', 'tooMany', 'server', 'unavailable', 'offline', 'unknown'])(
+		'retries on %s',
+		(kind) => {
+			expect(errorAction(kind)).toBe('retry');
+		}
+	);
+
+	it.each<ErrorKind>(['badRequest', 'unauthorized', 'forbidden', 'notFound'])(
+		'goes home on %s',
+		(kind) => {
+			expect(errorAction(kind)).toBe('home');
+		}
+	);
 });

@@ -12,6 +12,9 @@ import type { ComicSummaryItemPayload } from '#lib/contracts/home/home.payloads.
 import { _resetBookmarksState } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
 import { _resetChapterSelectionState } from '#lib/hooks/comic/use-chapter-selection.svelte.ts';
 import ComicPage from '../+page.svelte';
+import { HISTORY_COMMANDS } from '#lib/contracts/history/history.commands.ts';
+import { HOME_COMMANDS } from '#lib/contracts/home/home.commands.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 const { mockGoto, mockInvalidateAll } = vi.hoisted(() => ({
 	mockGoto: vi.fn(),
@@ -360,5 +363,94 @@ describe('comic/[folderName] +page', () => {
 
 		await waitForTitle('Acerola Vol. 1');
 		expect(mockInvalidateAll).toHaveBeenCalledTimes(1);
+	});
+
+	async function openComic(
+		overrides: Record<string, unknown> = {},
+		sync: Record<string, unknown> = {}
+	) {
+		setupInvokeMock(overrides);
+		const user = userEvent.setup();
+		renderComicPage({ comic: comic() }, sync);
+		await waitForTitle('Acerola Vol. 1');
+		await emitChapters(chapterPayload());
+		return user;
+	}
+
+	async function openPreferences(user: ReturnType<typeof userEvent.setup>) {
+		await user.click(screen.getByRole('radio', { name: m['pages.comic.tabs.preferences']() }));
+	}
+
+	it('starts from the first chapter when there is no reading history', async () => {
+		const user = await openComic();
+
+		await user.click(
+			screen.getByRole('button', {
+				name: m['pages.comic.metadata.readNow']()
+			})
+		);
+
+		expect(mockGoto).toHaveBeenCalledWith(
+			'/reader',
+			expect.objectContaining({
+				state: expect.objectContaining({
+					chapter: expect.objectContaining({ id: 'ch-1' }),
+					totalChapters: 2
+				})
+			})
+		);
+	});
+
+	it('resumes from the saved page when there is reading history', async () => {
+		const user = await openComic({
+			[HISTORY_COMMANDS.getComic]: {
+				comicDirectoryId: 'dir-1',
+				chapterArchiveId: 'ch-7',
+				chapterName: 'Capítulo 7',
+				chapterPath: '/path/ch7.cbz',
+				comicName: 'Acerola Vol. 1',
+				lastPage: 4
+			}
+		});
+
+		await user.click(await screen.findByRole('button', { name: m['pages.history.resume']() }));
+
+		expect(mockGoto).toHaveBeenCalledWith(
+			'/reader',
+			expect.objectContaining({
+				state: expect.objectContaining({
+					startPage: 4,
+					chapter: expect.objectContaining({ id: 'ch-7' })
+				})
+			})
+		);
+	});
+
+	it('refetches the chapters with the text typed in the filter', async () => {
+		const user = await openComic();
+
+		await user.type(
+			screen.getByRole('textbox', { name: m['pages.comic.filterPlaceholder']() }),
+			'7'
+		);
+
+		await waitFor(() =>
+			expect(mockInvoke).toHaveBeenCalledWith(
+				LIBRARY_COMMANDS.getComicChapters,
+				expect.objectContaining({ searchQuery: '7' })
+			)
+		);
+	});
+
+	it('rescans the comic and reloads the page data', async () => {
+		const user = await openComic();
+		await openPreferences(user);
+
+		const title = await screen.findByText(m['pages.comic.preferences.fileSync.rescan.title']());
+		const row = title.closest('[data-surface="surface"]') as HTMLElement;
+		await user.click(within(row).getByRole('button'));
+
+		expect(mockInvoke).toHaveBeenCalledWith(HOME_COMMANDS.rescanComic, { id: 'dir-1' });
+		await waitFor(() => expect(mockInvalidateAll).toHaveBeenCalled(), { timeout: 2000 });
 	});
 });

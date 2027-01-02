@@ -7,6 +7,7 @@ import { load } from '@tauri-apps/plugin-store';
 import HookHarness from '../../../../tests/harness/hooks/rune-wrapper.svelte';
 import { useMetadataSync } from './use-metadata-sync.svelte';
 import { METADATA_COMMANDS } from '#lib/contracts/metadata/metadata.commands.ts';
+import { setSyncingAll } from '#lib/state/metadata-sync-all.svelte.ts';
 
 vi.mock('@tauri-apps/api/core', () => ({
 	invoke: vi.fn()
@@ -278,6 +279,18 @@ describe('useMetadataSync', () => {
 		await expect(hook.clearMetadata('789')).rejects.toEqual('Delete failed');
 
 		expect(errorMock).toHaveBeenCalledWith('Failed to clear comic metadata: "Delete failed"');
+		expect(hook.isSyncing).toBe(false);
+	});
+});
+
+describe('useMetadataSync during a batch sync', () => {
+	it('reports syncing while the config screen syncs the whole library', async () => {
+		const hook = await renderMetadataSyncHook();
+
+		setSyncingAll(true);
+		expect(hook.isSyncing).toBe(true);
+
+		setSyncingAll(false);
 		expect(hook.isSyncing).toBe(false);
 	});
 });

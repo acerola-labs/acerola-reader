@@ -7,6 +7,7 @@ import { toast } from 'svelte-sonner';
 import { notificationStore } from '#lib/components/acerola-notification/acerola-notification.svelte';
 import { DIRECTORY_SCAN_COMMANDS } from '#lib/contracts/library/library.commands.ts';
 import { LIBRARY_EVENTS } from '#lib/contracts/library/library.events.ts';
+import { m } from '#lib/paraglide/messages.js';
 import HookHarness from '../../../../tests/harness/hooks/rune-wrapper.svelte';
 import { useLibraryScanner } from './use-comic-scanner.svelte';
 
@@ -139,5 +140,29 @@ describe('useLibraryScanner', () => {
 			notificationStore.notifications.some((item) => item.message === 'Scan em andamento...')
 		).toBe(false);
 		expect(notificationStore.notifications[0]?.message).toBe('Falha no scan');
+	});
+});
+
+describe('useLibraryScanner while converting', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		notificationStore.clearAll();
+		invokeMock.mockResolvedValue(undefined);
+	});
+
+	it.each([
+		['the message from the backend', 'Converting vol. 2', 'Converting vol. 2'],
+		['the default message', '', m['hooks.comicScanner.converting']()]
+	])('replaces the progress with %s on scan:converting', async (_name, payload, message) => {
+		const { callbacks } = setupListeners();
+		const hook = await renderScanner('C:/Comics');
+		await hook.start();
+
+		callbacks.get(LIBRARY_EVENTS.scanConverting)?.({ payload });
+
+		expect(toast.loading).toHaveBeenLastCalledWith(message, { id: 'toast-id' });
+		expect(notificationStore.notifications.map((item) => item.message)).toEqual([message]);
+
+		callbacks.get(LIBRARY_EVENTS.scanComplete)?.({ payload: undefined });
 	});
 });
