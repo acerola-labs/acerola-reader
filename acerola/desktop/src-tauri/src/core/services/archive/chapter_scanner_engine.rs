@@ -28,13 +28,6 @@ impl ChapterScannerService {
         Self { chapter_repo: ChapterRepository::new(pool) }
     }
 
-    /// Removes every indexed chapter of a comic. Used by the deep rescan
-    /// to invalidate the current state before rescanning the folder from scratch.
-    pub async fn delete_by_comic(&self, comic_id: i64) -> Result<(), ComicError> {
-        self.chapter_repo.delete_by_comic(comic_id).await?;
-        Ok(())
-    }
-
     /// Removes from the database the chapters of `comic_id` that did not show up in `discovered_ids`.
     ///
     /// `scan_chapter` alone only knows how to insert/update — called by the light rescan

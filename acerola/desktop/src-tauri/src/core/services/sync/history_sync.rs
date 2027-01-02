@@ -79,32 +79,6 @@ impl HistorySyncService {
         Ok(HistoryManifest { entries, read_markers })
     }
 
-    /// Builds the progress entry of ONE single comic, without "read" markers — used by
-    /// the individual push (`acerola/sync-history-entry/1`), which exists so the whole library
-    /// manifest is not needed just to carry the progress of a comic that just changed.
-    /// `None` when the comic does not exist locally or never had saved progress.
-    pub async fn build_entry_for_comic(
-        &self, comic_name: &str,
-    ) -> Result<Option<HistoryEntry>, ComicError> {
-        let Some(comic) = self.comic_repo.find_by_name(comic_name).await? else {
-            return Ok(None);
-        };
-        let Some(progress) = self.reading_repo.find_by_comic_id(comic.id).await? else {
-            return Ok(None);
-        };
-        let Some(chapter) = self.chapter_repo.find_by_id(progress.chapter_archive_id).await? else {
-            return Ok(None);
-        };
-
-        Ok(Some(HistoryEntry {
-            comic_name: comic_name.to_string(),
-            chapter: chapter.chapter_sort,
-            last_page: progress.last_page,
-            is_completed: progress.is_completed,
-            updated_at: progress.updated_at,
-        }))
-    }
-
     /// Builds the manifest restricted to a subset of chapters of ONE comic — used by the
     /// explicit send of selected chapter(s) to a peer (`acerola/sync-history-entry/1`).
     /// Receives `chapter_archive_id`s (the same unit as the rest of the local UI, e.g.
