@@ -9,7 +9,7 @@ use sqlx::SqlitePool;
 
 use crate::{
     core::services::{
-        archive::{cover_thumbnail::cover_thumbnail, path_guard::path_hash},
+        archive::{cover::thumbnail::cover_thumbnail, path_guard::path_hash},
         metadata::find_comic_info_path,
     },
     data::{
@@ -532,7 +532,7 @@ impl FileSyncService {
 
     /// Renames `temp_path` to `<stem>.<extension>` at the root of the comic directory, cleans
     /// up any orphan `<stem>.<other extension>` (same cleanup
-    /// `cover_extractor::persist_cover` already does for the cover, replicated here instead of
+    /// `extractor::persist_cover` already does for the cover, replicated here instead of
     /// generalizing that public function — avoids touching a contract already used by the manual
     /// metadata flow), and updates the matching column (`cover`/`banner`) + `last_modified`.
     async fn persist_artwork_extra(
@@ -868,7 +868,7 @@ mod tests {
     }
 
     /// Changing the cover extension (e.g. `cover.png` -> `cover.jpg`) must not leave both
-    /// coexisting — same orphan cleanup `cover_extractor::persist_cover` already guarantees
+    /// coexisting — same orphan cleanup `extractor::persist_cover` already guarantees
     /// for the manual flow, replicated in `persist_artwork_extra`.
     #[tokio::test]
     async fn persist_received_extra_cover_removes_stale_extension() {

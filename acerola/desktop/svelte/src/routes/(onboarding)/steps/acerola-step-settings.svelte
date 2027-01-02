@@ -3,7 +3,7 @@
 	import AcerolaButton from '#lib/components/acerola-button/acerola-button.svelte';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import FolderIcon from '@lucide/svelte/icons/folder';
-	import { useSelectFolder } from '#lib/hooks/store/use-select-folder.svelte.ts';
+	import { useSelectFolder } from '#lib/hooks/library/use-select-folder.svelte.ts';
 
 	import { onMount } from 'svelte';
 

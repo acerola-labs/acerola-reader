@@ -22,7 +22,7 @@ use crate::{
             COVER_STATUS_UNAVAILABLE,
         },
         protocol::{
-            cover_request_registry::{PendingCoverRequest, PendingCoverRequestRegistry},
+            cover_browse::registry::{PendingCoverRequest, PendingCoverRequestRegistry},
             transfer::{
                 classify_sync_error, sync_error_payload, ChapterTransfer, NO_PENDING_SCOPE_REASON,
             },
@@ -250,7 +250,7 @@ mod tests {
     use super::*;
     use crate::infra::sync::protocol::transfer::InMemoryChapterTransfer;
 
-    // Same alias used in `comic_handler.rs`/`file_handler.rs` — avoids clippy's
+    // Same alias used in `comic/handler.rs`/`files/handler.rs` — avoids clippy's
     // `type_complexity` lint for the return type of `mock_emitter` below.
     type RecordedEvents = Arc<Mutex<Vec<(String, String)>>>;
 

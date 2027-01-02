@@ -119,7 +119,7 @@ pub async fn rescan_comic(
     let result = service.rescan_comic(parsed_id).await.map_err(|error| ErrorPayload::from(&error));
 
     // INFO: A rescan may add/remove/rename chapter files — the
-    // get_comic_chapters cache (chapter_cache.rs) must forget this
+    // get_comic_chapters cache (chapter/cache.rs) must forget this
     // comic so it does not keep serving the old list.
     chapter_cache.invalidate_comic(parsed_id);
 

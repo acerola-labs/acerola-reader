@@ -20,7 +20,7 @@ function waitRemaining(startedAt: number, minDurationMs: number): Promise<void> 
 
 /// Fires a loading toast, runs `action`, and updates the SAME toast (same `id`) to success
 /// or error when it finishes — svelte-sonner swaps the icon in place in that case (see
-/// `toastIconEnter` in `toast-icon-motion.utils.ts`), instead of stacking a second
+/// `toastIconEnter` in `toast/icon-motion.util.ts`), instead of stacking a second
 /// independent toast like `toast.info(...)` followed by `toast.success(...)` used to do.
 export async function toastAsync<T>(
 	action: () => Promise<T>,

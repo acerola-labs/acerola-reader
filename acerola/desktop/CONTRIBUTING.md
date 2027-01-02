@@ -22,7 +22,7 @@ A camada Rust é fortemente estruturada utilizando princípios de Clean Architec
 
 - `routes/`: Páginas da aplicação SvelteKit (ex.: `/home`, `/comic/[slug]`, `/reader`). Cada diretório define uma rota que usa os componentes e stores.
 - `lib/components/`: Componentes visuais reusáveis utilizando um design system customizado (identificados pelo prefixo `acerola-`, ex.: `acerola-button`, `acerola-input`, `acerola-card`).
-- `lib/hooks/store/`: Gerenciadores de estado reativos baseados no `$state` e `$effect` do Svelte 5 (Runes). Ex: `use-comic-summary.svelte.ts` cuida do controle de requisições de biblioteca e cache de dados no Frontend.
+- `lib/hooks/<assunto>/` (`comic/`, `network/`, `reader/`…, os nomes de `lib/contracts/`): Gerenciadores de estado reativos baseados no `$state` e `$effect` do Svelte 5 (Runes). Ex: `use-comic-summary.svelte.ts` cuida do controle de requisições de biblioteca e cache de dados no Frontend.
 - `lib/contracts/`: Tipagens, payloads e definições estritas de constantes Tauri (ex.: nomes de eventos e comandos de IPC) usados para não haver hardcode entre backend e frontend.
 - `lib/paraglide/`: Estrutura de internacionalização (i18n). Os textos da UI vêm daqui (ex.: `m['pages.home.loading']()`).
 

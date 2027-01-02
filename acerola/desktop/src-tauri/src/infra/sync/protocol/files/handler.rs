@@ -17,7 +17,7 @@ use crate::{
         },
         messages::FileWantList,
         protocol::{
-            file_session_guard::FileSyncSessionGuard,
+            files::session_guard::FileSyncSessionGuard,
             transfer::{
                 classify_sync_error, emit_busy, read_or_busy, receive_extras, receive_files,
                 send_extras, send_files, sync_error_payload, write_session_busy, ChapterTransfer,

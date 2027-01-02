@@ -5,7 +5,7 @@ import type {
 import type {
 	ChapterDto,
 	ChapterFilePayload
-} from '../../src/lib/contracts/library/chapter.payloads';
+} from '../../src/lib/contracts/library/chapter/chapter.payloads';
 import type {
 	ReaderPagePayload,
 	ReaderSessionPayload

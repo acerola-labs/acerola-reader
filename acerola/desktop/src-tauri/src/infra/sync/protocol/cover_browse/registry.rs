@@ -5,7 +5,7 @@ use std::{
 
 /// The Tauri command `query_remote_cover` writes `(comic_name, known_version)` for the peer BEFORE
 /// calling `connect()`, and `CoverBrowseOutbound::handle` consumes (`take`) that value as soon as
-/// the outbound session starts — same idea as `comic_sync_registry.rs::PendingComicSyncRegistry`,
+/// the outbound session starts — same idea as `comic/registry.rs::PendingComicSyncRegistry`,
 /// but with one important difference: `use-remote-library.svelte.ts::fetchCoversFor` fires ONE
 /// `query_remote_cover` per comic of the remote library, all in parallel (`Promise.all`),
 /// for the SAME peer. A single slot per peer (previous version, with `insert`/`remove`) let

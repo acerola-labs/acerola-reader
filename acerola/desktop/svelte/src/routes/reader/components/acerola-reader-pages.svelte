@@ -33,7 +33,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
 	import { fade } from 'svelte/transition';
-	import { PREFETCH_RADIUS } from '#lib/hooks/store/use-reader.svelte.ts';
+	import { PREFETCH_RADIUS } from '#lib/hooks/reader/use-reader.svelte.ts';
 	import AcerolaButton from '#lib/components/acerola-button/acerola-button.svelte';
 
 	let { data, services, events }: ReaderPagesProps = $props();

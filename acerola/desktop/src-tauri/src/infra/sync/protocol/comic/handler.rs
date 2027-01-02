@@ -20,8 +20,8 @@ use crate::{
         },
         messages::{ComicSyncRequest, FileManifest, FileWantList, SyncDirection},
         protocol::{
-            comic_sync_registry::PendingComicSyncRegistry,
-            file_session_guard::FileSyncSessionGuard,
+            comic::registry::PendingComicSyncRegistry,
+            files::session_guard::FileSyncSessionGuard,
             transfer::{
                 classify_sync_error, emit_busy, read_or_busy, receive_extras, receive_files,
                 send_extras, send_files, sync_error_payload, write_session_busy, ChapterTransfer,
@@ -39,7 +39,7 @@ const ERROR_EVENT: &str = "sync:comic:error";
 
 /// Side that STARTS an individual sync of ONE comic (`acerola/sync-comic/1`). Reuses the
 /// same diff/want-list/transfer mechanism as `acerola/sync-files/1`
-/// (`file_handler.rs`/`transfer.rs`), only swapping the whole-library manifest for a
+/// (`files/handler.rs`/`transfer.rs`), only swapping the whole-library manifest for a
 /// manifest scoped to one `comic_name` — see the design comment on
 /// `FileSyncService::build_manifest_for_comic`. This solves push and pull with the same code:
 /// if I have the comic and the peer doesn't, its manifest comes empty and its `diff_wanted` asks
@@ -490,7 +490,7 @@ mod tests {
         assert!(recorded.iter().any(|(name, _)| name == "sync:comic:error"));
     }
 
-    /// Same race documented in `file_handler.rs`, applied to the individual protocol: a
+    /// Same race documented in `files/handler.rs`, applied to the individual protocol: a
     /// second session for the same peer while one is already active is rejected without touching the
     /// service, reusing the `FileSyncSessionGuard` shared with `FILE_SYNC_ALPN`.
     #[tokio::test]

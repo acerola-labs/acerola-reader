@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import type { TransferLogEntry } from '#lib/hooks/store/use-network-sync.svelte.ts';
+	import type { TransferLogEntry } from '#lib/hooks/network/use-network-sync.svelte.ts';
 
 	export type NetworkTransfersLogProps = {
 		data: {

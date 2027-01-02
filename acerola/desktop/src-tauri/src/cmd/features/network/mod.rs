@@ -12,9 +12,9 @@ use crate::{
         sync::{
             messages::SyncDirection,
             protocol::{
-                comic_sync_registry::PendingComicSyncRegistry,
-                cover_request_registry::PendingCoverRequestRegistry,
-                history_entry_registry::{HistoryEntryScope, PendingHistoryEntryRegistry},
+                comic::registry::PendingComicSyncRegistry,
+                cover_browse::registry::PendingCoverRequestRegistry,
+                history::entry_registry::{HistoryEntryScope, PendingHistoryEntryRegistry},
                 COMIC_SYNC_ALPN, COVER_BROWSE_ALPN, FILE_SYNC_ALPN, HISTORY_ENTRY_SYNC_ALPN,
                 HISTORY_SYNC_ALPN, LIBRARY_BROWSE_ALPN,
             },
@@ -174,7 +174,7 @@ pub async fn remove_paired_peer(
 
 /// Starts a history sync session with an already-paired peer. Progress and completion
 /// reach the frontend via the `sync:history:*` events, emitted directly by the
-/// protocol (see `infra::sync::protocol::history_handler`) as soon as the connection is accepted.
+/// protocol (see `infra::sync::protocol::history::handler`) as soon as the connection is accepted.
 #[tauri::command]
 pub async fn sync_history(
     service: State<'_, Arc<dyn NetworkServiceApi>>, peer_id: String, addrs: Vec<u8>,
@@ -248,7 +248,7 @@ pub async fn sync_all(
 
 /// Starts an individual sync session of ONE comic with an already-paired peer — works both
 /// to "push" (I have it, the peer doesn't) and to "pull" (the peer has it, I don't), see the
-/// design comment in `infra::sync::protocol::comic_handler`. Registers the `comic_name` in
+/// design comment in `infra::sync::protocol::comic::handler`. Registers the `comic_name` in
 /// `PendingComicSyncRegistry` before connecting, because the `Handler` (`ComicSyncOutbound`) is a
 /// boot-time singleton and does not receive this parameter per `connect()` call. Progress via
 /// the `sync:comic:*` events.

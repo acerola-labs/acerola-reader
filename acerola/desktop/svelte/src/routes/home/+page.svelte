@@ -16,12 +16,12 @@
 	} from './components/acerola-filter-panel.svelte';
 	import AcerolaPeerPicker from '#lib/components/acerola-peer-picker/acerola-peer-picker.svelte';
 	import AcerolaRemoteLibraryDialog from '#lib/components/acerola-remote-library-dialog/acerola-remote-library-dialog.svelte';
-	import { useBookmarks } from '#lib/hooks/store/use-bookmarks.svelte.ts';
-	import { useComicSelection } from '#lib/hooks/store/use-comic-selection.svelte.ts';
-	import { useSelectFolder } from '#lib/hooks/store/use-select-folder.svelte.ts';
-	import { usePeerConnection } from '#lib/hooks/store/use-peer-connection.svelte.ts';
-	import type { useNetworkSync } from '#lib/hooks/store/use-network-sync.svelte.ts';
-	import { useRemoteLibrary } from '#lib/hooks/store/use-remote-library.svelte.ts';
+	import { useBookmarks } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
+	import { useComicSelection } from '#lib/hooks/comic/use-comic-selection.svelte.ts';
+	import { useSelectFolder } from '#lib/hooks/library/use-select-folder.svelte.ts';
+	import { usePeerConnection } from '#lib/hooks/network/use-peer-connection.svelte.ts';
+	import type { useNetworkSync } from '#lib/hooks/network/use-network-sync.svelte.ts';
+	import { useRemoteLibrary } from '#lib/hooks/network/use-remote-library.svelte.ts';
 	import { CONTEXT_KEYS } from '#lib/constants/context-keys.ts';
 	import MoreVertical from '@lucide/svelte/icons/more-vertical';
 	import BookOpen from '@lucide/svelte/icons/book-open';
@@ -33,8 +33,8 @@
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
 	import { LIBRARY_EVENTS } from '#lib/contracts/library/library.events.ts';
 	import { DIRECTORY_SCAN_COMMANDS } from '#lib/contracts/library/library.commands.ts';
-	import { useLibraryScanner } from '#lib/hooks/store/use-comic-scanner.svelte.ts';
-	import { useComicSummary } from '#lib/hooks/store/use-comic-summary.svelte.ts';
+	import { useLibraryScanner } from '#lib/hooks/comic/use-comic-scanner.svelte.ts';
+	import { useComicSummary } from '#lib/hooks/comic/use-comic-summary.svelte.ts';
 	import { useComicContext } from '#lib/state/comic-context.svelte.ts';
 	import { resolveCover } from '#lib/utils/artwork.util.ts';
 	import { listen } from '@tauri-apps/api/event';
@@ -163,8 +163,8 @@
 				toast.error(m['pages.network.transfers.filesError']({ msg }), opts);
 			}
 			// `sync:files:error`/`sync:comic:error` also covers a session that ended with
-			// missing chapters (`Ok(skipped) => ... Err(...)` in file_handler.rs/
-			// comic_handler.rs) — the chapters/comics ALREADY received successfully before the
+			// missing chapters (`Ok(skipped) => ... Err(...)` in files/handler.rs/
+			// comic/handler.rs) — the chapters/comics ALREADY received successfully before the
 			// abort are persisted in the database by the time this event arrives, so without
 			// this fetch the Home kept showing the old library until the user navigated away
 			// and back (that was exactly the "syncs but the comic doesn't show up" in a large

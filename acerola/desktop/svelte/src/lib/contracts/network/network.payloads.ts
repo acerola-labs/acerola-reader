@@ -37,7 +37,7 @@ export type RelayInfo = {
 	hasIrohServicesTicket: boolean;
 };
 
-/** Summary of a comic in the remote library (see `library_browse_handler.rs`) — just title +
+/** Summary of a comic in the remote library (see `library_browse/handler.rs`) — just title +
  *  chapter count, nothing transferred yet. `coverVersion` reuses the peer's
  *  `comic_directory.last_modified` — used to decide whether `queryRemoteCover` needs to
  *  fetch a new cover before firing the request. */
@@ -53,7 +53,7 @@ export type LibraryQueryResultPayload = {
 	comics: ComicSummary[];
 };
 
-/** Payload of the `browse:cover:result` event (`cover_browse_handler.rs`, ALPN
+/** Payload of the `browse:cover:result` event (`cover_browse/handler.rs`, ALPN
  *  `acerola/browse-cover/1`). `path` is only filled when `status === 'changed'` — a local
  *  path (`<app_data_dir>/remote_covers/...`) resolved via `convertFileSrc` on the caller's
  *  side (see `resolveArtworkPath`, `artwork.utils.ts`). */

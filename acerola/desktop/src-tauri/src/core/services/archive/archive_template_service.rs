@@ -7,7 +7,7 @@ use crate::{
     },
     infra::{
         error::ComicError,
-        pattern::template_validator::{validate_chapter_template, validate_volume_template},
+        pattern::template::validator::{validate_chapter_template, validate_volume_template},
     },
 };
 

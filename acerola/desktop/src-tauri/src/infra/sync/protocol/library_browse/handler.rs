@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// Single round-trip (no `FileSyncSessionGuard`: it only lists titles, transfers nothing, same
-/// cost profile as `history_handler.rs`) to find out what exists in the remote library
+/// cost profile as `history/handler.rs`) to find out what exists in the remote library
 /// before deciding to sync a specific comic (`acerola/sync-comic/1`). Does not persist
 /// to `sync_history_log` — it is a browsing query, not a content sync.
 ///

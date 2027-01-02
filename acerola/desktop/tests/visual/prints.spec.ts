@@ -6,9 +6,9 @@ import { HISTORY_COMMANDS } from '../../svelte/src/lib/contracts/history/history
 import type { ReadingHistoryPayload } from '../../svelte/src/lib/contracts/history/history.payloads';
 import { HOME_COMMANDS } from '../../svelte/src/lib/contracts/home/home.commands';
 import { HOME_EVENTS } from '../../svelte/src/lib/contracts/home/home.events';
-import { LIBRARY_COMMANDS } from '../../svelte/src/lib/contracts/library/chapter.commands';
-import { LIBRARY_EVENTS } from '../../svelte/src/lib/contracts/library/chapter.events';
-import type { ChapterFilePayload } from '../../svelte/src/lib/contracts/library/chapter.payloads';
+import { LIBRARY_COMMANDS } from '../../svelte/src/lib/contracts/library/chapter/chapter.commands';
+import { LIBRARY_EVENTS } from '../../svelte/src/lib/contracts/library/chapter/chapter.events';
+import type { ChapterFilePayload } from '../../svelte/src/lib/contracts/library/chapter/chapter.payloads';
 import { DIRECTORY_SCAN_COMMANDS } from '../../svelte/src/lib/contracts/library/library.commands';
 import { LIBRARY_EVENTS as SCAN_EVENTS } from '../../svelte/src/lib/contracts/library/library.events';
 import { READER_COMMANDS } from '../../svelte/src/lib/contracts/reader/reader.commands';

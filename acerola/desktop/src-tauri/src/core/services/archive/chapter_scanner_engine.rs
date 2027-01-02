@@ -10,7 +10,7 @@ use crate::{
     },
     infra::{
         error::{ComicError, DbError},
-        pattern::{template::extract_chapter_parts, template_validator::validate_chapter_template},
+        pattern::{template::extract_chapter_parts, template::validator::validate_chapter_template},
     },
 };
 

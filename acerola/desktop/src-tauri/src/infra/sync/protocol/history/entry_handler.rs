@@ -6,7 +6,7 @@ use acerola_p2p::api::{
 use async_trait::async_trait;
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use super::history_entry_registry::PendingHistoryEntryRegistry;
+use super::entry_registry::PendingHistoryEntryRegistry;
 use crate::{
     core::services::sync::history_sync::{ApplyManifestStats, HistorySyncService},
     infra::sync::{
@@ -211,7 +211,7 @@ mod tests {
 
     use acerola_p2p::api::peer::PeerIdentity;
 
-    use super::{super::history_entry_registry::HistoryEntryScope, *};
+    use super::{super::entry_registry::HistoryEntryScope, *};
     use crate::{
         data::repositories::history::reading_history_repo::ReadingHistoryRepository,
         tests::utils::setup_test_db::setup_test_db_with_comic,

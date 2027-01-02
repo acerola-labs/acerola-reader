@@ -4,13 +4,13 @@ import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONTEXT_KEYS } from '#lib/constants/context-keys.ts';
 import { ActiveComicState } from '#lib/state/comic-context.svelte.ts';
-import { LIBRARY_EVENTS } from '#lib/contracts/library/chapter.events.ts';
-import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter.commands.ts';
+import { LIBRARY_EVENTS } from '#lib/contracts/library/chapter/chapter.events.ts';
+import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter/chapter.commands.ts';
 import { METADATA_COMMANDS } from '#lib/contracts/metadata/metadata.commands.ts';
-import type { ChapterPayload } from '#lib/contracts/library/chapter.payloads.ts';
+import type { ChapterPayload } from '#lib/contracts/library/chapter/chapter.payloads.ts';
 import type { ComicSummaryItemPayload } from '#lib/contracts/home/home.payloads.ts';
-import { _resetBookmarksState } from '#lib/hooks/store/use-bookmarks.svelte.ts';
-import { _resetChapterSelectionState } from '#lib/hooks/store/use-chapter-selection.svelte.ts';
+import { _resetBookmarksState } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
+import { _resetChapterSelectionState } from '#lib/hooks/comic/use-chapter-selection.svelte.ts';
 import ComicPage from '../+page.svelte';
 
 const { mockGoto, mockInvalidateAll } = vi.hoisted(() => ({

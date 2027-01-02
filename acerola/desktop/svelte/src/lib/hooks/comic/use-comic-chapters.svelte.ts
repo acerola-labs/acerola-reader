@@ -1,13 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { toast } from 'svelte-sonner';
-import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter.commands.ts';
-import { LIBRARY_EVENTS } from '#lib/contracts/library/chapter.events.ts';
+import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter/chapter.commands.ts';
+import { LIBRARY_EVENTS } from '#lib/contracts/library/chapter/chapter.events.ts';
 import type {
 	ChapterPayload,
 	ChapterFilePayload,
 	ChapterPagePayload
-} from '#lib/contracts/library/chapter.payloads.ts';
+} from '#lib/contracts/library/chapter/chapter.payloads.ts';
 import type { ErrorPayload } from '#lib/contracts/shared/shared.payloads.ts';
 import { resolveErrorMessage } from '#lib/contracts/errors/errors.i18n.ts';
 import { notificationStore } from '#lib/components/acerola-notification/acerola-notification.svelte';
@@ -24,7 +24,7 @@ const { notify } = notificationStore;
 // this ceiling; it only exists to give the query an explicit limit.
 const FETCH_ALL_PAGE_SIZE = 1_000_000;
 
-// INFO: Mirrors the backend cache (ChapterCacheService, chapter_cache.rs) —
+// INFO: Mirrors the backend cache (ChapterCacheService, chapter/cache.rs) —
 // same key (comic + volume + sort + search), same capacity. Reopening a
 // volume/sort already seen in this session doesn't even need an IPC round-trip:
 // it applies right away, without the blank period that caused the "click

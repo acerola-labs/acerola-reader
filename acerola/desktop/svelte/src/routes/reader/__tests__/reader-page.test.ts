@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { READER_COMMANDS } from '#lib/contracts/reader/reader.commands.ts';
-import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter.commands.ts';
+import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter/chapter.commands.ts';
 import type {
 	ReaderSessionPayload,
 	ReaderPagePayload

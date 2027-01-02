@@ -18,7 +18,7 @@
 	import { autoAnimateList } from '#lib/utils/auto-animate.util.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	import { useArchiveTemplates } from '#lib/hooks/store/use-archive-templates.svelte.ts';
+	import { useArchiveTemplates } from '#lib/hooks/archive/use-archive-templates.svelte.ts';
 	import type {
 		ArchiveTemplate,
 		ArchiveTemplateSortType

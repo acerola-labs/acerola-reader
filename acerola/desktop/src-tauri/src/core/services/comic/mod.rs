@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use sqlx::{AssertSqlSafe, SqlitePool};
 
 use crate::{
-    core::services::archive::{comic_scanner_engine::ComicScannerService, cover_extractor},
+    core::services::archive::{comic_scanner_engine::ComicScannerService, cover::extractor},
     data::{
         models::archive::{comic_directory::ComicDirectory, volume_archive::VolumeArchive},
         repositories::archive::{
@@ -231,11 +231,11 @@ async fn extract_and_persist_cover(
     chapter_file: PathBuf, target_dir: &Path,
 ) -> Result<String, ComicError> {
     let (bytes, format) =
-        tokio::task::spawn_blocking(move || cover_extractor::extract_first_page(&chapter_file))
+        tokio::task::spawn_blocking(move || extractor::extract_first_page(&chapter_file))
             .await
             .map_err(|error| ComicError::SystemFailure(error.to_string()))??;
 
-    cover_extractor::persist_cover(target_dir, bytes, format).await
+    extractor::persist_cover(target_dir, bytes, format).await
 }
 
 #[cfg(test)]

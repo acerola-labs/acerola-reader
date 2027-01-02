@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { SyncDirection } from '#lib/hooks/store/use-network-sync.svelte.ts';
+	import type { SyncDirection } from '#lib/hooks/network/use-network-sync.svelte.ts';
 
 	export type ComicPreferencesProps = {
 		data?: {

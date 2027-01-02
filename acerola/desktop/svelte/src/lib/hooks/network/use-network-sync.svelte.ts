@@ -16,7 +16,7 @@ export type TransferLogEntry = {
 	message: string;
 	timestamp: number;
 	/** Only present on `kind: 'comic'` — the comic this session is scoped to (see
-	 *  `comic_handler.rs::COMPLETE_EVENT`/`ERROR_EVENT`, payload `{peerId, comicName}` since the
+	 *  `comic/handler.rs::COMPLETE_EVENT`/`ERROR_EVENT`, payload `{peerId, comicName}` since the
 	 *  cover/banner/ComicInfo.xml extension). Used by the comic page to know whether a finished
 	 *  session affects the currently open comic, without assuming every individual sync is
 	 *  about it. */
@@ -168,7 +168,7 @@ export function useNetworkSync() {
 
 	/// Extracts the `peerId` from a `sync:*:error` event payload — these events carry
 	/// `{"peerId": ..., "message": ..., "comicName"?: ...}` (see
-	/// `history_handler.rs`/`file_handler.rs`/`comic_handler.rs`), unlike `started`, which
+	/// `history/handler.rs`/`files/handler.rs`/`comic/handler.rs`), unlike `started`, which
 	/// carries the bare `peerId` as a string.
 	function parseErrorPayload(payload: string): {
 		peerId?: string;
@@ -229,7 +229,7 @@ export function useNetworkSync() {
 	}
 
 	/// Extracts `{peerId, comicName?, conflicts?}` from the `sync:comic:complete`/
-	/// `sync:files:complete` payload (see `comic_handler.rs`/`file_handler.rs::COMPLETE_EVENT`) —
+	/// `sync:files:complete` payload (see `comic/handler.rs`/`files/handler.rs::COMPLETE_EVENT`) —
 	/// `comicName` only comes in the `comic` one. `sync:history:complete`/
 	/// `sync:historyEntry:complete` still carry only the bare `peerId` as a string (they never
 	/// had a file-conflict concept), so the fallback covers both without breaking.
@@ -564,7 +564,7 @@ export function useNetworkSync() {
 		});
 	}
 
-	/// Individual sync of ONE comic (push or pull, see `comic_handler.rs` in the backend) — the
+	/// Individual sync of ONE comic (push or pull, see `comic/handler.rs` in the backend) — the
 	/// `comicName` is the same name (`comic_directory.name`) used as the natural key throughout
 	/// the rest of the file sync protocol.
 	///

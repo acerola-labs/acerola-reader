@@ -24,14 +24,14 @@ export const NETWORK_EVENTS = {
 	comicError: 'sync:comic:error',
 	/** Result of `queryRemoteLibrary` — carries `{ peerId, comics }` (see
 	 *  `LibraryQueryResultPayload`), emitted by `LibraryBrowseOutbound` in the backend
-	 *  (`infra::sync::protocol::library_browse_handler`, ALPN `acerola/browse-library/1`,
+	 *  (`infra::sync::protocol::library_browse::handler`, ALPN `acerola/browse-library/1`,
 	 *  same ALPN used by Android). */
 	libraryQueryResult: 'library:query:result',
 	libraryQueryError: 'library:query:error',
 	/** Result of `queryRemoteCover` (`{ peerId, comicName, status, coverVersion, path }`,
 	 *  see `CoverQueryResultPayload`) — `status` is `"not_modified"`, `"changed"` (with `path`
 	 *  pointing to the freshly written local cache, resolved via `convertFileSrc`) or
-	 *  `"unavailable"`. Emitted by `CoverBrowseOutbound` (`cover_browse_handler.rs`, ALPN
+	 *  `"unavailable"`. Emitted by `CoverBrowseOutbound` (`cover_browse/handler.rs`, ALPN
 	 *  `acerola/browse-cover/1`). */
 	coverQueryResult: 'browse:cover:result',
 	coverQueryError: 'browse:cover:error',

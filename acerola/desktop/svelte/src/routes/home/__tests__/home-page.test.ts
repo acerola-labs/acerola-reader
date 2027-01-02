@@ -10,9 +10,9 @@ import type {
 	ComicSummaryPayload,
 	ComicSummaryItemPayload
 } from '#lib/contracts/home/home.payloads.ts';
-import { _resetComicSummaryState } from '#lib/hooks/store/use-comic-summary.svelte.ts';
-import { _resetComicSelectionState } from '#lib/hooks/store/use-comic-selection.svelte.ts';
-import { _resetBookmarksState } from '#lib/hooks/store/use-bookmarks.svelte.ts';
+import { _resetComicSummaryState } from '#lib/hooks/comic/use-comic-summary.svelte.ts';
+import { _resetComicSelectionState } from '#lib/hooks/comic/use-comic-selection.svelte.ts';
+import { _resetBookmarksState } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
 import HomePage from '../+page.svelte';
 
 const { mockGoto } = vi.hoisted(() => ({ mockGoto: vi.fn() }));

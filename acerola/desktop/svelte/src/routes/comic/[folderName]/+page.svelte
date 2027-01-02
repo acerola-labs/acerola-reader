@@ -9,21 +9,21 @@
 	import { ToggleGroupItem } from '#lib/components/ui/toggle-group/index.ts';
 
 	import { useVolumeViewMode } from '#lib/hooks/preferences/use-volume-view-mode.svelte.ts';
-	import { useComicChapters } from '#lib/hooks/store/use-comic-chapters.svelte.ts';
-	import { useBookmarks } from '#lib/hooks/store/use-bookmarks.svelte.ts';
-	import { useChapterSelection } from '#lib/hooks/store/use-chapter-selection.svelte.ts';
-	import { useHistory } from '#lib/hooks/store/use-history.svelte.ts';
-	import { usePeerConnection } from '#lib/hooks/store/use-peer-connection.svelte.ts';
+	import { useComicChapters } from '#lib/hooks/comic/use-comic-chapters.svelte.ts';
+	import { useBookmarks } from '#lib/hooks/bookmarks/use-bookmarks.svelte.ts';
+	import { useChapterSelection } from '#lib/hooks/comic/use-chapter-selection.svelte.ts';
+	import { useHistory } from '#lib/hooks/history/use-history.svelte.ts';
+	import { usePeerConnection } from '#lib/hooks/network/use-peer-connection.svelte.ts';
 	import type {
 		useNetworkSync,
 		SyncDirection
-	} from '#lib/hooks/store/use-network-sync.svelte.ts';
+	} from '#lib/hooks/network/use-network-sync.svelte.ts';
 	import AcerolaPeerPicker from '#lib/components/acerola-peer-picker/acerola-peer-picker.svelte';
 	import type { PairedPeerPayload } from '#lib/contracts/network/network.payloads.ts';
 	import { CONTEXT_KEYS } from '#lib/constants/context-keys.ts';
 
 	import { useComicContext } from '#lib/state/comic-context.svelte.ts';
-	import { useMetadataSync } from '#lib/hooks/store/use-metadata-sync.svelte.ts';
+	import { useMetadataSync } from '#lib/hooks/metadata/use-metadata-sync.svelte.ts';
 
 	import { resolveArtworkPath, resolveBanner, resolveCover } from '#lib/utils/artwork.util.ts';
 	import { bumpArtworkVersion } from '#lib/state/artwork-version.svelte.ts';
@@ -31,7 +31,7 @@
 	import { invoke } from '@tauri-apps/api/core';
 	import { HOME_COMMANDS } from '#lib/contracts/home/home.commands.ts';
 	import { HISTORY_COMMANDS } from '#lib/contracts/history/history.commands.ts';
-	import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter.commands.ts';
+	import { LIBRARY_COMMANDS } from '#lib/contracts/library/chapter/chapter.commands.ts';
 
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
@@ -42,7 +42,7 @@
 	import { fade } from 'svelte/transition';
 	import { m } from '#lib/paraglide/messages.js';
 	import { extractErrorMessage } from '#lib/utils/error.util.ts';
-	import { toastAsync } from '#lib/utils/toast-async.util.ts';
+	import { toastAsync } from '#lib/utils/toast/async.util.ts';
 	import { slidingIndicator } from '#lib/utils/sliding-indicator.util.ts';
 
 	import ComicChapterList, { type Chapter } from './components/acerola-comic-chapter-list.svelte';
@@ -51,7 +51,7 @@
 	import ComicPreferences from './components/acerola-comic-preferences.svelte';
 	import ComicVolumeList, {
 		type VolumeChapter
-	} from './components/acerola-comic-volume-list.svelte';
+	} from './components/volume/acerola-comic-volume-list.svelte';
 
 	let { data } = $props();
 
@@ -539,7 +539,7 @@
 	});
 
 	// Neither `sync:files:complete` (bulk sync, no comic scope) nor `sync:comic:complete`
-	// (scoped, `comicName` in the payload — see `comic_handler.rs::COMPLETE_EVENT`) used to
+	// (scoped, `comicName` in the payload — see `comic/handler.rs::COMPLETE_EVENT`) used to
 	// refresh this page: newly arrived chapters, cover/banner and metadata (e.g. a reprocessed
 	// `ComicInfo.xml`) stayed stale until the user navigated away and back.
 	// `sync:files:complete` doesn't carry which comics were touched, so any bulk sync is
@@ -573,7 +573,7 @@
 		untrack(() => {
 			// `manga.title` is the same value `handleSyncToDevice` sends as `comicName` to the
 			// backend (`p2pSync.syncComic(peerId, addrs, manga.title)`) — a symmetric comparison
-			// with what `comic_handler.rs` echoes back in the completion payload.
+			// with what `comic/handler.rs` echoes back in the completion payload.
 			if (entry.kind === 'comic' && entry.comicName && entry.comicName !== manga?.title)
 				return;
 

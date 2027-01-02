@@ -98,7 +98,7 @@ impl ChapterTransfer for BlobChapterTransfer {
 /// Rejection text used both in the local event (`emit_busy`) and in the `SessionBusy` message
 /// written to the wire (`write_session_busy`) — same reason in both places. Shared between
 /// `acerola/sync-files/1` and `acerola/sync-comic/1`: both compete for the same
-/// `FileSyncSessionGuard` per peer (see `file_session_guard.rs`).
+/// `FileSyncSessionGuard` per peer (see `files/session_guard.rs`).
 pub const SESSION_BUSY_REASON: &str = "file sync session already in progress for this peer";
 
 /// Value of the `error` field in `SessionBusy` — the same literal used by Android
@@ -156,8 +156,8 @@ pub(super) enum SyncErrorCode {
     /// other side has not synced that comic's files yet.
     ComicNotFound,
     /// The session ended without a protocol error, but not every item arrived (see the docs of
-    /// `receive_files`/`receive_extras`) — previously these two occurrences (`comic_handler.rs`,
-    /// `file_handler.rs`) built the message in pt-BR directly in the backend, without any
+    /// `receive_files`/`receive_extras`) — previously these two occurrences (`comic/handler.rs`,
+    /// `files/handler.rs`) built the message in pt-BR directly in the backend, without any
     /// `code`: it broke the typed-error rule in two ways at once (fixed text in a
     /// language Y decided by the backend, AND no translation at all for the frontend to use).
     PartialSync,
@@ -216,7 +216,7 @@ pub fn emit_busy(emit: &EventEmitter, event_name: &str, peer_id: &str) {
 
 /// Builds the `sync:*:error` JSON used both by `emit_busy` and by the generic `Err(error)` branch
 /// of `FileSyncOutbound`/`FileSyncInbound`/`ComicSyncOutbound`/`ComicSyncInbound`
-/// (`file_handler.rs`/`comic_handler.rs`) — a single place for the payload shape instead of 5
+/// (`files/handler.rs`/`comic/handler.rs`) — a single place for the payload shape instead of 5
 /// near-identical scattered `serde_json::json!({...})`, which already diverged from each other (not all
 /// included `comicName`). `code: None` serializes as `null` — the frontend treats that as "no
 /// known translation, show the raw `message`" (`translateSyncMessage`).

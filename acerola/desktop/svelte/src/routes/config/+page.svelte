@@ -16,8 +16,8 @@
 	import AcerolaBookmarkManager from './components/acerola-bookmark-manager.svelte';
 	import { useComicInfoPreference } from '#lib/hooks/preferences/use-comic-info.svelte.ts';
 	import { useMetadataLanguage } from '#lib/hooks/preferences/use-metadata-language.svelte.ts';
-	import { useLibraryScanner } from '#lib/hooks/store/use-comic-scanner.svelte.ts';
-	import { useSelectFolder } from '#lib/hooks/store/use-select-folder.svelte.ts';
+	import { useLibraryScanner } from '#lib/hooks/comic/use-comic-scanner.svelte.ts';
+	import { useSelectFolder } from '#lib/hooks/library/use-select-folder.svelte.ts';
 	import { DIRECTORY_SCAN_COMMANDS } from '#lib/contracts/library/library.commands.ts';
 	import { METADATA_COMMANDS } from '#lib/contracts/metadata/metadata.commands.ts';
 	import { notificationStore } from '#lib/components/acerola-notification/acerola-notification.svelte';

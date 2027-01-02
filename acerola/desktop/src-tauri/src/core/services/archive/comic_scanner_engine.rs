@@ -32,7 +32,7 @@ use crate::{
         pattern::{
             archive_format::ArchiveFormat,
             template::{detect_template, extract_chapter_parts},
-            template_validator::validate_chapter_template,
+            template::validator::validate_chapter_template,
         },
     },
 };
