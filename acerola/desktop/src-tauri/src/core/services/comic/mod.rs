@@ -78,8 +78,8 @@ impl ComicService {
     /// `MetadataService::clear_comic_metadata`).
     ///
     /// Child tables are cleaned manually, in dependency order (children before
-    /// parents), because the FK cascade declared in the migrations does not run in production —
-    /// the pool never enables `PRAGMA foreign_keys` (same reason documented in
+    /// parents), so nothing depends on the FK cascade, which only runs while
+    /// `PRAGMA foreign_keys` is on (the sqlx default; same reason documented in
     /// `VolumeRepository::delete_by_comic`). Without this cleanup, orphan rows stay tied
     /// to the deleted comic's `id` — and since that `id` is a path hash
     /// (`path_hash`), a new comic created later at the same path would silently
@@ -284,7 +284,7 @@ mod tests {
         assert_eq!(row.0, 0);
     }
 
-    /// Regression for the orphan row bug: since the FK cascade does not run in production,
+    /// Regression for the orphan row bug: with `PRAGMA foreign_keys` off the cascade does not run,
     /// deleting a comic without manually cleaning the child tables left chapter/history/read
     /// rows tied to the old `id` — and since that `id` is a path hash, a new comic created
     /// later at the same path would silently inherit that garbage.

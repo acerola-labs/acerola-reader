@@ -34,8 +34,8 @@ impl VolumeRepository {
 
     /// Removes every volume linked to a specific comic.
     ///
-    /// Used by the deep rescan, since the FK cascade does not run at runtime
-    /// (`PRAGMA foreign_keys` is not enabled in the production pool).
+    /// Explicit on purpose: the FK cascade only runs while `PRAGMA foreign_keys` is on,
+    /// which is the sqlx default and not something the schema guarantees.
     pub async fn delete_by_comic(&self, comic_directory_fk: i64) -> Result<u64, DbError> {
         let result = sqlx::query("DELETE FROM volume_archive WHERE comic_directory_fk = ?")
             .bind(comic_directory_fk)
@@ -43,6 +43,23 @@ impl VolumeRepository {
             .await?;
 
         Ok(result.rows_affected())
+    }
+
+    /// Removes every volume of a comic but keeps its chapters, unlinked. The scan links them again:
+    /// deleting a volume alone would cascade to the chapters and to their history.
+    pub async fn delete_keeping_chapters(&self, comic_directory_fk: i64) -> Result<(), DbError> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query("UPDATE chapter_archive SET volume_fk = NULL WHERE comic_directory_fk = ?")
+            .bind(comic_directory_fk)
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query("DELETE FROM volume_archive WHERE comic_directory_fk = ?")
+            .bind(comic_directory_fk)
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+
+        Ok(())
     }
 
     pub async fn find_by_comic(

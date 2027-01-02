@@ -81,8 +81,8 @@ impl MetadataRepository {
     }
 
     /// Fully removes a comic's synced metadata: the main record in `comic_metadata`
-    /// and every child table (authors and external sources). The FK cascade does not
-    /// run at runtime (see the comment in `VolumeRepository::delete_by_comic`), so each
+    /// and every child table (authors and external sources). Not left to
+    /// the FK cascade (see the comment in `VolumeRepository::delete_by_comic`), so each
     /// child table must be cleared explicitly before deleting the parent record. No-op if
     /// the comic never had synced metadata.
     pub async fn delete_by_comic_id(&self, comic_directory_fk: i64) -> Result<(), DbError> {

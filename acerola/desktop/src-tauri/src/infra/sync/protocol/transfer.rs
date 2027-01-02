@@ -527,7 +527,7 @@ async fn receive_one_chapter(
     // Resolves the comic folder BEFORE writing the temporary file — writes it already in the
     // final destination (the same folder `persist_received_chapter` will use for the rename),
     // without a separate staging folder that was left visible in the user's library.
-    let comic_dir = match service.resolve_comic_dir(&header.comic_name).await {
+    let comic_dir = match service.resolve_chapter_dir(&header.comic_name, &header.file_name).await {
         Ok(comic) => std::path::PathBuf::from(comic.path),
         Err(err) => {
             tracing::warn!(
@@ -551,6 +551,7 @@ async fn receive_one_chapter(
     };
     let temp_path = comic_dir.join(format!(".incoming-{}.tmp", rand::random::<u64>()));
     if let Err(err) = tokio::fs::write(&temp_path, &bytes).await {
+        tokio::fs::remove_file(&temp_path).await.ok();
         tracing::warn!(
             comic_name = %header.comic_name,
             chapter = %header.chapter,
@@ -898,7 +899,10 @@ pub async fn receive_extras(
             },
         };
         let temp_path = comic_dir.join(format!(".incoming-{}.tmp", rand::random::<u64>()));
-        tokio::fs::write(&temp_path, &bytes).await.map_err(RpcError::from)?;
+        if let Err(err) = tokio::fs::write(&temp_path, &bytes).await {
+            tokio::fs::remove_file(&temp_path).await.ok();
+            return Err(RpcError::from(err).into());
+        }
 
         let persisted = service
             .persist_received_extra(&header.comic_name, &header.kind, &header.file_name, &temp_path)
@@ -1072,7 +1076,6 @@ mod tests {
         assert_eq!(serde_json::to_value(code).unwrap(), "connection_lost");
     }
 
-
     use std::sync::Mutex;
 
     use crate::infra::sync::{framing::framed_reader, messages::FileWantList};
@@ -1148,18 +1151,10 @@ mod tests {
         }
         let mut reader = framed_reader(Box::new(local_io));
 
-        let skipped = receive_files(
-            &mut reader,
-            4,
-            &service,
-            &emit,
-            "progress",
-            "error",
-            &peer(),
-            &transfer,
-        )
-        .await
-        .unwrap();
+        let skipped =
+            receive_files(&mut reader, 4, &service, &emit, "progress", "error", &peer(), &transfer)
+                .await
+                .unwrap();
 
         assert_eq!(skipped, 4);
         let expected = [
@@ -1184,17 +1179,9 @@ mod tests {
         drop(writer);
         let mut reader = framed_reader(Box::new(local_io));
 
-        let result = receive_files(
-            &mut reader,
-            2,
-            &service,
-            &emit,
-            "progress",
-            "error",
-            &peer(),
-            &transfer,
-        )
-        .await;
+        let result =
+            receive_files(&mut reader, 2, &service, &emit, "progress", "error", &peer(), &transfer)
+                .await;
 
         assert!(result.is_err());
     }
@@ -1260,9 +1247,8 @@ mod tests {
         let (local_io, peer_io) = tokio::io::duplex(4096);
         let mut writer = framed_writer(Box::new(local_io));
         let wanted = [("Gone".to_string(), "Cap 1".to_string())];
-        let skipped = send_files(&mut writer, &wanted, &service, &emit, "progress", &transfer)
-            .await
-            .unwrap();
+        let skipped =
+            send_files(&mut writer, &wanted, &service, &emit, "progress", &transfer).await.unwrap();
 
         assert_eq!(skipped, 1);
         assert!(events.lock().unwrap().is_empty(), "no progress for an item that was not sent");

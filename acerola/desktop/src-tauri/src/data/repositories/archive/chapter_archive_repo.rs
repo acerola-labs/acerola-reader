@@ -137,8 +137,8 @@ impl ChapterRepository {
 
     /// Removes every chapter linked to a specific comic.
     ///
-    /// Used by the deep rescan, since the FK cascade does not run at runtime
-    /// (`PRAGMA foreign_keys` is not enabled in the production pool).
+    /// Explicit on purpose: the FK cascade only runs while `PRAGMA foreign_keys` is on,
+    /// which is the sqlx default and not something the schema guarantees.
     pub async fn delete_by_comic(&self, comic_directory_fk: i64) -> Result<u64, DbError> {
         let result = sqlx::query("DELETE FROM chapter_archive WHERE comic_directory_fk = ?")
             .bind(comic_directory_fk)

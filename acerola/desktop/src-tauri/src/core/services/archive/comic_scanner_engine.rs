@@ -31,8 +31,8 @@ use crate::{
         fs::{DirectoryEntry, ScannerEngine},
         pattern::{
             archive_format::ArchiveFormat,
-            template::{detect_template, extract_chapter_parts},
             template::validator::validate_chapter_template,
+            template::{detect_template, extract_chapter_parts},
         },
     },
 };
@@ -116,7 +116,7 @@ impl ComicScannerService {
 
             let repo_clone = repository.clone();
             let is_comic = match self
-                .process_entry(entry, &templates, |comic| async move {
+                .process_entry(entry, &templates, false, |comic| async move {
                     match repo_clone.base.insert(&comic).await {
                         Ok(saved) => Ok(saved),
                         Err(DbError::UniqueViolation) => Ok(comic),
@@ -203,14 +203,8 @@ impl ComicScannerService {
             let is_comic = if needs_processing {
                 let repo_clone = repository.clone();
                 match self
-                    .process_entry(entry, &templates, |comic| async move {
-                        match repo_clone.base.insert(&comic).await {
-                            Ok(saved) => Ok(saved),
-                            Err(DbError::UniqueViolation) => {
-                                repo_clone.base.update(&comic).await.map_err(ComicError::from)
-                            },
-                            Err(error) => Err(ComicError::from(error)),
-                        }
+                    .process_entry(entry, &templates, false, |comic| async move {
+                        repo_clone.upsert_scanned(&comic).await.map_err(ComicError::from)
                     })
                     .await
                 {
@@ -242,10 +236,10 @@ impl ComicScannerService {
         Ok(())
     }
 
-    /// Rebuilds the library from scratch, ignoring the current database state.
+    /// Reads every file of the library again, whatever the database says about it.
     ///
-    /// Uses `DELETE` followed by `INSERT` for every item found, which
-    /// forces re-checking every file and updating all metadata.
+    /// Comics and chapters are updated in place, never deleted and inserted again: history, read
+    /// marks, metadata and categories cascade from their rows. Only what left the disk is removed.
     pub async fn rebuild_library(
         &self, path: PathBuf, mut on_progress: impl FnMut(String),
         mut on_converting: impl FnMut(String),
@@ -283,14 +277,23 @@ impl ComicScannerService {
             }
 
             let repo_clone = repository.clone();
+            let volume_repo = &self.volume_repo;
+            let comic_id = path_hash(&entry.directory);
             let is_comic = match self
-                .process_entry(entry, &templates, |comic| async move {
-                    repo_clone.base.delete(comic.id).await?;
-                    repo_clone.base.insert(&comic).await.map_err(ComicError::from)
+                .process_entry(entry, &templates, true, |comic| async move {
+                    let saved = repo_clone.upsert_scanned(&comic).await?;
+                    volume_repo.delete_keeping_chapters(saved.id).await?;
+                    Ok(saved)
                 })
                 .await
             {
-                Ok(discovered_ids) => discovered_ids.is_some(),
+                Ok(Some(discovered_ids)) => {
+                    self.chapter_scanner
+                        .reconcile_removed(comic_id, &discovered_ids.into_iter().collect())
+                        .await?;
+                    true
+                },
+                Ok(None) => false,
                 Err(processing_error) => {
                     tracing::error!(
                         "Error processing comic in {}: {}",
@@ -352,14 +355,8 @@ impl ComicScannerService {
 
             let repo_clone = repository.clone();
             let is_comic = match self
-                .process_entry(entry, &templates, |comic| async move {
-                    match repo_clone.base.insert(&comic).await {
-                        Ok(saved) => Ok(saved),
-                        Err(DbError::UniqueViolation) => {
-                            repo_clone.base.update(&comic).await.map_err(ComicError::from)
-                        },
-                        Err(error) => Err(ComicError::from(error)),
-                    }
+                .process_entry(entry, &templates, false, |comic| async move {
+                    repo_clone.upsert_scanned(&comic).await.map_err(ComicError::from)
                 })
                 .await
             {
@@ -418,7 +415,7 @@ impl ComicScannerService {
     /// This is the main function applying the middleware logic to intercept formats
     /// not natively supported by the database (PDF) and transform them.
     async fn process_entry<F, Fut>(
-        &self, entry: DirectoryEntry, templates: &[ArchiveTemplate], persist: F,
+        &self, entry: DirectoryEntry, templates: &[ArchiveTemplate], force: bool, persist: F,
     ) -> Result<Option<Vec<i64>>, ComicError>
     where
         F: FnOnce(ComicDirectory) -> Fut,
@@ -517,10 +514,11 @@ impl ComicScannerService {
         let mut discovered_ids = Vec::new();
 
         for (index, file) in comic_files.iter().enumerate() {
-            discovered_ids.push(path_hash(file));
-            self.chapter_scanner
-                .scan_chapter(file, index, saved_comic.id, None, template_pattern)
+            let chapter_id = self
+                .chapter_scanner
+                .scan_chapter(file, index, saved_comic.id, None, template_pattern, force)
                 .await?;
+            discovered_ids.push(chapter_id);
         }
 
         for (subdirectory, pattern) in matched_volumes {
@@ -592,10 +590,18 @@ impl ComicScannerService {
             volume_archives.sort();
 
             for (index, file) in volume_archives.iter().enumerate() {
-                discovered_ids.push(path_hash(file));
-                self.chapter_scanner
-                    .scan_chapter(file, index, saved_comic.id, Some(volume_id), template_pattern)
+                let chapter_id = self
+                    .chapter_scanner
+                    .scan_chapter(
+                        file,
+                        index,
+                        saved_comic.id,
+                        Some(volume_id),
+                        template_pattern,
+                        force,
+                    )
                     .await?;
+                discovered_ids.push(chapter_id);
             }
         }
 
@@ -1134,7 +1140,6 @@ mod tests {
         assert_eq!(bytes, b"real cover", "existing cover.jpg must not be overwritten");
     }
 
-
     #[tokio::test]
     async fn pdf_beside_its_cbz_is_not_converted_nor_indexed_twice() {
         let root = tempfile::tempdir().unwrap();
@@ -1199,5 +1204,135 @@ mod tests {
         assert_eq!(comic.cover.map(PathBuf::from), Some(comic_dir.join("cover.png")));
         assert_eq!(comic.banner.map(PathBuf::from), Some(comic_dir.join("banner.jpg")));
         assert_eq!(count_chapters(&pool).await, 1);
+    }
+
+    async fn seed_user_data(pool: &sqlx::SqlitePool, comic: &str, chapter: &str) -> (i64, i64) {
+        use crate::tests::utils::setup_test_db::{
+            insert_chapter_read, insert_comic_metadata, insert_reading_history,
+        };
+
+        let (comic_id, chapter_id): (i64, i64) = sqlx::query_as(
+            "SELECT c.id, ch.id FROM comic_directory c
+             JOIN chapter_archive ch ON ch.comic_directory_fk = c.id
+             WHERE c.name = ? AND ch.chapter = ?",
+        )
+        .bind(comic)
+        .bind(chapter)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+
+        insert_reading_history(pool, comic_id, chapter_id, 7).await;
+        insert_chapter_read(pool, comic_id, chapter_id).await;
+        insert_comic_metadata(pool, 1, comic_id, comic).await;
+        sqlx::query("INSERT INTO category (id, name, color) VALUES (1, 'Favorites', 0)")
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO comic_category (comic_directory_fk, category_id) VALUES (?, 1)")
+            .bind(comic_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "UPDATE comic_directory SET hidden = 1, external_sync_enabled = 0 WHERE id = ?",
+        )
+        .bind(comic_id)
+        .execute(pool)
+        .await
+        .unwrap();
+
+        (comic_id, chapter_id)
+    }
+
+    async fn count_rows(pool: &sqlx::SqlitePool, table: &str) -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    async fn assert_user_data_is_kept(pool: &sqlx::SqlitePool, comic_id: i64) {
+        for table in ["reading_history", "chapter_read", "comic_metadata", "comic_category"] {
+            assert_eq!(count_rows(pool, table).await, 1, "{table} was lost");
+        }
+        let comic = ComicRepository::new(pool.clone()).find_by_id(comic_id).await.unwrap().unwrap();
+        assert!(comic.hidden, "hidden comic came back");
+        assert!(!comic.external_sync_enabled, "external sync was turned back on");
+    }
+
+    #[tokio::test]
+    async fn rebuild_library_keeps_the_user_data() {
+        let root = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        create_comic_dir(&root, "Berserk", &["Ch. 1.cbz", "Ch. 2.cbz"]).await;
+        create_volume_dir(&root, "Berserk", "Vol. 1", &["Ch. 3.cbz"]).await;
+        service.refresh_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+        let (comic_id, _) = seed_user_data(&pool, "Berserk", "Ch. 1").await;
+        let chapters = count_chapters(&pool).await;
+
+        service.rebuild_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+
+        assert_user_data_is_kept(&pool, comic_id).await;
+        assert_eq!(count_chapters(&pool).await, chapters);
+    }
+
+    #[tokio::test]
+    async fn rebuild_library_removes_missing_chapters_and_refreshes_the_others() {
+        let root = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        let dir = create_comic_dir(&root, "Berserk", &["Ch. 1.cbz", "Ch. 2.cbz"]).await;
+        service.refresh_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+        sqlx::query("UPDATE chapter_archive SET chapter_sort = '99' WHERE chapter = 'Ch. 1'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        fs::remove_file(dir.join("Ch. 2.cbz")).await.unwrap();
+
+        service.rebuild_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+
+        let rows: Vec<(String, String)> =
+            sqlx::query_as("SELECT chapter, chapter_sort FROM chapter_archive")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, "Ch. 1");
+        assert_ne!(rows[0].1, "99", "a rebuild must read unchanged files again");
+    }
+
+    #[tokio::test]
+    async fn incremental_scan_and_rescan_keep_the_user_data() {
+        let root = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        create_comic_dir(&root, "Berserk", &["Ch. 1.cbz"]).await;
+        service.refresh_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+        let (comic_id, _) = seed_user_data(&pool, "Berserk", "Ch. 1").await;
+
+        reset_comics_last_modified(&pool).await;
+        service.incremental_scan(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+        assert_user_data_is_kept(&pool, comic_id).await;
+
+        let comic = ComicRepository::new(pool.clone()).find_by_id(comic_id).await.unwrap().unwrap();
+        service.rescan_comic(comic, |_| {}, |_| {}).await.unwrap();
+        assert_user_data_is_kept(&pool, comic_id).await;
+    }
+
+    #[tokio::test]
+    async fn a_chapter_indexed_under_another_path_keeps_its_row_and_history() {
+        let root = tempfile::tempdir().unwrap();
+        let (service, pool) = setup(&root).await;
+        let dir = create_comic_dir(&root, "Berserk", &["Ch. 1.cbz", "Ch. 2.cbz"]).await;
+        service.refresh_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+        let (comic_id, chapter_id) = seed_user_data(&pool, "Berserk", "Ch. 1").await;
+        fs::rename(dir.join("Ch. 1.cbz"), dir.join("Ch. 1.cbr")).await.unwrap();
+
+        service.rebuild_library(root.path().to_path_buf(), |_| {}, |_| {}).await.unwrap();
+
+        assert_user_data_is_kept(&pool, comic_id).await;
+        let chapter =
+            ChapterRepository::new(pool.clone()).find_by_id(chapter_id).await.unwrap().unwrap();
+        assert!(chapter.path.ends_with("Ch. 1.cbr"));
+        assert_eq!(count_chapters(&pool).await, 2);
     }
 }

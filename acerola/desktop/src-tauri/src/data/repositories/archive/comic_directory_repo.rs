@@ -1,9 +1,9 @@
-use sqlx::{AssertSqlSafe, SqlitePool};
+use sqlx::{AssertSqlSafe, FromRow, SqlitePool};
 
 use crate::{
     data::{
         models::archive::comic_directory::ComicDirectory,
-        repositories::{Entity, Repository},
+        repositories::{Bindable, Entity, Repository},
     },
     infra::error::DbError,
 };
@@ -47,6 +47,31 @@ impl ComicRepository {
         .await?;
 
         Ok(result)
+    }
+
+    /// Inserts a comic found by the scanner, or refreshes only what comes from the disk when it is
+    /// already indexed. `hidden` and `external_sync_enabled` are choices of the user, and the row is
+    /// never deleted: history, metadata and categories cascade from it.
+    pub async fn upsert_scanned(&self, comic: &ComicDirectory) -> Result<ComicDirectory, DbError> {
+        let table = ComicDirectory::table_name();
+        let cols = ComicDirectory::columns().join(", ");
+        let placeholders =
+            ComicDirectory::columns().iter().map(|_| "?").collect::<Vec<_>>().join(", ");
+
+        let sql = format!(
+            "INSERT INTO {table} ({cols}) VALUES ({placeholders})
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               path = excluded.path,
+               cover = excluded.cover,
+               banner = excluded.banner,
+               last_modified = excluded.last_modified,
+               archive_template_fk = excluded.archive_template_fk
+             RETURNING {cols}"
+        );
+        let row = comic.bind_insert(sqlx::query(AssertSqlSafe(sql))).fetch_one(&self.pool).await?;
+
+        Ok(ComicDirectory::from_row(&row)?)
     }
 
     /// Updates the visibility status of a specific comic.
@@ -397,7 +422,6 @@ mod tests {
         assert_eq!(hidden.len(), 1);
         assert_eq!(hidden[0].name, "Hidden Manga");
     }
-
 
     #[tokio::test]
     async fn test_single_column_updates_keep_the_other_fields() {
